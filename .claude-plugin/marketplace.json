@@ -10,9 +10,9 @@
     {
       "name": "chef",
       "source": "./",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "category": "workflow",
-      "description": "Guided product building: vision, MVP, design and build, with an offline dashboard."
+      "description": "Guided product building: vision, MVP, design and build, adoption of existing projects and a live local dashboard."
     }
   ]
 }

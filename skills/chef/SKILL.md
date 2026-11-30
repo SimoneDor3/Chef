@@ -21,14 +21,16 @@ Each item (`mvp`, or a feature labelled later such as `F-004`) moves one stage a
 - Every move goes through `chef.py stage <item> <stage>`, which refuses and lists what is missing.
   Never edit stages in `product.json` by hand.
 - Features labelled MVP travel with the MVP and have no stage of their own.
+- A project already under way is adopted (`/chef:start adopt`): its code is the MVP, `shipped`.
+- A locked stage goes back one step only on the owner's word: `chef.py reopen <item> --reason "..."`.
 - **Hard stop before code:** no product code until the item is `designed` and moved to `building`.
 
 ## The product folder (default `product/`)
 
 `product.json` (name, stages), `vision.md`, `mvp.md`, `topics.md` (labelled MVP or later),
 `questions/Q-*`, `decisions/D-*`, `features/F-*`, `toolset.json`, `design/` (`system.md` and one
-file per screen with `Item` set), `build/<item>/`, `sessions/`, `dashboard.html` (generated, not
-committed). Templates are in Chef's `templates/` folder.
+file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl` and
+`dashboard.html` (generated, not committed). Templates are in Chef's `templates/` folder.
 
 ## Rules
 
@@ -38,8 +40,15 @@ committed). Templates are in Chef's `templates/` folder.
 3. Accepted decisions are never edited; a new decision supersedes them.
 4. Facts about the outside world carry their source; unverified ones become questions.
 5. Chef never mentions a product; `check` fails if it does.
-6. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
+6. **Keep the dashboard live.** Stage moves, decisions and features log themselves. Log the rest as
+   it happens: `chef.py log "what you are doing" --kind discovery|design|build|review|test --command "/chef:..."`;
+   during a build add `--item --phase --slice --round --tests`.
+7. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
    next move (`chef.py next`).
+8. **A missing dependency is never a dead end.** Say what is missing, then use the fallback:
+   no ECC, run each role as a general agent with the same instructions; no Ponytail, ECC
+   `code-reviewer` reviews; no Graphify, search the code directly; no browser, show mockups as file
+   paths or screenshots in the conversation.
 
 ## Commands
 
@@ -47,7 +56,11 @@ The script is `scripts/chef.py` in the Chef plugin (`${CLAUDE_PLUGIN_ROOT}`). Py
 dependencies. Add `--dir <path>` before the command if the folder is not `./product`.
 
 ```
-chef.py init --name "..."
+chef.py detect | scan              # used by /chef:start
+chef.py init --name "..." [--keep]
+chef.py adopt --reason "..."       # the existing code is the MVP: shipped
+chef.py reopen F-004 --reason "..."
+chef.py log "..." [--kind build --item F-004 --phase TESTS --slice 2/5 --round 1 --tests 12/14]
 chef.py add-topic --id sync --name "Sync" --label MVP|later --scope "..."
 chef.py add-question --topic sync --title "..." --context "..." [--blocking]
 chef.py add-decision --title "..." --decision "..." --why "..." --answers "Q-004" [--accepted]
@@ -58,11 +71,16 @@ chef.py drop F-007 --reason "..."  # an idea the owner turned down; the file sta
 chef.py stage mvp                 # where it is, and the checks for the next move
 chef.py stage mvp scoped          # move it, or refuse with what is missing
 chef.py next | status | check
-chef.py dashboard [--open]
-chef.py deps | settings           # used by /chef:vision
+chef.py dashboard [--open]        # a static snapshot
+chef.py serve [--open]            # the live dashboard on localhost; run it in the background
+chef.py deps | settings | skills
 ```
 
 ## How to talk to the owner
 
-One question at a time, with two to four concrete options and your recommendation. Plain words.
-End every step with the next move.
+One question at a time, with two to four concrete options and your recommendation. Plain words:
+the owner does not need to know how a software factory works. The first time a word comes up,
+say what it means: "scope locked" (what it does is agreed), "acceptance criteria" (how we check it
+works), "MVP" (the smallest version worth using), "slice" (a small piece built and checked on its
+own). Use the dashboard's stage names: Idea, Exploring, Scope locked, Designing, Design locked,
+Building, Shipped. End every step with the next move, as a command the owner can copy.

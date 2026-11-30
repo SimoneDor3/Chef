@@ -13,7 +13,8 @@ Load the `chef` skill first. The idea: $ARGUMENTS
 2. Restate it in one sentence: who gets what, and why it matters.
 3. Capture it: `chef.py add-feature --title "..." --label later --goal "..."`. Ideas never enter
    the MVP this way; that takes `/chef:discover mvp`.
-4. Help decide: value for the people in the vision, rough size, risk, what it depends on. Offer:
+4. Help decide: value for the people in the vision, rough size (too big for one session means a
+   `wayfinder` map first), risk, what it depends on. Offer:
    discover it now, park it (it waits at `idea`), or drop it
    (`chef.py drop F-NNN --reason "..."`; the file stays so its id is never reused).
 5. `check`, `dashboard`, commit, next move.

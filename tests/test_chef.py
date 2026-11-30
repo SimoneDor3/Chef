@@ -186,7 +186,7 @@ class ChefTest(unittest.TestCase):
         self.assertEqual((other / "README.md").read_text(), "mine")
 
     def test_product_folder_ignores_dashboard(self):
-        self.assertEqual((self.root / ".gitignore").read_text().strip(), "dashboard.html")
+        self.assertEqual((self.root / ".gitignore").read_text().split(), ["dashboard.html", "activity.jsonl"])
 
     def test_check_catches_decided_without_decision(self):
         self.q()
@@ -409,13 +409,24 @@ class ChefTest(unittest.TestCase):
 
 
 class SkillsTest(unittest.TestCase):
-    def test_eight_commands_plus_the_shared_rules_skill(self):
+    def test_ten_commands_plus_the_shared_rules_skill(self):
         skills = sorted(d.name for d in (chef.KIT / "skills").iterdir() if (d / "SKILL.md").exists())
-        self.assertEqual(skills, ["approve", "bug", "build", "chef", "design", "discover", "idea", "status", "vision"])
+        self.assertEqual(skills, ["approve", "bug", "build", "chef", "design", "discover", "idea", "skills",
+                                  "start", "status", "vision"])
         for name in skills:
             head = (chef.KIT / "skills" / name / "SKILL.md").read_text().split("---")[1]
             self.assertIn(f"name: {name}\n", head)
             self.assertIn("description: ", head)
+
+    def test_every_chef_py_command_named_in_skills_and_design_exists(self):
+        import re
+        texts = [(chef.KIT / "DESIGN.md").read_text()] + [f.read_text() for f in (chef.KIT / "skills").glob("*/SKILL.md")]
+        named = {m for t in texts for m in re.findall(r"chef\.py ([a-z][a-z-]+)", t)} - {"commands"}  # prose
+        self.assertTrue(named)
+        for name in named:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code, out = run(name, "--help")
+            self.assertEqual(code, 0, f"chef.py {name} is named in the docs but does not exist")
 
 
 if __name__ == "__main__":

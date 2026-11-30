@@ -8,16 +8,29 @@ Read [`DESIGN.md`](DESIGN.md) first: it is the reference for how Chef works.
 
 ## Status
 
-Step 4 of the roadmap is built: the commands, the item stages and the offline dashboard.
+Roadmap steps 1 to 8 are built. Next: install Chef into the first product with `/chef:start adopt`.
 
 | Path | What it is |
 |---|---|
-| `skills/` | the eight commands (`/chef:vision`, `/chef:discover`, `/chef:approve`, `/chef:design`, `/chef:build`, `/chef:idea`, `/chef:bug`, `/chef:status`) and `chef`, the shared rules they load |
-| `scripts/chef.py` | the product folder tool: records questions, decisions and features, moves items between stages with checks, suggests the next move, checks dependencies, writes project settings, builds the dashboard (Python 3.9+, no dependencies) |
+| `skills/` | the ten commands (`/chef:start`, `/chef:vision`, `/chef:discover`, `/chef:approve`, `/chef:design`, `/chef:build`, `/chef:idea`, `/chef:bug`, `/chef:status`, `/chef:skills`) and `chef`, the shared rules they load |
+| `scripts/chef.py` | the product folder tool: detects new, adopt or continue, records questions, decisions and features, moves items between stages with checks, adopts existing code, logs activity, serves the live dashboard, checks dependencies and skills, writes project settings (Python 3.9+, no dependencies) |
 | `templates/` | the product folder skeleton and one template per file type |
 | `tests/` | `python -m unittest discover -s tests` |
 
-Next: install Chef into the first product and convert its notes (roadmap step 5).
+## Using it
+
+Start every session with `/chef:start`. It looks at the repository and recommends:
+
+- `new`: no code yet; sets up the product folder and writes the vision with you;
+- `adopt`: code already exists; Chef reads it, drafts the vision, stack and existing features, and
+  records the code as the shipped MVP once you agree;
+- `continue`: picks up where the last session stopped.
+
+Watch progress in the live dashboard, on your machine:
+
+```text
+python <chef>/scripts/chef.py serve --open
+```
 
 ## Installing in a product
 
@@ -29,8 +42,8 @@ Chef is a Claude Code plugin. In the product's repository:
 ```
 
 Chef also expects the ECC and Ponytail plugins and the Graphify CLI. Ponytail is pinned to a reviewed
-release (see `PONYTAIL_RELEASE` in `scripts/chef.py`), which needs Claude Code v2.1.324 or later. `/chef:vision` will check
-for them.
+release (see `PONYTAIL_RELEASE` in `scripts/chef.py`), which needs Claude Code v2.1.324 or later. `/chef:start` checks
+for them, and says what Chef does without each one.
 
 ## Rules for working on Chef
 

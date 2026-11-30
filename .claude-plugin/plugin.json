@@ -1,7 +1,7 @@
 {
   "name": "chef",
-  "version": "0.2.0",
-  "description": "Chef guides one person from a product idea to a shipped and maintained product: vision, MVP discovery, design, then a build loop with separate planner, tester, builder and reviewers. Everything lives in small files in the product's repository, with an offline dashboard.",
+  "version": "0.3.0",
+  "description": "Chef guides one person from a product idea to a shipped and maintained product: vision, MVP discovery, design, then a build loop with separate planner, tester, builder and reviewers. Starts new products or adopts ones already under way. Everything lives in small files in the product's repository, with a live local dashboard.",
   "keywords": [
     "product",
     "mvp",

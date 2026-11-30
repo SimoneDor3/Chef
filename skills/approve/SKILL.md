@@ -18,3 +18,7 @@ Load the `chef` skill first. Item: $ARGUMENTS (default: the item `chef.py next` 
    - **shipped:** the build summary: what was built, tests and reviews, cost, shortcuts taken.
 4. Ask one plain yes or no. Only on yes: `chef.py stage <item> <next>`.
 5. `check`, `dashboard`, session note, commit (the message names the item and stage), next move.
+
+To undo a lock (the owner wants to change agreed scope, an approved design, or a shipped item turns
+out incomplete): on their explicit word, `chef.py reopen <item> --reason "..."`. It goes back one
+step; say which command picks it up.
