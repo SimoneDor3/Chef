@@ -16,6 +16,12 @@ Load the `chef` skill first. Item: $ARGUMENTS.
 3. Map the code with Graphify (code only) and refresh it after each commit. Agents query it
    instead of reading files.
 4. Read `toolset.json`: it names the stack's test skills, pattern skills, reviewer and build-fix agent.
+5. Missing ECC, Ponytail or Graphify: say so once and use the fallback from the `chef` rules.
+6. Keep the dashboard live: it shows the owner each step, and which agent is on it. Log every agent
+   when it starts and when it ends, with the step, the slice and its model:
+   `chef.py log "<its task, in plain words>" --kind build --item <item> --phase PLAN|TESTS|BUILD|VERIFY|REVIEW|DONE --agent <agent> --model <model> --status working|done|waiting|failed --slice 2/5 --round 1 --tests 12/14`.
+   Reviewers running in parallel each log their own line. `--role` is guessed from the agent's name
+   (planner, tdd-guide, security-reviewer, ...); pass it for any other agent.
 
 ## The loop
 
@@ -39,6 +45,9 @@ DONE    summary ▶ owner approves ▶ commit
 | Extra | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`, `a11y-architect` when the planner flags a need | planner's choice |
 
 - Write the plan to `build/<item>/plan.md` and wait for the owner's yes before any test or code.
+  Slices are small and checkable on their own; for a large plan, offer the owner
+  `/mattpocock-skills:to-tickets` to cut it. An item too big for one session gets a map first: ask
+  the owner to run `/mattpocock-skills:wayfinder <item>`. Explain the plan in plain words.
 - Reviewers flag defects, not missing abstractions. The planner settles disagreements.
 - Commit after each green, reviewed slice. Keep test and review reports in `build/<item>/`.
 

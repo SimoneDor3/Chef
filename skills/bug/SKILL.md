@@ -12,6 +12,8 @@ Load the `chef` skill first. The bug: $ARGUMENTS
 2. **Decided behaviour?** If the fix would change what an acceptance criterion or an accepted
    decision says, it is not a bug: hand it to `/chef:idea` and stop.
 3. Otherwise, with Ponytail on (`/ponytail full`):
+   - find the cause with `mattpocock-skills:diagnosing-bugs`; log each agent as in `/chef:build`
+     (`chef.py log "..." --kind bug --item <feature> --phase ... --agent ...`);
    - reproduce it as a failing test (ECC `tdd-guide`);
    - fix it with the smallest change; the build-fix agent from `toolset.json` if the build breaks;
    - run all tests; ECC `security-reviewer` and the language reviewer check the diff;

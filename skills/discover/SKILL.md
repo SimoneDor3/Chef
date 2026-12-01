@@ -27,7 +27,11 @@ measured. Write `mvp.md` as you go. Every area that comes up becomes a topic wit
 
 ## A topic or a feature
 
-Take its questions one at a time, blocking ones first. For each: say it plainly and why it
+Take its questions one at a time, blocking ones first, the way `mattpocock-skills:grilling` asks
+them; keep terms and their meaning with `mattpocock-skills:domain-modeling`. Facts from outside the
+repository: `mattpocock-skills:research`. "How should it look or behave": `mattpocock-skills:prototype`.
+A topic too big to settle in one session: ask the owner to chart it with
+`/mattpocock-skills:wayfinder <topic>`, then record its decisions here. For each: say it plainly and why it
 matters; give what is known, with sources (look facts up before asking); offer two to four
 options and recommend one. Record straight away:
 
@@ -41,12 +45,14 @@ Features get acceptance criteria as `- **AC-001** Given ..., when ..., then ...`
 
 When the stack is decided, write `toolset.json`: the stack, its test tools, and the ECC agents and
 skills that fit it (pattern skills, test skills, the language reviewer, the build-fix agent).
-Check every name against the installed ECC plugin. Example:
+Check the names with `chef.py skills`, which flags any ECC name that does not exist. Then run
+`/chef:skills` for what the stack still lacks. Example:
 
 ```json
 {"stack": ["python", "fastapi"], "tests": ["pytest"],
  "ecc": {"reviewer": "python-reviewer", "build_fix": "build-error-resolver",
-         "skills": ["python-patterns", "python-testing", "fastapi-patterns"]}}
+         "skills": ["python-patterns", "python-testing", "fastapi-patterns"]},
+ "extra_skills": [{"name": "...", "source": "owner/repo@skill", "why": "..."}]}
 ```
 
 ## End

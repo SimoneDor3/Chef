@@ -1,7 +1,14 @@
 {
   "name": "chef",
-  "version": "0.2.0",
-  "description": "Chef guides one person from a product idea to a shipped and maintained product: vision, MVP discovery, design, then a build loop with separate planner, tester, builder and reviewers. Everything lives in small files in the product's repository, with an offline dashboard.",
+  "version": "0.4.0",
+  "description": "Chef guides one person from a product idea to a shipped and maintained product: vision, MVP discovery, design, then a build loop with separate planner, tester, builder and reviewers. Comes with ECC, Ponytail and Matt Pocock's skills (wayfinder included), each pinned to a reviewed release. Starts new products or adopts ones already under way. Everything lives in small files in the product's repository, with a live local dashboard.",
+  "author": {
+    "name": "SimoneDor3",
+    "url": "https://github.com/SimoneDor3"
+  },
+  "homepage": "https://github.com/SimoneDor3/Chef",
+  "repository": "https://github.com/SimoneDor3/Chef",
+  "license": "MIT",
   "keywords": [
     "product",
     "mvp",
@@ -12,5 +19,10 @@
   ],
   "skills": [
     "./skills/"
+  ],
+  "dependencies": [
+    "ecc",
+    "ponytail",
+    "mattpocock-skills"
   ]
 }

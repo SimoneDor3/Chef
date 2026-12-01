@@ -1,0 +1,305 @@
+"""New commands, the live dashboard, and end-to-end journeys: new, adopt, continue."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import chef  # noqa: E402
+from test_chef import fill_sections, run  # noqa: E402
+
+
+class FlowTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.project = self.tmp / "repo"
+        self.project.mkdir()
+        self.root = self.project / "product"
+        self.dir = str(self.root)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def cmd(self, *argv):
+        return run("--dir", self.dir, *argv)
+
+    def ok(self, *argv):
+        code, out = self.cmd(*argv)
+        self.assertEqual(code, 0, f"{argv}: {out}")
+        return out
+
+    def detect(self):
+        return self.cmd("detect", "--project", str(self.project))[1].splitlines()[0]
+
+    def events(self):
+        return [json.loads(x) for x in (self.root / "activity.jsonl").read_text().splitlines()]
+
+    def criteria(self, fid, text="Given a user, when they act, then it works."):
+        path = next((self.root / "features").glob(f"{fid}*.md"))
+        path.write_text(path.read_text().replace("Given ..., when ..., then ....", text))
+
+    # -------------------------------------------------------------- detect and scan
+    def test_detect_new_adopt_continue(self):
+        (self.project / "README.md").write_text("# hello\n")
+        self.assertEqual(self.detect(), "new")
+        (self.project / "src").mkdir()
+        (self.project / "src" / "app.py").write_text("print(1)\n")
+        self.assertEqual(self.detect(), "adopt")
+        self.ok("init", "--name", "Sample App")
+        self.assertEqual(self.detect(), "continue")
+
+    def test_detect_ignores_generated_folders(self):
+        (self.project / "node_modules" / "x").mkdir(parents=True)
+        (self.project / "node_modules" / "x" / "index.js").write_text("")
+        self.assertEqual(self.detect(), "new")
+
+    def test_scan_reads_manifests(self):
+        (self.project / "package.json").write_text(json.dumps(
+            {"dependencies": {"react": "18", "next": "14"}, "devDependencies": {"vitest": "1", "typescript": "5"}}))
+        (self.project / "api").mkdir()
+        (self.project / "api" / "pyproject.toml").write_text('dependencies = ["fastapi>=0.1", "pytest"]\n')
+        found = json.loads(self.cmd("scan", "--project", str(self.project))[1])
+        self.assertEqual(found["stack"], ["node", "typescript", "react", "nextjs", "python", "fastapi"])
+        self.assertEqual(found["tests"], ["vitest", "pytest"])
+        self.assertEqual(found["manifests"], ["package.json", "api/pyproject.toml"])
+
+    # -------------------------------------------------------------- init --keep, adopt, reopen
+    def test_init_keep_adds_only_missing_files(self):
+        self.root.mkdir()
+        (self.root / "vision.md").write_text("old notes\n")
+        self.assertIn("--keep", self.cmd("init", "--name", "Sample App")[1])
+        self.ok("init", "--name", "Sample App", "--keep")
+        self.assertEqual((self.root / "vision.md").read_text(), "old notes\n")
+        self.assertTrue((self.root / "mvp.md").exists())
+
+    def test_adopt_needs_vision_toolset_and_a_feature(self):
+        self.ok("init", "--name", "Sample App")
+        code, out = self.cmd("adopt", "--reason", "existing code")
+        self.assertEqual(code, 1)
+        for missing in ("vision filled in", "toolset.json", "MVP feature"):
+            self.assertIn(missing, out)
+        self.assertEqual(chef.Product(self.dir).stage("mvp"), "idea")
+
+    def test_reopen_goes_one_step_back_with_a_reason(self):
+        self.ok("init", "--name", "Sample App")
+        self.assertEqual(self.cmd("reopen", "mvp", "--reason", "x")[0], 1)     # idea cannot be reopened
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "designed"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.assertIn("designed -> designing", self.ok("reopen", "mvp", "--reason", "new screen"))
+        meta = json.loads((self.root / "product.json").read_text())
+        self.assertEqual(meta["reopened"][0]["reason"], "new screen")
+
+    # -------------------------------------------------------------- activity log
+    def test_commands_log_activity(self):
+        self.ok("init", "--name", "Sample App")
+        self.ok("add-feature", "--title", "Export", "--label", "later")
+        self.ok("log", "Writing failing tests", "--kind", "build", "--item", "F-001", "--phase", "TESTS",
+                "--slice", "1/3", "--tests", "0/4")
+        kinds = [e["kind"] for e in self.events()]
+        self.assertEqual(kinds, ["start", "feature", "build"])
+        self.assertEqual(self.events()[-1]["phase"], "TESTS")
+        self.assertNotIn("round", self.events()[-1])
+        self.assertEqual(self.cmd("log", "x", "--phase", "PLAN")[0], 1)       # a phase needs an item
+
+    def test_bad_activity_lines_are_skipped(self):
+        self.ok("init", "--name", "Sample App")
+        with (self.root / "activity.jsonl").open("a") as fh:
+            fh.write("not json\n[1]\n")
+        self.ok("log", "still fine")
+        self.assertEqual([e["text"] for e in chef.events(chef.Product(self.dir))][0], "still fine")
+        self.ok("dashboard")
+
+    # -------------------------------------------------------------- skills and deps
+    def test_skills_reports_curated_and_unknown_ecc_names(self):
+        self.ok("init", "--name", "Sample App")
+        home = self.tmp / "home"
+        ecc = home / ".claude" / "plugins" / "market" / "ecc"
+        (ecc / ".claude-plugin").mkdir(parents=True)
+        (ecc / "agents").mkdir()
+        (ecc / "agents" / "python-reviewer.md").write_text("")
+        (ecc / "skills" / "python-patterns").mkdir(parents=True)
+        (ecc / "skills" / "python-patterns" / "SKILL.md").write_text("")
+        wayfinder = home / ".claude" / "plugins" / "cache" / "chef" / "mattpocock-skills" / "skills" / "engineering" / "wayfinder"
+        wayfinder.mkdir(parents=True)
+        (wayfinder / "SKILL.md").write_text("")
+        (self.project / ".claude" / "skills" / "find-skills").mkdir(parents=True)
+        (self.project / ".claude" / "skills" / "find-skills" / "SKILL.md").write_text("")
+        (self.root / "toolset.json").write_text(json.dumps(
+            {"ecc": {"reviewer": "python-reviewer", "build_fix": "no-such-agent", "skills": ["python-patterns"]}}))
+        with mock.patch.dict(os.environ, {"HOME": str(home)}):
+            code, out = run("--dir", self.dir, "skills", "--project", str(self.project))
+        self.assertEqual(code, 1)
+        self.assertIn("OK      wayfinder", out)
+        self.assertIn("OK      find-skills", out)
+        self.assertIn("MISSING grilling", out)
+        self.assertIn("it comes with Chef", out)
+        self.assertIn("npx skills add mattpocock/skills@git-guardrails-claude-code -y", out)
+        self.assertIn("UNKNOWN ECC agent 'no-such-agent'", out)
+        self.assertIn("2 of 3 found", out)
+
+    def test_deps_names_the_fallback(self):
+        home = self.tmp / "home"
+        (home / ".claude").mkdir(parents=True)
+        with mock.patch.dict(os.environ, {"HOME": str(home), "PATH": ""}):
+            out = run("deps", "--project", str(self.project))[1]
+        self.assertIn("until then build agents search the code directly", out)
+
+    # -------------------------------------------------------------- dashboard
+    def test_dashboard_shows_board_build_phase_and_plain_words(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export <b>", "--label", "later")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][fid] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.ok("log", "Reviewing slice 2", "--kind", "build", "--item", fid, "--phase", "REVIEW",
+                "--slice", "2/4", "--round", "2", "--tests", "9/9")
+        page = chef.render_dashboard(chef.Product(self.dir))
+        for text in ("Board", "Scope locked", "captured, not explored yet", "Right now", "Reviewing slice 2",
+                     'class="now"><b>5. Review', "Independent reviewers check", "Review round: 2 of 3",
+                     "Tests passing: 9/9", "Slice 2 of 4", 'data-copy="/chef:vision"',
+                     "Snapshot", "Export &lt;b&gt;"):
+            self.assertIn(text, page)
+        self.assertNotIn("Export <b>", page)
+        self.assertNotIn("http", page)
+
+    def test_dashboard_shows_which_agent_works_on_each_step(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][fid] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        (self.root / "toolset.json").write_text('{"ecc": {"reviewer": "python-reviewer"}}')
+        b = ("--kind", "build", "--item", fid)
+        self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done")
+        self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
+        self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
+        self.assertEqual(self.cmd("log", "x", *b, "--agent", "planner")[0], 1)     # an agent needs a step
+        page = chef.render_main(chef.Product(self.dir))
+        working = page.split("<h3>Working now</h3>")[1].split("<h3>The team</h3>")[0]
+        self.assertIn("tdd-guide", working)
+        self.assertIn("model: sonnet", working)
+        self.assertNotIn("planner", working)                                     # done, and an earlier step
+        team = page.split("<h3>The team</h3>")[1]
+        self.assertIn('<code>planner</code></td><td>opus</td><td><span class="st done">done', team)
+        self.assertIn('<code>tdd-guide</code></td><td>sonnet</td><td><span class="st working">working', team)
+        self.assertIn("<code>python-reviewer</code>", team)                       # from toolset.json
+        self.assertIn("Extra reviewer", team)
+        self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
+        self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
+        self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
+
+    def test_dashboard_shows_a_fix_message_for_a_broken_product(self):
+        self.ok("init", "--name", "Sample App")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "bogus"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.assertIn("needs a fix", chef.safe_main(chef.Product(self.dir)))
+
+    def test_live_server_pushes_changes(self):
+        self.ok("init", "--name", "Sample App")
+        server = chef.make_server(self.dir, port=0, interval=0.05)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            page = urllib.request.urlopen(base + "/").read().decode()
+            self.assertIn('data-served="1"', page)
+            self.assertIn("EventSource", page)
+            state = json.loads(urllib.request.urlopen(base + "/state.json").read())
+            self.assertEqual(state["next"]["command"], "/chef:vision")
+            self.assertIn("Next move", urllib.request.urlopen(base + "/fragment").read().decode())
+            stream = urllib.request.urlopen(base + "/events", timeout=5)
+            self.assertEqual(stream.readline().strip(), b"retry: 1500")
+            self.assertEqual(stream.readline().strip(), b"event: ready")
+            stream.readline(), stream.readline()
+            time.sleep(0.2)
+            self.ok("log", "something happened")
+            self.assertEqual(stream.readline().strip(), b"event: change")
+            stream.close()
+            self.assertEqual(urllib.request.urlopen(base + "/").status, 200)
+            evil = urllib.request.Request(base + "/state.json", headers={"Host": "evil.example:80"})
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(evil)
+        finally:
+            server.stopping = True
+            server.shutdown()
+            server.server_close()
+
+    # -------------------------------------------------------------- journeys
+    def test_journey_new_product_to_shipped_mvp_and_a_feature(self):
+        self.assertEqual(self.detect(), "new")
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:discover mvp")
+        self.ok("stage", "mvp", "discovering")
+        fill_sections(self.root / "mvp.md")
+        q = self.ok("add-question", "--topic", "stack", "--title", "Which language?", "--blocking")
+        self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q, "--accepted")
+        self.ok("topic", "stack", "covered")
+        self.criteria(self.ok("add-feature", "--title", "Sign in", "--label", "MVP", "--goal", "Get in."))
+        (self.root / "toolset.json").write_text('{"stack": ["python"]}')
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:approve mvp")
+        self.ok("stage", "mvp", "scoped")
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
+        system = self.root / "design" / "system.md"
+        system.write_text("# Design system\n\n| Field | Value |\n|---|---|\n| Status | approved |\n")
+        self.ok("stage", "mvp", "designing")
+        (self.root / "design" / "home.md").write_text("# Home\n\n| Field | Value |\n|---|---|\n| Item | mvp |\n| Status | approved |\n")
+        self.ok("stage", "mvp", "designed")
+        self.ok("stage", "mvp", "building")
+        self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # no build summary yet
+        (self.root / "build" / "mvp").mkdir(parents=True)
+        (self.root / "build" / "mvp" / "summary.md").write_text("# Build summary\n")
+        self.ok("stage", "mvp", "shipped")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], f"/chef:discover {fid}")
+        self.assertEqual(self.cmd("check")[0], 0)
+        self.assertEqual(self.detect(), "continue")
+        self.ok("dashboard")
+
+    def test_journey_adopt_existing_code_then_build_a_feature(self):
+        (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')
+        (self.project / "server.js").write_text("// existing app\n")
+        self.assertEqual(self.detect(), "adopt")
+        self.ok("init", "--name", "Sample App")
+        found = json.loads(self.cmd("scan", "--project", str(self.project))[1])
+        self.assertEqual((found["stack"], found["tests"]), (["node", "express"], ["jest"]))
+        fill_sections(self.root / "vision.md")
+        (self.root / "toolset.json").write_text(json.dumps({"stack": found["stack"], "tests": found["tests"]}))
+        self.criteria(self.ok("add-feature", "--title", "List orders", "--label", "MVP", "--goal", "See orders."))
+        fid = self.ok("add-feature", "--title", "Refunds", "--label", "later", "--goal", "Give money back.")
+        self.assertIn("idea -> shipped (adopted)", self.ok("adopt", "--reason", "existing code"))
+        p = chef.Product(self.dir)
+        self.assertEqual(p.meta["adopted"]["reason"], "existing code")
+        self.assertEqual(chef.next_move(p)[0], f"/chef:discover {fid}")
+        self.assertEqual(self.cmd("adopt", "--reason", "again")[0], 1)          # only once
+        self.ok("stage", fid, "discovering")
+        self.criteria(fid)
+        self.ok("stage", fid, "scoped")
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
+        self.assertEqual(self.cmd("check")[0], 0)
+        self.assertIn("adopted", chef.render_dashboard(chef.Product(self.dir)))
+
+    def test_journey_continue_names_the_next_move(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        self.ok("stage", "mvp", "discovering")
+        q = self.ok("add-question", "--topic", "stack", "--title", "Which language?")
+        self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q)
+        self.assertEqual(self.detect(), "continue")
+        out = self.ok("status")
+        self.assertIn("waiting on you: D-001", out)
+        self.assertIn("next: /chef:discover stack", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

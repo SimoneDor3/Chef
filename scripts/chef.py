@@ -4,7 +4,12 @@
 Usage: python chef.py [--dir PRODUCT_DIR] <command> [options]
 
 Commands
-  init --name NAME              create a product folder from Chef's templates
+  detect [--project DIR]        new, adopt or continue: what /chef:start should do here
+  scan [--project DIR]          the stack visible from the project's manifest files
+  init --name NAME [--keep]     create a product folder from Chef's templates
+  adopt --reason ...            mark the MVP shipped: the existing code is the MVP
+  reopen ITEM --reason ...      move a locked item one stage back (scoped, designed, shipped)
+  log TEXT [--phase --agent ...] record what Chef and its agents are doing, for the live dashboard
   add-topic ...                 add a topic to topics.md, labelled MVP or later
   add-question ...              record a new open question (prints its id)
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
@@ -16,8 +21,10 @@ Commands
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
-  dashboard [--out F] [--open]  write the offline HTML dashboard, and open it
-  deps [--project DIR]          check the plugins and tools Chef needs
+  dashboard [--out F] [--open]  write the dashboard as a static snapshot, and open it
+  serve [--port N] [--open]     the live dashboard on localhost, updated as files change
+  deps [--project DIR]          check the bundled plugins and the tools Chef needs, and the fallbacks
+  skills [--project DIR]        bundled and optional skills, toolset.json names: installed or not
   settings [--project DIR]      merge Chef's settings into the project's .claude/settings.json
 
 ITEM is `mvp` or a feature id (F-001). Standard library only, so it runs anywhere Python 3.9+
@@ -31,7 +38,10 @@ import os
 import re
 import shutil
 import sys
+import threading
+import time
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
@@ -42,11 +52,108 @@ LABELS = ["MVP", "later"]
 Q_STATUSES = ["open", "discussing", "decided", "dropped"]
 D_STATUSES = ["proposed", "accepted", "superseded", "rejected"]
 TOPIC_STATUSES = ["open", "in progress", "covered"]
-PLUGINS = {"ecc": "the ECC plugin", "ponytail": "the Ponytail plugin: run `chef.py settings`, which declares it pinned, then /plugin install ponytail@ponytail"}
-# Ponytail is pinned to a reviewed release, so its updates never reach a product unreviewed.
-# To move to a newer release: read its changes, then update both values (full 40-character SHA).
-PONYTAIL_RELEASE = "v5.3.3"
-PONYTAIL_SOURCE = {"source": "github", "repo": "DietrichGebert/ponytail", "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"}
+# plain words for every stage: (label, what it means), shown on the dashboard
+STAGE_WORDS = {
+    "idea": ("Idea", "captured, not explored yet"),
+    "discovering": ("Exploring", "working out what it should do"),
+    "scoped": ("Scope locked", "what it does is agreed"),
+    "designing": ("Designing", "screens being drawn"),
+    "designed": ("Design locked", "screens approved"),
+    "building": ("Building", "tests, code and reviews"),
+    "shipped": ("Shipped", "done and in use"),
+}
+REOPEN = {"scoped": "discovering", "designed": "designing", "shipped": "building"}
+PHASES = ["PLAN", "TESTS", "BUILD", "VERIFY", "REVIEW", "DONE"]
+PHASE_WORDS = {"PLAN": "Plan", "TESTS": "Tests first", "BUILD": "Build", "VERIFY": "Verify", "REVIEW": "Review", "DONE": "Done"}
+# each build step in plain words: (what happens, who does it)
+PHASE_INFO = {
+    "PLAN": ("Splits the work into small slices and picks who does what. You approve the plan.", "Planner"),
+    "TESTS": ("Writes tests that fail until the feature works, before any code.", "Tester"),
+    "BUILD": ("Writes the code that makes those tests pass, one slice at a time.", "Builder"),
+    "VERIFY": ("Runs every test and tries the awkward cases.", "Tester"),
+    "REVIEW": ("Independent reviewers check security, the code and the language. Problems go back to Build.", "Reviewers"),
+    "DONE": ("A summary of what was built, for your sign-off, then a commit.", "You"),
+}
+# the build team: role -> (default agent, what it does)
+ROLES = {
+    "Planner": ("planner", "plans the slices and settles disagreements"),
+    "Tester": ("tdd-guide", "writes and runs the tests"),
+    "Builder": ("builder", "writes the code"),
+    "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
+    "Code reviewer": ("ponytail-review", "checks the code stays simple"),
+    "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
+}
+AGENT_STATUSES = ["working", "done", "waiting", "failed"]
+
+
+def role_of(event):
+    """The build role behind an event: given, guessed from the agent's name, or from the step."""
+    if event.get("role"):
+        return event["role"]
+    agent = str(event.get("agent", ""))
+    for role, names in (("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
+                        ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review", "code-reviewer")),
+                        ("Builder", ("builder", "build-error-resolver", "build-resolver"))):
+        if any(agent == n or agent.endswith(n) for n in names):
+            return role
+    if agent.endswith("-reviewer"):
+        return "Language reviewer"
+    if agent in ("pr-test-analyzer", "silent-failure-hunter", "a11y-architect"):
+        return "Extra reviewer"
+    return {"PLAN": "Planner", "TESTS": "Tester", "BUILD": "Builder", "VERIFY": "Tester", "REVIEW": "Reviewer",
+            "DONE": "Chef"}.get(event.get("phase"), "Chef")
+# skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
+BUNDLED_SKILLS = [
+    ("wayfinder", "items too big for one session: a map of decisions (the owner starts it)"),
+    ("grilling", "discovery: hard questions, one at a time"),
+    ("domain-modeling", "discovery: the glossary and decision records"),
+    ("research", "facts from outside the repository"),
+    ("prototype", "a rough version to react to"),
+    ("diagnosing-bugs", "/chef:bug"),
+    ("to-tickets", "cutting a build plan into slices (the owner starts it)"),
+]
+# open skills Chef suggests on top: (name, source, used in)
+OPTIONAL_SKILLS = [
+    ("find-skills", "vercel-labs/skills", "finding skills for the stack"),
+    ("git-guardrails-claude-code", "mattpocock/skills", "safety: blocks dangerous git commands"),
+]
+# what Chef does when a dependency is missing
+FALLBACKS = {
+    "plugin ecc": "the build roles run as general agents with the same instructions",
+    "plugin ponytail": "ECC code-reviewer reviews instead of Ponytail",
+    "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as discovery topics",
+    "uv": "only needed for Graphify",
+    "Graphify CLI": "build agents search the code directly",
+}
+SKIP_DIRS = {".git", ".claude", ".agents", "node_modules", ".venv", "venv", "env", "dist", "build", "target",
+             "__pycache__", ".next", ".idea", ".vscode", "vendor", "coverage"}
+CODE_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".vue", ".svelte", ".go", ".rs", ".java", ".kt", ".kts",
+                 ".swift", ".rb", ".php", ".cs", ".cpp", ".cc", ".c", ".h", ".dart", ".scala", ".ex", ".exs", ".html", ".css"}
+# manifest file -> (stack, {dependency text found in it: stack or test tool})
+MANIFESTS = {
+    "package.json": ("node", {"typescript": "typescript", "react": "react", "next": "nextjs", "vue": "vue",
+                              "svelte": "svelte", "express": "express", "@nestjs/core": "nestjs", "vitest": "vitest",
+                              "jest": "jest", "@playwright/test": "playwright"}),
+    "pyproject.toml": ("python", {"django": "django", "fastapi": "fastapi", "flask": "flask", "pytest": "pytest"}),
+    "requirements.txt": ("python", {"django": "django", "fastapi": "fastapi", "flask": "flask", "pytest": "pytest"}),
+    "go.mod": ("go", {}),
+    "Cargo.toml": ("rust", {}),
+    "pom.xml": ("java", {"spring-boot": "springboot", "quarkus": "quarkus", "junit": "junit"}),
+    "build.gradle": ("java", {"kotlin": "kotlin", "spring": "springboot", "junit": "junit"}),
+    "build.gradle.kts": ("kotlin", {"spring": "springboot", "junit": "junit"}),
+    "Gemfile": ("ruby", {"rails": "rails", "rspec": "rspec"}),
+    "composer.json": ("php", {"laravel": "laravel", "phpunit": "phpunit"}),
+    "pubspec.yaml": ("dart", {"flutter": "flutter"}),
+    "Package.swift": ("swift", {}),
+}
+TEST_TOOLS = {"pytest", "vitest", "jest", "playwright", "junit", "rspec", "phpunit"}
+# ECC, Ponytail and mattpocock-skills come with Chef: Chef's marketplace lists each one pinned to a
+# reviewed release by commit, and plugin.json declares them as dependencies, so installing Chef
+# installs them. To move to a newer release: read its changes, then update its entry in
+# .claude-plugin/marketplace.json (ref, full 40-character sha, version).
+BUNDLED_HINT = "it comes with Chef: update Chef (/plugin update chef@chef), then /reload-plugins"
+# Chef used to declare Ponytail in the product's settings; that entry now loads it twice.
+LEGACY_PONYTAIL = {"source": "github", "repo": "DietrichGebert/ponytail", "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"}
 
 
 # ------------------------------------------------------------------ files and parsing
@@ -259,6 +366,7 @@ def cmd_stage(args):
         sys.exit(1)
     p.meta["stages"][args.item] = nxt
     p.save()
+    log_event(p, "stage", f"{args.item}: {now} -> {nxt}", item=args.item)
     print(f"{args.item}: {now} -> {nxt}")
 
 
@@ -321,15 +429,140 @@ def cmd_init(args):
     root = Path(args.dir)
     if (root / "product.json").exists():
         raise SystemExit(f"{root} already holds a product")
-    if root.exists() and any(root.iterdir()):
-        raise SystemExit(f"{root} is not empty; pick an empty or new folder")
-    shutil.copytree(KIT / "templates" / "product", root, dirs_exist_ok=True)
+    if root.exists() and any(root.iterdir()) and not args.keep:
+        raise SystemExit(f"{root} is not empty; pick an empty folder, or pass --keep to add only the missing files")
+    src = KIT / "templates" / "product"
+    added = []
+    for path in sorted(src.rglob("*")):
+        dest = root / path.relative_to(src)
+        if path.is_dir():
+            dest.mkdir(parents=True, exist_ok=True)
+        elif not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            text = path.read_text(encoding="utf-8")
+            dest.write_text(text.replace("{{PRODUCT}}", args.name) if path.suffix == ".md" else text, encoding="utf-8")
+            added.append(dest)
     meta = {"name": args.name, "created": today(), "chef_version": kit_version(),
             "stages": {"mvp": "idea"}, "separation_terms": []}
     (root / "product.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    for path in root.rglob("*.md"):
-        path.write_text(path.read_text(encoding="utf-8").replace("{{PRODUCT}}", args.name), encoding="utf-8")
-    print(f"created {root} for {args.name}")
+    kept = args.keep and len(added) < sum(1 for x in src.rglob("*") if x.is_file())
+    print(f"created {root} for {args.name}" + (" (existing files kept)" if kept else ""))
+    log_event(Product(root), "start", f"product folder created for {args.name}")
+
+
+def log_event(p, kind, text, **extra):
+    """Append one line to activity.jsonl, which feeds the live dashboard. Never fails a command."""
+    event = {"t": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "kind": kind, "text": text}
+    event.update({k: v for k, v in extra.items() if v not in (None, "")})
+    try:
+        with (p.root / "activity.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(event) + "\n")
+    except OSError:
+        pass
+
+
+def cmd_log(args):
+    p = Product(args.dir)
+    if args.phase and not args.item:
+        raise SystemExit("--phase needs --item (mvp or a feature id)")
+    if (args.agent or args.role) and not args.phase:
+        raise SystemExit("--agent and --role need --phase (the build step the agent works in)")
+    log_event(p, args.kind, args.text, item=args.item, phase=args.phase, slice=args.slice,
+              round=args.round, tests=args.tests, command=args.command, agent=args.agent, role=args.role,
+              model=args.model, status=args.status if args.agent else None)
+    print("logged")
+
+
+def cmd_adopt(args):
+    """The existing code is the MVP: mark it shipped without the build loop, after the owner's word."""
+    p = Product(args.dir)
+    require_valid_stages(p)
+    if p.stage("mvp") not in ("idea", "discovering"):
+        raise SystemExit(f"the MVP is {p.stage('mvp')}; adopt is only for a product folder just created")
+    missing = []
+    left = unfilled(p.read("vision.md"))
+    if left:
+        missing.append("vision filled in (still empty: " + ", ".join(left) + ")")
+    if not (p.root / "toolset.json").exists():
+        missing.append("toolset.json written from the stack the code uses")
+    if not any(f.get("Label") == "MVP" for f in p.items("F")):
+        missing.append("at least one MVP feature recording what already works")
+    if missing:
+        print("refused: the MVP cannot be adopted yet")
+        for m in missing:
+            print("MISSING", m)
+        sys.exit(1)
+    before = p.stage("mvp")
+    p.meta["stages"]["mvp"] = "shipped"
+    p.meta["adopted"] = {"date": today(), "reason": args.reason}
+    p.save()
+    log_event(p, "stage", f"MVP adopted as shipped: {args.reason}", item="mvp")
+    print(f"mvp: {before} -> shipped (adopted)")
+
+
+def cmd_reopen(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    now = p.stage(args.item)
+    if now not in REOPEN:
+        raise SystemExit(f"{args.item} is {now}; only {', '.join(REOPEN)} can be reopened")
+    back = REOPEN[now]
+    p.meta["stages"][args.item] = back
+    p.meta.setdefault("reopened", []).append({"item": args.item, "from": now, "to": back, "date": today(),
+                                               "reason": args.reason})
+    p.save()
+    log_event(p, "stage", f"{args.item} reopened: {now} -> {back} ({args.reason})", item=args.item)
+    print(f"{args.item}: {now} -> {back}")
+
+
+# ------------------------------------------------------------------ detect and scan
+def project_files(project, product_dir, limit=4000):
+    """Files of the project outside the product folder and the usual generated folders."""
+    product = Path(product_dir).resolve()
+    out = []
+    for dirpath, dirnames, filenames in os.walk(project):
+        here = Path(dirpath)
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and (here / d).resolve() != product)
+        for name in sorted(filenames):
+            out.append(here / name)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def detect(project, product_dir):
+    """(mode, why): what /chef:start should do in this project."""
+    if (Path(product_dir) / "product.json").exists():
+        return "continue", f"{product_dir} holds a product"
+    code = [f for f in project_files(project, product_dir) if f.suffix in CODE_SUFFIXES or f.name in MANIFESTS]
+    if code:
+        sample = ", ".join(sorted({c.relative_to(project).as_posix() for c in code})[:3])
+        return "adopt", f"code found ({len(code)} file(s), e.g. {sample}) but no product folder"
+    return "new", "no product folder and no code yet"
+
+
+def cmd_detect(args):
+    mode, why = detect(Path(args.project), args.dir)
+    print(f"{mode}\n{why}")
+
+
+def scan(project, product_dir):
+    stack, tests, found = [], [], []
+    for f in project_files(project, product_dir):
+        if f.name not in MANIFESTS and f.suffix != ".csproj":
+            continue
+        found.append(f.relative_to(project).as_posix())
+        base, deps = MANIFESTS.get(f.name, ("csharp", {}))
+        text = f.read_text(encoding="utf-8", errors="ignore").lower()
+        for name in [base] + [v for k, v in deps.items() if re.search(r"[\"'\s/=]" + re.escape(k) + r"[\"'\s=<>~^@:\[]", text)]:
+            bucket = tests if name in TEST_TOOLS else stack
+            if name not in bucket:
+                bucket.append(name)
+    return {"stack": stack, "tests": tests, "manifests": found}
+
+
+def cmd_scan(args):
+    print(json.dumps(scan(Path(args.project), args.dir), indent=2))
 
 
 def fill(template, **values):
@@ -361,6 +594,7 @@ def cmd_add_question(args):
     body = fill("question.md", ID=qid, TITLE=args.title, TOPIC=args.topic, BLOCKING="yes" if args.blocking else "no",
                 DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
     (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
+    log_event(p, "question", f"{qid} raised: {args.title}")
     print(qid)
 
 
@@ -383,6 +617,7 @@ def cmd_add_decision(args):
         for q in p.items("Q"):
             if q["id"] in answers and q.get("Status") == "open":
                 q["path"].write_text(set_field(q["text"], "Status", "discussing"), encoding="utf-8")
+    log_event(p, "decision", f"{did} {'accepted' if args.accepted else 'proposed'}: {args.title}")
     print(did)
 
 
@@ -408,6 +643,7 @@ def cmd_accept(args):
             d["path"].write_text(set_field(set_field(d["text"], "Status", "accepted"), "Date", today()), encoding="utf-8")
             for path, text in questions:
                 path.write_text(text, encoding="utf-8")
+            log_event(p, "decision", f"{args.id} accepted: {d['title']}")
             print(f"accepted {args.id}")
             return
     raise SystemExit(f"{args.id} not found")
@@ -421,6 +657,7 @@ def cmd_add_feature(args):
     if args.label == "later":
         p.meta["stages"][fid] = "idea"
         p.save()
+    log_event(p, "feature", f"{fid} added ({args.label}): {args.title}", item=fid if args.label == "later" else "mvp")
     print(fid)
 
 
@@ -432,6 +669,7 @@ def cmd_topic(args):
         raise SystemExit(f"unknown topic {args.id!r}")
     (p.root / "topics.md").write_text(pattern.sub(lambda m: m.group(1) + args.status + m.group(3), text, count=1),
                                       encoding="utf-8")
+    log_event(p, "topic", f"topic {args.id}: {args.status}")
     print(f"{args.id}: {args.status}")
 
 
@@ -444,6 +682,7 @@ def cmd_drop(args):
     del p.meta["stages"][args.id]
     p.meta.setdefault("dropped", {})[args.id] = f"{today()}: {args.reason}"
     p.save()
+    log_event(p, "feature", f"{args.id} dropped: {args.reason}", item=args.id)
     print(f"dropped {args.id}")
 
 
@@ -467,7 +706,7 @@ def separation_problems(p):
     return errs
 
 
-def problems(p):
+def problems(p, separation=True):
     errs = []
     topics = p.topics()
     for t in topics:
@@ -523,7 +762,7 @@ def problems(p):
             json.loads(toolset.read_text(encoding="utf-8"))
         except ValueError as exc:
             errs.append(f"toolset.json: not valid JSON ({exc})")
-    return errs + separation_problems(p)
+    return errs + (separation_problems(p) if separation else [])
 
 
 def cmd_check(args):
@@ -570,10 +809,16 @@ def plugin_found(name, project):
     return any(root.glob(f"*/{name}/.claude-plugin")) or any(root.glob(f"*/*/{name}/.claude-plugin"))
 
 
+def bundled():
+    """The plugins Chef's marketplace bundles with Chef, each pinned by commit."""
+    data = json.loads((KIT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    return [p for p in data["plugins"] if p["name"] != "chef"]
+
+
 def dep_checks(project):
     out = [(sys.version_info >= (3, 9), "Python 3.9+ for chef.py", "install Python 3.9 or newer")]
-    for name, hint in PLUGINS.items():
-        out.append((plugin_found(name, project), f"plugin {name}", f"install {hint}"))
+    for plugin in bundled():
+        out.append((plugin_found(plugin["name"], project), f"plugin {plugin['name']}", BUNDLED_HINT))
     out.append((bool(shutil.which("uv")), "uv", "install uv: https://docs.astral.sh/uv/"))
     out.append((bool(shutil.which("graphify")), "Graphify CLI", "install Graphify with uv (needs Python 3.11+)"))
     return out
@@ -582,9 +827,88 @@ def dep_checks(project):
 def cmd_deps(args):
     missing = 0
     for ok, name, hint in dep_checks(Path(args.project)):
-        print(f"OK      {name}" if ok else f"MISSING {name}: {hint}")
+        fallback = f"; until then {FALLBACKS[name]}" if name in FALLBACKS else ""
+        print(f"OK      {name}" if ok else f"MISSING {name}: {hint}{fallback}")
         missing += not ok
     sys.exit(1 if missing else 0)
+
+
+def plugin_dir(name):
+    root = Path.home() / ".claude" / "plugins"
+    for pattern in (f"*/{name}/.claude-plugin", f"*/*/{name}/.claude-plugin", f"*/*/*/{name}/.claude-plugin"):
+        hit = sorted(root.glob(pattern))
+        if hit:
+            return hit[0].parent
+    return None
+
+
+def skill_installed(name, project, plugin_skills=None):
+    homes = [project / ".claude" / "skills", project / ".agents" / "skills", Path.home() / ".claude" / "skills"]
+    if any((h / name / "SKILL.md").exists() for h in homes):
+        return True
+    if plugin_skills is None:
+        plugin_skills = installed_plugin_skills()
+    return name in plugin_skills
+
+
+def installed_plugin_skills():
+    """Names of every skill inside an installed plugin (skills/<name>/ or skills/<group>/<name>/)."""
+    names = set()
+    for dirpath, dirnames, filenames in os.walk(Path.home() / ".claude" / "plugins"):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules")]
+        if "SKILL.md" in filenames and "skills" in Path(dirpath).parts:
+            names.add(Path(dirpath).name)
+    return names
+
+
+def ecc_names(toolset):
+    ecc = toolset.get("ecc", {}) if isinstance(toolset.get("ecc"), dict) else {}
+    agents = [ecc[k] for k in ("reviewer", "build_fix") if isinstance(ecc.get(k), str)]
+    return agents, [s for s in ecc.get("skills", []) if isinstance(s, str)]
+
+
+def cmd_skills(args):
+    project = Path(args.project)
+    found = installed_plugin_skills()
+    print("Bundled with Chef (from mattpocock-skills)")
+    for name, used in BUNDLED_SKILLS:
+        ok = skill_installed(name, project, found)
+        print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}" + ("" if ok else f"\n          {BUNDLED_HINT}"))
+    print("Optional (install: copied into this repository, so updates never arrive unreviewed)")
+    for name, source, used in OPTIONAL_SKILLS:
+        ok = skill_installed(name, project, found)
+        print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}"
+              + ("" if ok else f"\n          npx skills add {source}@{name} -y"))
+    path = Path(args.dir) / "toolset.json"
+    if not path.exists():
+        print("toolset.json: not written yet (the stack decision writes it)")
+        return
+    try:
+        toolset = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise SystemExit(f"toolset.json is not valid JSON ({exc})")
+    bad = 0
+    extra = toolset.get("extra_skills", [])
+    if extra:
+        print("Extra skills in toolset.json")
+        for s in extra:
+            name = s.get("name", "?") if isinstance(s, dict) else str(s)
+            ok = skill_installed(name, project, found)
+            print(f"  {'OK     ' if ok else 'MISSING'} {name}" + ("" if ok or not isinstance(s, dict) or not s.get("source")
+                                                              else f"\n          npx skills add {s['source']} -y"))
+    agents, skills = ecc_names(toolset)
+    ecc = plugin_dir("ecc")
+    if not ecc:
+        print("ECC names in toolset.json: not verified (ECC plugin not found)")
+        return
+    for kind, names, test in (("agent", agents, lambda n: (ecc / "agents" / f"{n}.md").exists()),
+                              ("skill", skills, lambda n: (ecc / "skills" / n / "SKILL.md").exists())):
+        for n in names:
+            if not test(n):
+                print(f"UNKNOWN ECC {kind} {n!r} in toolset.json")
+                bad += 1
+    print(f"ECC names in toolset.json: {len(agents) + len(skills) - bad} of {len(agents) + len(skills)} found")
+    sys.exit(1 if bad else 0)
 
 
 def merge_settings(project, product_dir):
@@ -615,22 +939,20 @@ def merge_settings(project, product_dir):
     if glob not in globs:
         env["GATEGUARD_EXEMPT_GLOBS"] = ",".join(globs + [glob])
         changed.append(f"GateGuard skips {glob}")
-    markets = data.setdefault("extraKnownMarketplaces", {})
-    current = markets.get("ponytail", {}).get("source") if isinstance(markets.get("ponytail"), dict) else None
-    unpinned = (isinstance(current, dict) and current.get("source") == "github"
-                and current.get("repo") == PONYTAIL_SOURCE["repo"] and "ref" not in current)
-    where = f"github.com/{PONYTAIL_SOURCE['repo']} at {PONYTAIL_RELEASE}"
-    if unpinned:                                            # only the source changes; other keys stay
-        markets["ponytail"]["source"] = dict(PONYTAIL_SOURCE)
-        changed.append(f"Ponytail marketplace pinned: {where}")
-    elif "ponytail" not in markets:                         # an owner's own pin or source is never touched
-        markets["ponytail"] = {"source": dict(PONYTAIL_SOURCE)}
-        changed.append(f"Ponytail marketplace declared: {where}")
-    plugins = data.setdefault("enabledPlugins", {})
-    if "ponytail@ponytail" not in plugins:
-        plugins["ponytail@ponytail"] = True
-        changed.append("Ponytail plugin enabled (its level stays off until Build)")
-    if changed:
+    markets = data.get("extraKnownMarketplaces", {})
+    entry = markets.get("ponytail")
+    source = entry.get("source") if isinstance(entry, dict) else None
+    if isinstance(source, dict) and source.get("repo") == LEGACY_PONYTAIL["repo"] and source.get("ref") in (None, LEGACY_PONYTAIL["ref"]) \
+            and source.get("source") == "github":                   # what an earlier Chef wrote, nothing else
+        del markets["ponytail"]
+        if not markets:
+            del data["extraKnownMarketplaces"]
+        if data.get("enabledPlugins", {}).pop("ponytail@ponytail", None) is not None and not data["enabledPlugins"]:
+            del data["enabledPlugins"]
+        changed.append("separate Ponytail declaration removed: Ponytail now comes with Chef")
+    elif data.get("enabledPlugins", {}).get("ponytail@ponytail"):
+        changed.append("note: ponytail@ponytail is enabled here and Ponytail also comes with Chef; disable one")
+    if any(not c.startswith("note:") for c in changed):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return changed
@@ -644,6 +966,7 @@ def cmd_settings(args):
 # ------------------------------------------------------------------ dashboard
 def cmd_dashboard(args):
     p = Product(args.dir)
+    require_valid_stages(p)
     out = Path(args.out) if args.out else p.root / "dashboard.html"
     out.write_text(render_dashboard(p), encoding="utf-8")
     print(f"wrote {out}")
@@ -661,84 +984,293 @@ def first_para(text, limit=280):
     return para if len(para) <= limit else para[:limit].rsplit(" ", 1)[0] + "..."
 
 
-CSS = """
-:root{--bg:#f6f2ea;--panel:#fffdf8;--ink:#2a2230;--muted:#6f6474;--line:#e6dccb;--accent:#1f7f86;--warm:#b5650f;--bad:#b4462f;--ok:#2f7d4f;--soft:#efe6d6}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#17121c;--panel:#221a29;--ink:#f3eadb;--muted:#b3a6b5;--line:#3a2f43;--accent:#5fc0c7;--warm:#f0a84a;--bad:#ef7a62;--ok:#6cc98f;--soft:#2c2235}}
-:root[data-theme="dark"]{--bg:#17121c;--panel:#221a29;--ink:#f3eadb;--muted:#b3a6b5;--line:#3a2f43;--accent:#5fc0c7;--warm:#f0a84a;--bad:#ef7a62;--ok:#6cc98f;--soft:#2c2235}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1180px;margin:0 auto;padding:28px 16px 60px}
-header{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-bottom:20px}
-h1{margin:0;font-size:30px;letter-spacing:-.5px}h1 small{display:block;font-size:14px;color:var(--muted);font-weight:500;letter-spacing:0}
-h2{font-size:19px;margin:30px 0 12px}h3{font-size:14px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.stats{display:flex;gap:10px;flex-wrap:wrap}.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:96px}
-.stat b{font-size:22px;display:block;line-height:1.1}.stat span{font-size:12px;color:var(--muted)}.stat.warn b{color:var(--bad)}
-.next{background:var(--panel);border:2px solid var(--accent);border-radius:16px;padding:16px 20px}
-.next .k{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:700}
-.next code.cmd{display:block;font:700 20px ui-monospace,Consolas,monospace;color:var(--ink);margin:2px 0;overflow-wrap:anywhere}.next p{margin:0;color:var(--muted)}
-.wait{margin:0;padding:0;list-style:none}.wait li{background:var(--panel);border:1px dashed var(--warm);border-radius:10px;padding:6px 12px;margin:6px 0}
-ol.track{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-ol.track li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center;font-size:13px;color:var(--muted)}
-ol.track li.done{background:color-mix(in srgb,var(--ok) 14%,var(--panel));color:var(--ok)}
-ol.track li.now{border:2px solid var(--accent);color:var(--ink);font-weight:700}
-.checks{margin:10px 0 0;padding:0;list-style:none}.checks li{padding:3px 0 3px 26px;position:relative}
-.checks li:before{position:absolute;left:2px;top:3px;font-weight:700}.checks li.ok:before{content:"\\2713";color:var(--ok)}.checks li.todo:before{content:"\\25CB";color:var(--warm)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.card p{margin:4px 0 0;color:var(--muted);font-size:13px}.th{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.pill{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
-.pill.covered,.pill.shipped{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
-.pill.in-progress,.pill.discovering,.pill.designing,.pill.building{background:color-mix(in srgb,var(--warm) 22%,transparent);color:var(--warm)}
-.cols{display:grid;grid-template-columns:3fr 2fr;gap:24px}
-details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:6px 0}
-summary{cursor:pointer}details p{margin:8px 0 2px;color:var(--muted);font-size:13.5px}
-code{font:600 12px ui-monospace,Consolas,monospace;color:var(--accent);margin-right:4px}.count{font-size:12px;background:var(--soft);border-radius:99px;padding:1px 8px;margin-left:4px;color:var(--ink)}
-.tag{font-size:11px;border-radius:99px;padding:1px 8px;margin-left:6px;white-space:nowrap}.tag.blk{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
-.tag.disc{background:color-mix(in srgb,var(--warm) 20%,transparent);color:var(--warm)}
-details.d.proposed{border-style:dashed;border-color:var(--warm)}details.d small{color:var(--muted);white-space:nowrap}
-footer{margin-top:40px;color:var(--muted);font-size:12px}
-:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
-.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.theme{font:600 13px system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 12px;cursor:pointer}
-.theme:hover{border-color:var(--accent)}.theme:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:820px){ol.track{grid-template-columns:repeat(4,1fr)}.cols{grid-template-columns:1fr}}
-@media (max-width:480px){ol.track{grid-template-columns:repeat(2,1fr)}h1{font-size:25px}.next code.cmd{font-size:17px}}
-"""
+def events(p, n=40):
+    """The last n activity events, newest first."""
+    try:
+        lines = (p.root / "activity.jsonl").read_text(encoding="utf-8").splitlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and isinstance(e.get("text"), str):
+            out.append(e)
+    return out
 
+
+def closer(item, target, text):
+    """The command that closes an open check."""
+    if text.startswith("design system"):
+        return "/chef:design system"
+    if text.startswith("the MVP is shipped"):
+        return "/chef:build mvp"
+    if item == "mvp" and target == "discovering":
+        return "/chef:vision"
+    m = re.search(r"MVP topics covered \(not yet: ([a-z0-9-]+)", text)
+    if m:
+        return f"/chef:discover {m.group(1)}"
+    return {"scoped": "/chef:discover", "designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
+
+
+CSS = """
+:root{--bg:#f6f2ea;--panel:#fffdf8;--ink:#2a2230;--muted:#6a5f70;--line:#e3d8c6;--accent:#16737a;--warm:#a65a0b;--bad:#b23f28;--ok:#2a7347;--soft:#efe6d6;--shadow:0 1px 2px rgba(42,34,48,.06)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#17121c;--panel:#221a29;--ink:#f3eadb;--muted:#b6a9b8;--line:#3a2f43;--accent:#5fc0c7;--warm:#f0a84a;--bad:#ef7a62;--ok:#6cc98f;--soft:#2c2235;--shadow:none}}
+:root[data-theme="dark"]{--bg:#17121c;--panel:#221a29;--ink:#f3eadb;--muted:#b6a9b8;--line:#3a2f43;--accent:#5fc0c7;--warm:#f0a84a;--bad:#ef7a62;--ok:#6cc98f;--soft:#2c2235;--shadow:none}
+:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1200px;margin:0 auto;padding:24px 16px 56px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{margin:0;font-size:28px;letter-spacing:-.4px;line-height:1.15}h1 small{display:block;font-size:13px;color:var(--muted);font-weight:500;letter-spacing:0}
+h2{font-size:18px;margin:34px 0 12px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}h2 small{font-size:13px;color:var(--muted);font-weight:500}
+h3{font-size:12px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.tools{display:flex;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:7px;font:600 13px system-ui,sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:6px 12px;white-space:nowrap}
+button.chip{cursor:pointer}button.chip:hover{border-color:var(--accent)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.live .dot{background:var(--ok);box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent);animation:pulse 2s infinite}
+.down .dot{background:var(--bad)}
+@keyframes pulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.live .dot{animation:none}}
+.hero{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+.next{background:var(--panel);border:1px solid var(--accent);outline:1px solid var(--accent);outline-offset:-2px;border-radius:16px;padding:16px 20px;box-shadow:var(--shadow);min-width:0}
+.k{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:700}
+.cmdrow{display:flex;align-items:center;gap:10px;margin:4px 0 2px;flex-wrap:wrap}
+.cmdrow code{font:700 21px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere;margin:0}
+.copy{font:600 12px system-ui,sans-serif;border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:4px 10px;cursor:pointer}
+.copy:hover{border-color:var(--accent)}
+.next p{margin:0;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow);min-width:0}
+.stat b{font-size:24px;display:block;line-height:1.1;font-variant-numeric:tabular-nums}.stat span{font-size:12.5px;color:var(--muted)}
+.stat.warn{border-color:color-mix(in srgb,var(--warm) 55%,var(--line))}.stat.warn b{color:var(--warm)}.stat.bad b{color:var(--bad)}
+.wait{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.wait li{background:var(--panel);border:1px dashed var(--warm);border-radius:10px;padding:7px 12px}
+.wait li:before{content:"\\25B8";color:var(--warm);margin-right:8px}
+.alert{background:color-mix(in srgb,var(--bad) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));border-radius:12px;padding:10px 14px;margin:0 0 14px}
+.alert code{color:var(--bad)}
+.rightnow{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-top:14px;box-shadow:var(--shadow)}
+.rightnow .head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.rightnow .what{font-weight:600;overflow-wrap:anywhere}
+.muted{color:var(--muted)}time{color:var(--muted);font-size:13px;white-space:nowrap}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.build{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.steps li{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.steps li b{font-size:13.5px}.steps li span{font-size:12.5px;color:var(--muted);line-height:1.35;flex:1}
+.steps li em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.steps li.done{background:color-mix(in srgb,var(--ok) 10%,var(--panel));border-color:transparent}.steps li.done b{color:var(--ok)}
+.steps li.done b:after{content:" \\2713"}
+.steps li.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel))}
+.steps li.now em{color:var(--accent)}
+.buildgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;margin-top:6px}
+.agent{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;min-width:0}
+.agent p{margin:4px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.agent .meta{align-items:center}
+.dot.on{display:inline-block;margin-right:8px;background:var(--ok);vertical-align:middle;animation:pulse 2s infinite}
+@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
+.slices{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;width:100%}
+.bars{display:flex;gap:3px;flex:1;max-width:260px}.bars i{flex:1;height:8px;border-radius:4px;background:var(--soft);border:1px solid var(--line)}
+.bars i.done{background:var(--ok);border-color:transparent}.bars i.now{background:var(--accent);border-color:transparent}
+.tablewrap{overflow-x:auto}
+.team{width:100%;border-collapse:collapse;font-size:13.5px}
+.team th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:4px 8px;border-bottom:1px solid var(--line)}
+.team td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}.team tr:last-child td{border-bottom:0}
+.team td small{display:block;color:var(--muted);font-size:12px}
+.st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--soft);color:var(--muted)}
+.st.working{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.st.done{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.st.waiting{background:color-mix(in srgb,var(--warm) 18%,transparent);color:var(--warm)}
+.st.failed{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.board-wrap{overflow-x:auto;padding-bottom:4px}
+.board{display:grid;grid-template-columns:repeat(7,minmax(132px,1fr));gap:8px;min-width:980px}
+.col{background:color-mix(in srgb,var(--soft) 55%,transparent);border:1px solid var(--line);border-radius:12px;padding:8px;min-height:120px}
+.col header{padding:2px 4px 8px}.col header b{display:flex;justify-content:space-between;font-size:13.5px}
+.col header span{display:block;font-size:11.5px;color:var(--muted);line-height:1.3}
+.col .n{font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:0 7px;font-weight:600;color:var(--muted)}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px;box-shadow:var(--shadow);font-size:13.5px;overflow-wrap:anywhere}
+.item.focus{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.item small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.track{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.track li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+.track li.done{background:color-mix(in srgb,var(--ok) 13%,var(--panel));color:var(--ok);border-color:transparent}
+.track li.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink);font-weight:700}
+.checks{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.checks li{padding:4px 0 4px 28px;position:relative;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.checks li:before{position:absolute;left:4px;top:4px;font-weight:700}.checks li.ok{color:var(--muted)}
+.checks li.ok:before{content:"\\2713";color:var(--ok)}.checks li.todo:before{content:"\\25CB";color:var(--warm)}
+.checks li code{white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);min-width:0}
+.card p{margin:4px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.th{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.th b{overflow-wrap:anywhere;min-width:0}
+.pill{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap;font-weight:600}
+.pill.covered,.pill.shipped{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pill.in-progress,.pill.discovering,.pill.designing,.pill.building{background:color-mix(in srgb,var(--warm) 20%,transparent);color:var(--warm)}
+.pill.scoped,.pill.designed{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:6px 0}
+summary{cursor:pointer;overflow-wrap:anywhere}details p{margin:8px 0 2px;color:var(--muted);font-size:13.5px;overflow-wrap:anywhere}
+code{font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent);margin-right:4px;white-space:nowrap}
+.count{font-size:12px;background:var(--soft);border-radius:99px;padding:1px 8px;margin-left:6px;color:var(--ink);text-transform:none;letter-spacing:0}
+.tag{font-size:11px;border-radius:99px;padding:1px 8px;margin-left:6px;white-space:nowrap;font-weight:600}
+.tag.blk{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.tag.disc{background:color-mix(in srgb,var(--warm) 18%,transparent);color:var(--warm)}
+details.d.proposed{border-style:dashed;border-color:var(--warm)}details.d small{color:var(--muted);white-space:nowrap}
+.feed{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.feed li{display:flex;gap:12px;padding:8px 14px;border-top:1px solid var(--line);align-items:baseline}.feed li:first-child{border-top:0}
+.feed .kind{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);min-width:64px}
+.feed .txt{flex:1;min-width:0;overflow-wrap:anywhere}
+.empty{color:var(--muted);margin:0}
+footer{margin-top:44px;color:var(--muted);font-size:12px}
+.flash{animation:flash 1.2s ease-out}@keyframes flash{from{background:color-mix(in srgb,var(--accent) 12%,transparent)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none}}
+@media (max-width:860px){.hero,.cols,.buildgrid{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.board{grid-template-columns:1fr;min-width:0}.col{min-height:0}.col.none{display:none}.track{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:560px){.team thead{display:none}.team,.team tbody{display:block}.team tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.team tr:last-child{border-bottom:0}.team td{border:0;padding:0}.team td:first-child{grid-column:1/-1}.team td:nth-child(3){color:var(--muted);font-size:12.5px}}
+@media (max-width:480px){.track{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:23px}.cmdrow code{font-size:17px}.feed .kind{display:none}}
+"""
 
 # Theme: auto follows the system; the button cycles auto -> dark -> light and remembers the choice
 # in this browser. Storage can be blocked for file:// pages, so every access is guarded.
 THEME_EARLY_JS = ("try{var t=localStorage.getItem('chef-theme');"
                   "if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}")
-THEME_JS = """(function(){var b=document.getElementById('theme'),r=document.documentElement,order=['auto','dark','light'];
-function show(t){b.textContent='Theme: '+t}
-show(r.dataset.theme||'auto');
+# Shared behaviour: theme, copy buttons, relative times, and (when served) the live connection.
+PAGE_JS = """(function(){var r=document.documentElement,b=document.getElementById('theme'),order=['auto','dark','light'];
+function show(t){b.textContent='Theme: '+t}show(r.dataset.theme||'auto');
 b.addEventListener('click',function(){var t=order[(order.indexOf(r.dataset.theme||'auto')+1)%3];
-if(t==='auto')delete r.dataset.theme;else r.dataset.theme=t;
-try{localStorage.setItem('chef-theme',t)}catch(e){}show(t)})})();"""
+if(t==='auto')delete r.dataset.theme;else r.dataset.theme=t;try{localStorage.setItem('chef-theme',t)}catch(e){}show(t)});
+document.addEventListener('click',function(e){var c=e.target.closest('.copy');if(!c)return;var text=c.dataset.copy;
+function done(){c.textContent='Copied';setTimeout(function(){c.textContent='Copy'},1400)}
+if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,function(){})}
+else{var a=document.createElement('textarea');a.value=text;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(x){}a.remove()}});
+function ago(){var now=Date.now();document.querySelectorAll('time[datetime]').forEach(function(t){var s=Math.round((now-Date.parse(t.getAttribute('datetime')))/1000);
+if(isNaN(s))return;t.textContent=s<45?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'})}
+ago();setInterval(ago,30000);
+var live=document.getElementById('live');if(!live||!live.dataset.served||!window.EventSource)return;
+function state(cls,text){live.className='chip '+cls;live.lastChild.textContent=text}
+function refresh(){fetch('fragment',{cache:'no-store'}).then(function(x){if(!x.ok)throw 0;return x.text()}).then(function(h){
+var app=document.getElementById('app'),open=[].map.call(app.querySelectorAll('details[open][id]'),function(d){return d.id});
+app.innerHTML=h;open.forEach(function(i){var d=document.getElementById(i);if(d)d.open=true});ago();
+var n=app.querySelector('.next');if(n){n.classList.remove('flash');void n.offsetWidth;n.classList.add('flash')}
+state('live','Live')}).catch(function(){state('down','Reconnecting')})}
+var es=new EventSource('events');es.onopen=function(){state('live','Live')};es.onerror=function(){state('down','Reconnecting')};
+es.addEventListener('change',refresh)})();"""
 
 
-def render_dashboard(p):
+def render_main(p):
+    """The page content: everything inside #app, swapped in place by the live page."""
+    require_valid_stages(p)
     qs, ds, feats, topics = p.items("Q"), p.items("D"), p.items("F"), p.topics()
     open_qs = [q for q in qs if q.get("Status") in ("open", "discussing")]
     blocking = [q for q in open_qs if q.get("Blocking") == "yes"]
     accepted = [d for d in ds if d.get("Status") == "accepted"]
     proposed = [d for d in ds if d.get("Status") == "proposed"]
     command, why = next_move(p)
-    waiting = "".join(f"<li>{esc(w)}</li>" for w in waiting_on_owner(p))
-
+    waiting = waiting_on_owner(p)
+    errs = problems(p, separation=False)
+    acts_long = events(p, 400)
+    acts = acts_long[:40]
+    items = p.open_items()
+    shipped = sum(p.stage(i) == "shipped" for i in items)
     item = focus(p) or "mvp"
-    stage = p.stage(item)
-    track = "".join(f'<li class="{"done" if STAGES.index(stage) > i else "now" if s == stage else ""}">{s}</li>'
-                    for i, s in enumerate(STAGES))
-    nxt = next_stage(stage)
-    checks = "".join(f'<li class="{"ok" if ok else "todo"}">{esc(t)}</li>'
-                     for ok, t in (move_checks(p, item, nxt) if nxt else []))
-    item_name = "MVP" if item == "mvp" else f"{item} {esc(p.feature(item)['title'])}"
 
+    def name(i):
+        return "MVP" if i == "mvp" else f"{i} {p.feature(i)['title']}"
+
+    # ---- next move and numbers
+    alert = (f'<div class="alert"><b>{len(errs)} problem(s) in the product files.</b> '
+             f'Run <code>chef.py check</code> to see and fix them.</div>') if errs else ""
+    wait_html = (f'<h3>Waiting on you<span class="count">{len(waiting)}</span></h3><ul class="wait">'
+                 + "".join(f"<li>{esc(w)}</li>" for w in waiting) + "</ul>") if waiting else ""
+    stats = (f'<div class="stat {"warn" if waiting else ""}"><b>{len(waiting)}</b><span>waiting on you</span></div>'
+             f'<div class="stat {"bad" if blocking else ""}"><b>{len(open_qs)}</b><span>open questions'
+             f'{f" ({len(blocking)} blocking)" if blocking else ""}</span></div>'
+             f'<div class="stat"><b>{len(accepted)}</b><span>decisions made</span></div>'
+             f'<div class="stat"><b>{shipped}/{len(items)}</b><span>items shipped</span></div>')
+    hero = (f'<section class="hero"><div class="next"><div class="k">Next move</div>'
+            f'<div class="cmdrow"><code>{esc(command)}</code><button class="copy" type="button" data-copy="{esc(command)}" '
+            f'aria-label="Copy the command">Copy</button></div><p>{esc(why)}</p>{wait_html}</div>'
+            f'<div class="stats">{stats}</div></section>')
+
+    # ---- right now
+    if acts:
+        last = acts[0]
+        cmd = f' <code>{esc(last["command"])}</code>' if last.get("command") else ""
+        who = f' <span class="muted">&middot; {esc(last["agent"])}</span>' if last.get("agent") else ""
+        now = (f'<section class="rightnow"><div class="head"><div><div class="k">Right now</div>'
+               f'<div class="what">{esc(last["text"])}{who}{cmd}</div></div><time datetime="{esc(last["t"])}">{esc(last["t"][:16])}</time></div>'
+               f'</section>')
+    else:
+        now = ('<section class="rightnow"><div class="k">Right now</div><p class="empty">Nothing recorded yet. '
+               'What Chef does appears here as it happens.</p></section>')
+
+    builds = "".join(render_build(p, i, acts_long) for i in items if p.stage(i) == "building")
+
+    # ---- board
+    n_mvp = sum(f.get("Label") == "MVP" for f in feats)
+    mvp_note = (f'<small>the base: {n_mvp} feature{"" if n_mvp == 1 else "s"}'
+                f'{", adopted" if p.meta.get("adopted") else ""}</small>')
+    cols = []
+    for s in STAGES:
+        here = [i for i in items if p.stage(i) == s]
+        cards = "".join(
+            f'<div class="item{" focus" if i == item else ""}"><code>{esc(i if i != "mvp" else "MVP")}</code>'
+            f'{"" if i == "mvp" else esc(p.feature(i)["title"])}'
+            f'{mvp_note if i == "mvp" else ""}'
+            f'</div>' for i in here)
+        label, hint = STAGE_WORDS[s]
+        cols.append(f'<div class="col{"" if here else " none"}"><header><b>{label}<span class="n">{len(here)}</span></b><span>{hint}</span></header>{cards}</div>')
+    dropped = len(p.meta.get("dropped", {}))
+    board = (f'<h2>Board<small>every item, by stage{f" &middot; {dropped} dropped idea(s) not shown" if dropped else ""}</small></h2>'
+             f'<div class="board-wrap" tabindex="0" aria-label="Board of items by stage"><div class="board">{"".join(cols)}</div></div>')
+
+    # ---- focus item
+    stage = p.stage(item)
+    nxt = next_stage(stage)
+    track = "".join(f'<li class="{"done" if STAGES.index(stage) > i else "now" if s == stage else ""}" title="{esc(STAGE_WORDS[s][1])}">'
+                    f'{STAGE_WORDS[s][0]}</li>' for i, s in enumerate(STAGES))
+    checks = "".join(
+        f'<li class="{"ok" if ok else "todo"}"><span>{esc(t)}</span>{"" if ok else f"<code>{esc(closer(item, nxt, t))}</code>"}</li>'
+        for ok, t in (move_checks(p, item, nxt) if nxt else []))
+    adopted = p.meta.get("adopted") if item == "mvp" else None
+    adopted_note = f" &middot; adopted {esc(adopted.get('date'))}" if isinstance(adopted, dict) else ""
+    focus_html = (f'<h2>{esc(name(item))}<small>{STAGE_WORDS[stage][0]}: {STAGE_WORDS[stage][1]}{adopted_note}</small></h2>'
+                  f'<ol class="track">{track}</ol>'
+                  + (f'<h3>To reach {STAGE_WORDS[nxt][0].lower()}</h3><ul class="checks">{checks}</ul>' if checks else ""))
+
+    # ---- questions and decisions
+    def q_row(q):
+        tags = '<span class="tag blk">blocking</span>' if q.get("Blocking") == "yes" else ""
+        if q.get("Status") == "discussing":
+            tags += '<span class="tag disc">has a proposal</span>'
+        return (f'<details class="q" id="{q["id"]}"><summary><code>{q["id"]}</code>{esc(q["title"])}{tags}</summary>'
+                f'<p>{esc(first_para(section(q["text"], "Context")) or "No context written.")}</p></details>')
+
+    def d_row(d):
+        ans = ", ".join(ids(d.get("Answers")))
+        return (f'<details class="d {esc(d.get("Status"))}" id="{d["id"]}"><summary><code>{d["id"]}</code>{esc(d["title"])}'
+                f'{f" <small>answers {esc(ans)}</small>" if ans else ""}</summary>'
+                f'<p>{esc(first_para(section(d["text"], "Decision"), 420))}</p></details>')
+
+    groups = []
+    for t in topics:
+        mine = sorted((q for q in open_qs if q.get("Topic") == t["id"]), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
+        if mine:
+            groups.append(f'<h3>{esc(t["name"])}<span class="count">{len(mine)}</span></h3>' + "".join(q_row(q) for q in mine))
+    talk = (f'<div class="cols"><section><h2>Open questions</h2>{"".join(groups) or "<p class=empty>None open.</p>"}</section>'
+            f'<section><h2>Awaiting your decision</h2>{"".join(d_row(d) for d in proposed) or "<p class=empty>Nothing waiting.</p>"}'
+            f'<h2>Decided</h2>{"".join(d_row(d) for d in reversed(accepted[-12:])) or "<p class=empty>Nothing yet.</p>"}'
+            f'{f"<p class=empty>and {len(accepted) - 12} earlier.</p>" if len(accepted) > 12 else ""}</section></div>')
+
+    # ---- features and topics
     def feature_card(f):
         st = p.state(f["id"])
+        word = STAGE_WORDS.get(st, (st,))[0]
         return (f'<div class="card"><div class="th"><b><code>{f["id"]}</code>{esc(f["title"])}</b>'
-                f'<span class="pill {esc(st.replace(" ", "-"))}">{esc(st)}</span></div>'
+                f'<span class="pill {esc(st.replace(" ", "-"))}">{esc(word)}</span></div>'
                 f'<p>{esc(first_para(section(f["text"], "Goal"), 160))}</p></div>')
 
     def topic_card(t):
@@ -748,54 +1280,215 @@ def render_dashboard(p):
                 f'<span class="pill {esc(t["status"].replace(" ", "-"))}">{esc(t["status"])}</span></div>'
                 f'<p>{esc(t["scope"])}</p><p>{len(mine) - len(left)} of {len(mine)} questions decided</p></div>')
 
-    def q_row(q):
-        tags = '<span class="tag blk">blocking</span>' if q.get("Blocking") == "yes" else ""
-        if q.get("Status") == "discussing":
-            tags += '<span class="tag disc">has a proposal</span>'
-        return (f'<details class="q"><summary><code>{q["id"]}</code>{esc(q["title"])}{tags}</summary>'
-                f'<p>{esc(first_para(section(q["text"], "Context")))}</p></details>')
+    def block(title_, cards):
+        return f'<h3>{title_}</h3><div class="grid">{cards}</div>' if cards else ""
 
-    def d_row(d):
-        ans = ", ".join(ids(d.get("Answers")))
-        return (f'<details class="d {esc(d.get("Status"))}"><summary><code>{d["id"]}</code>{esc(d["title"])}'
-                f'{f" <small>answers {esc(ans)}</small>" if ans else ""}</summary>'
-                f'<p>{esc(first_para(section(d["text"], "Decision"), 420))}</p></details>')
-
-    def block(name, cards):
-        return f'<h3>{name}</h3><div class="grid">{cards}</div>' if cards else ""
-
-    groups = []
-    for t in topics:
-        mine = sorted((q for q in open_qs if q.get("Topic") == t["id"]), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
-        if mine:
-            groups.append(f'<h3>{esc(t["name"])}<span class="count">{len(mine)}</span></h3>' + "".join(q_row(q) for q in mine))
-    features = (block("MVP", "".join(feature_card(f) for f in feats if f.get("Label") == "MVP"))
+    features = (block("In the MVP", "".join(feature_card(f) for f in feats if f.get("Label") == "MVP"))
                 + block("Later", "".join(feature_card(f) for f in feats if f.get("Label") != "MVP")))
     topic_html = (block("MVP", "".join(topic_card(t) for t in topics if t["label"] == "MVP"))
                   + block("Later", "".join(topic_card(t) for t in topics if t["label"] != "MVP")))
+    feed = "".join(f'<li><span class="kind">{esc(e.get("kind"))}</span><span class="txt">{esc(e["text"])}</span>'
+                   f'<time datetime="{esc(e.get("t"))}">{esc(str(e.get("t", ""))[:16])}</time></li>' for e in acts[:12])
+    return (f'{alert}{hero}{now}{builds}{board}{focus_html}{talk}'
+            f'<h2>Features</h2>{features or "<p class=empty>None yet.</p>"}'
+            f'<h2>Topics</h2>{topic_html or "<p class=empty>None yet.</p>"}'
+            f'<h2>Recent activity</h2>{f"<ul class=feed>{feed}</ul>" if feed else "<p class=empty>Nothing yet.</p>"}')
 
+
+def render_build(p, item, acts):
+    """The build of one item: the steps in plain words, who is working now, and the team."""
+    mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
+    title = "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}"
+    head = f'<h2>Build: {esc(title)}<small>how it is being made, step by step</small></h2>'
+    if not mine:
+        return (head + '<section class="build"><p class="empty">The build has started; its steps appear here as '
+                'the agents work.</p></section>')
+    cur = mine[0]
+    at = PHASES.index(cur["phase"])
+    steps = "".join(
+        f'<li class="{"done" if i < at else "now" if i == at else ""}"><b>{i + 1}. {PHASE_WORDS[ph]}</b>'
+        f'<span>{PHASE_INFO[ph][0]}</span><em>{PHASE_INFO[ph][1]}</em></li>' for i, ph in enumerate(PHASES))
+    # every agent's latest event, newest first
+    latest = {}
+    for e in mine:
+        if e.get("agent") and e["agent"] not in latest:
+            latest[e["agent"]] = e
+    working = [e for e in latest.values() if e.get("status", "working") == "working" and e["phase"] == cur["phase"]]
+
+    def agent_card(e):
+        model = f'<span class="chip">model: {esc(e["model"])}</span>' if e.get("model") else ""
+        return (f'<div class="agent"><div class="th"><b><span class="dot on"></span>{esc(e["agent"])}</b>'
+                f'<span class="pill">{esc(role_of(e))}</span></div><p>{esc(e["text"])}</p>'
+                f'<div class="meta">{model}<time datetime="{esc(e["t"])}">{esc(e["t"][:16])}</time></div></div>')
+
+    working_html = ("".join(agent_card(e) for e in working) if working else
+                    f'<p class="empty">No agent is working right now{" &middot; waiting for you" if cur["phase"] in ("PLAN", "DONE") else ""}.</p>')
+    progress = []
+    m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
+    if m and 0 < int(m.group(2)) <= 40:
+        done_n, total = int(m.group(1)), int(m.group(2))
+        bars = "".join(f'<i class="{"done" if k < done_n - 1 else "now" if k == done_n - 1 else ""}"></i>' for k in range(total))
+        progress.append(f'<div class="slices" title="slice {done_n} of {total}"><span>Slice {done_n} of {total}</span>'
+                        f'<div class="bars">{bars}</div></div>')
+    chips = [("Review round", cur.get("round") and f"{cur['round']} of 3"), ("Tests passing", cur.get("tests"))]
+    progress.append("".join(f'<span class="chip">{k}: {esc(v)}</span>' for k, v in chips if v))
+
+    toolset = {}
+    try:
+        toolset = json.loads(p.read("toolset.json") or "{}")
+    except ValueError:
+        pass
+    reviewer = (toolset.get("ecc") or {}).get("reviewer") if isinstance(toolset.get("ecc"), dict) else None
+    seen = {}
+    for e in latest.values():
+        seen.setdefault(role_of(e), e)
+    rows = []
+    for role, (default, does) in ROLES.items():
+        e = seen.get(role)
+        agent = e["agent"] if e else (reviewer if role == "Language reviewer" and reviewer else default)
+        state = e.get("status", "working") if e else "not started"
+        if e and state == "working" and e["phase"] != cur["phase"]:
+            state = "done"
+        rows.append(f'<tr><td><b>{role}</b><small>{does}</small></td><td><code>{esc(agent)}</code></td>'
+                    f'<td>{esc(e.get("model", "")) if e else ""}</td><td><span class="st {esc(state.replace(" ", "-"))}">{esc(state)}</span></td></tr>')
+    for role, e in seen.items():
+        if role not in ROLES and role not in ("Chef", "Reviewer"):
+            rows.append(f'<tr><td><b>{esc(role)}</b><small>called in when needed</small></td><td><code>{esc(e["agent"])}</code></td>'
+                        f'<td>{esc(e.get("model", ""))}</td><td><span class="st {esc(e.get("status", "working"))}">{esc(e.get("status", "working"))}</span></td></tr>')
+    team = ('<div class="tablewrap"><table class="team"><thead><tr><th>Role</th><th>Agent</th><th>Model</th><th>Status</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
+    return (f'{head}<section class="build"><ol class="steps">{steps}</ol>'
+            f'<div class="buildgrid"><div><h3>Working now</h3>{working_html}<div class="meta">{"".join(progress)}</div></div>'
+            f'<div><h3>The team</h3>{team}</div></div></section>')
+
+
+def safe_main(p):
+    try:
+        return render_main(p)
+    except SystemExit as exc:
+        return f'<div class="alert"><b>The product folder needs a fix.</b> {esc(exc.code)}</div>'
+
+
+def render_dashboard(p, served=False):
+    live = ('<span class="chip" id="live" data-served="1" role="status"><span class="dot"></span><span>Connecting</span></span>'
+            if served else
+            f'<span class="chip" id="live" title="Run chef.py serve for a live page"><span class="dot"></span>'
+            f'<span>Snapshot {dt.datetime.now().strftime("%Y-%m-%d %H:%M")}</span></span>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(p.meta['name'])} &middot; Chef</title><style>{CSS}</style>
 <script>{THEME_EARLY_JS}</script></head>
 <body><main>
-<header><div class="top"><h1>{esc(p.meta['name'])}<small>Chef dashboard &middot; generated {today()}</small></h1>
-<button class="theme" id="theme" type="button" title="Switch between auto, dark and light">Theme: auto</button></div>
-<div class="stats"><div class="stat"><b>{len(open_qs)}</b><span>open questions</span></div>
-<div class="stat {'warn' if blocking else ''}"><b>{len(blocking)}</b><span>blocking</span></div>
-<div class="stat"><b>{len(proposed)}</b><span>awaiting your yes</span></div>
-<div class="stat"><b>{len(accepted)}</b><span>decided</span></div>
-<div class="stat"><b>{len(feats)}</b><span>features</span></div></div></header>
-<section class="next"><div class="k">Next move</div><code class="cmd">{esc(command)}</code><p>{esc(why)}</p></section>
-{f'<h3>Waiting on you</h3><ul class="wait">{waiting}</ul>' if waiting else ''}
-<h2>{item_name}</h2><ol class="track">{track}</ol>
-{f'<ul class="checks">{checks}</ul>' if checks else ''}
-<h2>Features</h2>{features or '<p>None yet.</p>'}
-<h2>Topics</h2>{topic_html or '<p>None yet.</p>'}
-<div class="cols"><section><h2>Open questions</h2>{''.join(groups) or '<p>None open.</p>'}</section>
-<section><h2>Awaiting your decision</h2>{''.join(d_row(d) for d in proposed) or '<p>Nothing waiting.</p>'}
-<h2>Decided</h2>{''.join(d_row(d) for d in reversed(accepted)) or '<p>Nothing yet.</p>'}</section></div>
-<footer>Generated by Chef from the product folder. Edit the files, not this page.</footer>
-</main><script>{THEME_JS}</script></body></html>"""
+<div class="bar"><h1>{esc(p.meta['name'])}<small>Chef dashboard</small></h1>
+<div class="tools">{live}<button class="chip" id="theme" type="button" title="Switch between auto, dark and light">Theme: auto</button></div></div>
+<div id="app" aria-live="polite">{safe_main(p)}</div>
+<footer>Made by Chef from the product folder. Edit the files, not this page.</footer>
+</main><script>{PAGE_JS}</script></body></html>"""
+
+
+# ------------------------------------------------------------------ live server
+def signature(root):
+    """Changes whenever a file in the product folder changes (the dashboard file itself excluded)."""
+    sig = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for name in sorted(filenames):
+            if name == "dashboard.html":
+                continue
+            try:
+                st = os.stat(os.path.join(dirpath, name))
+            except OSError:
+                continue
+            sig.append((dirpath, name, st.st_mtime_ns, st.st_size))
+    return hash(tuple(sig))
+
+
+def make_server(product_dir, port=8765, interval=0.5):
+    root = Path(product_dir)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, body, kind="text/html; charset=utf-8", code=200):
+            data = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host not in ("127.0.0.1", "localhost"):          # no DNS rebinding: local pages only
+                return self.send("<p>forbidden</p>", code=403)
+            try:
+                p = Product(root)
+            except SystemExit as exc:
+                return self.send(f"<p>{esc(exc.code)}</p>", code=500)
+            if path == "/":
+                return self.send(render_dashboard(p, served=True))
+            if path == "/fragment":
+                return self.send(safe_main(p))
+            if path == "/state.json":
+                try:
+                    command, why = next_move(p)
+                except SystemExit as exc:
+                    command, why = "chef.py check", str(exc.code)
+                state = {"name": p.meta["name"], "stages": p.meta["stages"], "next": {"command": command, "why": why},
+                         "waiting": waiting_on_owner(p) if command != "chef.py check" else [], "activity": events(p, 20)}
+                return self.send(json.dumps(state), "application/json")
+            if path == "/events":
+                return self.stream()
+            return self.send("<p>not found</p>", code=404)
+
+        def stream(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            last, beat = signature(root), time.monotonic()
+            try:
+                self.wfile.write(b"retry: 1500\nevent: ready\ndata: ok\n\n")
+                self.wfile.flush()
+                while not self.server.stopping:
+                    time.sleep(interval)
+                    now = signature(root)
+                    if now != last:
+                        last = now
+                        self.wfile.write(b"event: change\ndata: files\n\n")
+                        self.wfile.flush()
+                    elif time.monotonic() - beat > 15:
+                        self.wfile.write(b": keep-alive\n\n")
+                        self.wfile.flush()
+                        beat = time.monotonic()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    server.stopping = False
+    return server
+
+
+def cmd_serve(args):
+    Product(args.dir)                                       # fails early on a missing product folder
+    try:
+        server = make_server(args.dir, args.port)
+    except OSError as exc:
+        raise SystemExit(f"cannot listen on port {args.port} ({exc}); pass --port with another number")
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"live dashboard: {url}  (this machine only; Ctrl+C stops it)", flush=True)
+    if args.open:
+        threading.Timer(0.3, webbrowser.open, (url,)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stopping = True
+        server.server_close()
 
 
 # ------------------------------------------------------------------ entry point
@@ -812,6 +1505,28 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("init")
     s.add_argument("--name", required=True)
+    s.add_argument("--keep", action="store_true", help="the folder holds older notes: add only the missing files")
+    for name in ("detect", "scan", "skills"):
+        s = sub.add_parser(name)
+        s.add_argument("--project", default=".", help="the product's repository (default: .)")
+    s = sub.add_parser("adopt")
+    s.add_argument("--reason", required=True)
+    s = sub.add_parser("reopen")
+    s.add_argument("item")
+    s.add_argument("--reason", required=True)
+    s = sub.add_parser("log")
+    s.add_argument("text")
+    s.add_argument("--kind", default="note", help="note, build, test, review, design, discovery, ...")
+    s.add_argument("--item")
+    s.add_argument("--phase", choices=PHASES)
+    s.add_argument("--slice", help="e.g. 2/5")
+    s.add_argument("--round", type=int, choices=[1, 2, 3])
+    s.add_argument("--tests", help="e.g. 12/14")
+    s.add_argument("--command", help="the /chef command running")
+    s.add_argument("--agent", help="the agent doing this step, e.g. tdd-guide")
+    s.add_argument("--role", help="its role, e.g. Tester (guessed from the agent if left out)")
+    s.add_argument("--model", help="the model it runs on")
+    s.add_argument("--status", choices=AGENT_STATUSES, default="working", help="the agent's state (default: working)")
     s = sub.add_parser("add-topic")
     s.add_argument("--id", required=True)
     s.add_argument("--name", required=True)
@@ -851,13 +1566,18 @@ def main(argv=None):
     s = sub.add_parser("dashboard")
     s.add_argument("--out")
     s.add_argument("--open", action="store_true", help="open it in the local browser")
+    s = sub.add_parser("serve")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--open", action="store_true", help="open it in the local browser")
     for name in ("deps", "settings"):
         s = sub.add_parser(name)
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
      "accept": cmd_accept, "add-feature": cmd_add_feature, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "next": cmd_next, "status": cmd_status,
-     "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings}[args.cmd](args)
+     "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
+     "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
+     "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,8 @@ on their yes.
 3. For each screen: a file from `templates/screen.md` with `Item` set to the item, and a mockup
    next to it. States: default, empty, loading, error. Use `design:ux-copy` for words and
    `design:accessibility-review` before showing.
-4. Review in the browser with `plan-canvas`, one journey at a time. Record feedback under Review
+4. Review in the browser with `plan-canvas`, one journey at a time. No browser (a cloud session):
+   show screenshots of the mockups in the conversation and give their paths. Record feedback under Review
    notes; set `Status` to `approved` only on the owner's yes.
 5. `check`, `dashboard`, session note, commit. When every screen is approved, next move:
    `/chef:approve <item>`.

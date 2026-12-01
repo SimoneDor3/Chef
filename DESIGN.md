@@ -15,17 +15,49 @@ kitchen tools. Chef is the recipe book and the cook beside you.
    result and proposes the next move. Only the owner approves.
 2. **One conversation can carry the whole flow**, but nothing lives only in the conversation.
    Every step is written to small files, so any new session resumes with "continue".
-3. **Visual from the first minute.** A dashboard exists from `/chef:vision` onwards and is
-   rebuilt after every step. It is a local HTML file, opened on demand, never hosted anywhere.
+3. **Visual from the first minute.** A dashboard exists from the first step. `chef.py serve` shows it
+   live on the owner's machine (localhost only), updating the moment any product file or activity
+   changes; `chef.py dashboard` writes the same page as a static snapshot. Never hosted anywhere.
 4. **MVP first, then feature by feature.** Incremental work only starts once a base exists.
 5. **Hard stop before code.** No product code until the MVP's scope and design are approved.
    Every other step can warn instead of block.
 6. **Cost matters.** The strongest model only where judgement matters; everything else is chosen
    per task. Ponytail during Build, Graphify for reading code.
 
+## Starting a session
+
+Every session starts with `/chef:start`. With no option it looks at the repository and recommends one:
+
+| Option | When | Does |
+|---|---|---|
+| `new` | no product folder, no code | dependencies, settings, product folder, then `/chef:vision` |
+| `adopt` | code exists, no product folder | the adoption flow below, for a project already under way |
+| `continue` | a product folder exists | a one-screen recap from the last session note and `next`, then starts the next move |
+
+`chef.py detect` makes the call: a product folder means `continue`; source files or a package
+manifest outside it mean `adopt`; otherwise `new`.
+
+## Adopting a project already under way
+
+The existing code is the MVP, already shipped. Chef reads it, drafts, and the owner corrects:
+
+1. Map the code (Graphify, or ECC `codebase-onboarding` without it). `chef.py scan` lists the stack
+   it can see from manifest files.
+2. Draft `vision.md` from the README, docs and code, section by section, owner correcting.
+3. Write `toolset.json` from the stack, and propose missing skills (see Skills).
+4. Record what already works as MVP features, with acceptance criteria describing today's behaviour.
+5. Turn existing notes (TODOs, issues, docs) into questions, proposed decisions and later ideas.
+6. `chef.py adopt --reason "..."` marks the MVP `shipped` without the build loop. It needs the vision
+   filled in and `toolset.json`; the reason and date are kept in `product.json`.
+7. `/chef:design system` writes the design system from the look the product already has.
+
+From there every change goes through the normal feature flow. A product folder that already holds
+older notes is initialised with `init --keep`: Chef adds only the files that are missing.
+
 ## The flow
 
 ```
+/chef:start [new | adopt | continue]
 /chef:vision <brief>
    └─▶ /chef:discover mvp ─▶ topics labelled MVP or later ─▶ /chef:discover <topic> ...
           └─▶ /chef:approve mvp            (scope locked: features with acceptance criteria)
@@ -47,6 +79,10 @@ stage (`discovering`, `designing`, `building`); the owner running the command is
 `chef.py` and refused, with the reason, if something required is missing. Features labelled MVP
 travel with the MVP and have no stage of their own.
 
+A locked stage can be reopened, one step back, with a reason: `chef.py reopen <item> --reason "..."`
+moves `scoped` back to `discovering`, `designed` to `designing`, `shipped` to `building`. Only on
+the owner's word.
+
 Anything labelled **later** is parked with its notes, never lost, and does not block the MVP.
 An idea the owner turns down is dropped: it leaves the stages but its file and id stay.
 
@@ -56,6 +92,7 @@ All commands accept a target: `mvp`, a feature, or (for discover) a topic.
 
 | Command | Does |
 |---|---|
+| `/chef:start [new \| adopt \| continue]` | Starts every session: detects the situation, recommends an option, runs it |
 | `/chef:vision <brief>` | Starts a product: writes the vision, creates the product folder and the first dashboard, checks dependencies |
 | `/chef:discover <mvp \| feature \| topic>` | A conversation, one question at a time with options and a recommendation; records decisions and labels everything MVP or later |
 | `/chef:approve <mvp \| feature>` | Shows a recap, asks yes or no, and moves the item one stage on. Refuses if something required is missing, and says what |
@@ -63,7 +100,8 @@ All commands accept a target: `mvp`, a feature, or (for discover) a topic.
 | `/chef:build <mvp \| feature>` | Runs the build loop below |
 | `/chef:idea <text>` | Inbox: captures an idea or change request and helps decide whether it is worth a discovery |
 | `/chef:bug <text>` | Short path from a bug to a fix |
-| `/chef:status` | Where things stand, what waits on the owner, the suggested next move; rebuilds and opens the dashboard |
+| `/chef:status` | Where things stand, what waits on the owner, the suggested next move; opens the live dashboard |
+| `/chef:skills` | Checks the skills the product needs, proposes missing ones, installs only on the owner's yes |
 
 The conversation is the main interface: commands are shortcuts to start or resume. Every step
 ends by naming the next one.
@@ -85,6 +123,7 @@ Plain markdown, small files, versioned in the product's own repository.
 | `design/` | the design system and one file per screen, linked to its mockup |
 | `build/F-001/` | the plan (slices, risks, models), test and review reports, per feature |
 | `sessions/` | a few lines per working session, so the next one can resume |
+| `activity.jsonl` | what Chef is doing, one line per event; feeds the live dashboard; not committed |
 | `dashboard.html` | generated; never edited; not committed |
 
 IDs (`Q-`, `D-`, `F-` plus three digits) never change and are never reused.
@@ -103,6 +142,55 @@ exists, and no proposal is waiting for the owner.
 The other checks: `designed` needs an approved design system and every screen of the item
 approved; `building` needs the item designed, and for a feature the MVP shipped; `shipped` needs
 the build summary in `build/<item>/summary.md`.
+
+## The dashboard
+
+One page, readable by someone who has never heard of a software factory. Top to bottom:
+
+1. **Next move**: the one command to run, why, and a copy button; then what waits on the owner.
+2. **Right now**: the latest activity, and which agent is doing it.
+3. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
+   done), each with one line on what happens and who does it, the current one highlighted;
+   **working now**: a card per agent at work, with its role, model and task (reviewers in parallel
+   show side by side); slice progress, review round and tests passing; **the team**: every role, the
+   agent filling it (the stack's reviewer from `toolset.json`), its model and whether it is working,
+   done, waiting or failed.
+4. **Board**: every item in a column per stage, each stage named in plain words.
+5. **The item in focus**: its stages and each open check, with the command that closes it.
+6. Decisions waiting, open questions, decided, features, topics, recent activity.
+
+`chef.py serve` holds a localhost server (standard library) that watches the product folder and
+pushes changes to the page (server-sent events); the page swaps its content without a reload and
+shows whether it is live. Commands record activity with `chef.py log`; stage moves, decisions and
+features log themselves. During a build every agent logs when it starts and when it ends
+(`--agent --role --model --status`); the role is guessed from the agent's name when left out. No network, no build step, no dependencies. Light and dark themes.
+
+## Skills
+
+Three plugins **come with Chef**: ECC (agents and skills for every build role), Ponytail, and
+Matt Pocock's skills (`mattpocock-skills`). Chef's marketplace lists each one pinned to a reviewed
+release by commit, and Chef's `plugin.json` declares them as dependencies, so installing Chef
+installs them and an update only arrives when Chef moves its pin. From `mattpocock-skills` Chef uses:
+
+| Skill | Used in |
+|---|---|
+| `wayfinder` | items too big for one session: a map of decisions on the issue tracker. The owner starts it (`/mattpocock-skills:wayfinder`); Chef says when |
+| `grilling`, `domain-modeling` | discovery and vision: hard questions one at a time, a glossary, decision records |
+| `research`, `prototype` | facts from outside the repository; a rough version to react to |
+| `diagnosing-bugs` | `/chef:bug` |
+| `to-tickets` | cutting a large build plan into slices; the owner starts it |
+
+`setup-matt-pocock-skills` runs once per product (from `/chef:start`) to tell these skills where
+issues live. Two optional skills are suggested on top, installed only on the owner's yes:
+`find-skills` (vercel-labs/skills) and `git-guardrails-claude-code` (mattpocock/skills).
+`chef.py skills` shows all of them, whether each is installed, and how to install it.
+
+Missing skills for the stack are found with `npx skills find <keywords>` (the skills.sh registry,
+the way `find-skills` does): prefer official sources and well-used skills, show name, source,
+installs and what it does, install only on the owner's yes, **copied into the product's repository**
+(`npx skills add <owner/repo@skill> -y`, never global) so updates never arrive unreviewed. Each one is
+recorded under `extra_skills` in `toolset.json`. `chef.py skills` also checks that every ECC name in
+`toolset.json` exists in the installed plugin.
 
 ## Design
 
@@ -139,12 +227,20 @@ DONE    summary, cost, shortcuts taken  ▶ owner approves  ▶ commit
 
 ## Dependencies and settings
 
-- **Required plugins:** ECC, Ponytail (pinned to a reviewed release by commit, so its updates never
-  reach a product unreviewed; needs Claude Code v2.1.324 or later). **Required tools:** Graphify (Python 3.11+, `uv`), Python 3.9+
-  for Chef's own script. `/chef:vision` checks them and says what is missing.
-- **Project settings** written by `/chef:vision` into the product's `.claude/settings.json`
-  (merged, never overwritten): the pinned Ponytail marketplace; Ponytail off by default (`PONYTAIL_DEFAULT_MODE=off`); ECC GateGuard
-  skips the product folder (`GATEGUARD_EXEMPT_GLOBS=product/**`; it stays on for code).
+- **Bundled plugins:** ECC v2.2.3, Ponytail v5.3.3, mattpocock-skills v1.3.2, each pinned by commit in
+  `.claude-plugin/marketplace.json` and declared in `plugin.json` `dependencies`. Needs Claude Code
+  v2.1.324 or later. To move one to a newer release: read its changes, update its `ref`, `sha` and
+  `version`. **Required tools:** Graphify (Python 3.11+, `uv`), Python 3.9+ for Chef's own script.
+  `/chef:start` checks them and says what is missing.
+- **If a bundled plugin did not install** (an older Claude Code, a refused download), Chef still works
+  and says what it does instead: no ECC, the roles run as general agents with the same instructions;
+  no Ponytail, ECC `code-reviewer` reviews; no mattpocock-skills, Chef asks its questions itself and
+  plans large items as discovery topics; no Graphify, agents search the code directly; no browser (a
+  cloud session), mockups are HTML files whose path or screenshot is shown in the conversation.
+- **Project settings** written by `/chef:start` into the product's `.claude/settings.json`
+  (merged, never overwritten): Ponytail off by default (`PONYTAIL_DEFAULT_MODE=off`); ECC GateGuard
+  skips the product folder (`GATEGUARD_EXEMPT_GLOBS=product/**`; it stays on for code). A separate
+  Ponytail declaration written by an earlier Chef is removed, so Ponytail never loads twice.
 
 ## Repository and roadmap
 
@@ -155,11 +251,16 @@ touch a product. Products install Chef as a plugin. The first product built with
 2. Owner creates an empty `chef` repository on GitHub. *(done)*
 3. Move the kit there with its git history, rename it, and keep its tests passing. *(done)*
 4. Build the commands, the stages and the new dashboard in the Chef repository. *(done)*
-5. Install Chef into the first product and convert its existing notes to the new format.
-6. Run `/chef:discover mvp` on it.
+5. `/chef:start` with new, adopt and continue; adoption of a project under way; reopening a stage. *(done)*
+6. The live dashboard: `chef.py serve`, the activity log, the board. *(done)*
+7. Skills: `/chef:skills` with the skills.sh search, toolset name checks. *(done)*
+8. Plain words, fallbacks without a dependency, end-to-end tests of new, adopt and continue. *(done)*
+9. ECC, Ponytail and mattpocock-skills (wayfinder) bundled with Chef as pinned dependencies. *(done)*
+   Released as open source under the MIT licence, v0.4.0. *(done)*
+10. In the first product's repository: install Chef, `/chef:start adopt`, convert its notes.
+11. Run `/chef:discover` on its next feature.
 
 ## Not in the first version
 
 - The issue-driven factory, as an optional appliance for running projects with a backlog of small jobs.
 - Build cost per feature on the dashboard (from Ponytail's local board).
-- A licence for Chef, to be chosen before publishing.
