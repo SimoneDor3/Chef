@@ -19,16 +19,19 @@ Load the `chef` skill first. Option: $ARGUMENTS (default: ask, with `chef.py det
 
 1. `chef.py deps`: show what is missing, how to install it, and the fallback. A warning, not a stop.
 2. `chef.py settings`: say in one line what changed.
-3. `chef.py skills`: offer the curated skills that are missing (`/chef:skills`); install only on a yes.
-4. Agree the product name, `chef.py init --name "..."`, then run `/chef:vision`.
+3. `chef.py skills`: the bundled skills should all be OK; offer the optional ones (`/chef:skills`).
+4. Once per product, ask the owner to run `/mattpocock-skills:setup-matt-pocock-skills` (where issues
+   live, used by wayfinder): recommend GitHub if the repository has a GitHub remote, else local markdown.
+5. Agree the product name, `chef.py init --name "..."`, then run `/chef:vision`.
 
 ## `adopt` (a project already under way)
 
 The existing code is the MVP, already shipped. Read first, draft, and let the owner correct.
 `chef.py log "..." --kind adopt` at each step, so the dashboard shows progress.
 
-1. `deps`, `settings`, then `chef.py init --name "..."` (add `--keep` if `product/` already holds
-   older notes: Chef adds only what is missing).
+1. `deps`, `settings`, `skills` and the one-time `setup-matt-pocock-skills`, as in `new`; then
+   `chef.py init --name "..."` (add `--keep` if `product/` already holds older notes: Chef adds only
+   what is missing).
 2. **Map the code.** Graphify (code only), or ECC `codebase-onboarding` without it. `chef.py scan`
    lists the stack from the manifest files. Read the README and docs.
 3. **Vision.** Draft each section of `vision.md` from what the code and docs show; the owner corrects

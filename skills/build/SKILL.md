@@ -42,8 +42,9 @@ DONE    summary ▶ owner approves ▶ commit
 | Extra | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`, `a11y-architect` when the planner flags a need | planner's choice |
 
 - Write the plan to `build/<item>/plan.md` and wait for the owner's yes before any test or code.
-  Slices are small and checkable on their own (`to-tickets` cuts them well, if installed); an item
-  too big for one session gets a map first (`wayfinder`). Explain the plan in plain words.
+  Slices are small and checkable on their own; for a large plan, offer the owner
+  `/mattpocock-skills:to-tickets` to cut it. An item too big for one session gets a map first: ask
+  the owner to run `/mattpocock-skills:wayfinder <item>`. Explain the plan in plain words.
 - Reviewers flag defects, not missing abstractions. The planner settles disagreements.
 - Commit after each green, reviewed slice. Keep test and review reports in `build/<item>/`.
 

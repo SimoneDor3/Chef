@@ -27,8 +27,11 @@ measured. Write `mvp.md` as you go. Every area that comes up becomes a topic wit
 
 ## A topic or a feature
 
-Take its questions one at a time, blocking ones first. With `grill-with-docs` installed, use its
-way of questioning and keep its glossary in the product folder. For each: say it plainly and why it
+Take its questions one at a time, blocking ones first, the way `mattpocock-skills:grilling` asks
+them; keep terms and their meaning with `mattpocock-skills:domain-modeling`. Facts from outside the
+repository: `mattpocock-skills:research`. "How should it look or behave": `mattpocock-skills:prototype`.
+A topic too big to settle in one session: ask the owner to chart it with
+`/mattpocock-skills:wayfinder <topic>`, then record its decisions here. For each: say it plainly and why it
 matters; give what is known, with sources (look facts up before asking); offer two to four
 options and recommend one. Record straight away:
 

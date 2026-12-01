@@ -129,15 +129,21 @@ class FlowTest(unittest.TestCase):
         (ecc / "agents" / "python-reviewer.md").write_text("")
         (ecc / "skills" / "python-patterns").mkdir(parents=True)
         (ecc / "skills" / "python-patterns" / "SKILL.md").write_text("")
-        (self.project / ".claude" / "skills" / "handoff").mkdir(parents=True)
-        (self.project / ".claude" / "skills" / "handoff" / "SKILL.md").write_text("")
+        wayfinder = home / ".claude" / "plugins" / "cache" / "chef" / "mattpocock-skills" / "skills" / "engineering" / "wayfinder"
+        wayfinder.mkdir(parents=True)
+        (wayfinder / "SKILL.md").write_text("")
+        (self.project / ".claude" / "skills" / "find-skills").mkdir(parents=True)
+        (self.project / ".claude" / "skills" / "find-skills" / "SKILL.md").write_text("")
         (self.root / "toolset.json").write_text(json.dumps(
             {"ecc": {"reviewer": "python-reviewer", "build_fix": "no-such-agent", "skills": ["python-patterns"]}}))
         with mock.patch.dict(os.environ, {"HOME": str(home)}):
             code, out = run("--dir", self.dir, "skills", "--project", str(self.project))
         self.assertEqual(code, 1)
-        self.assertIn("OK      handoff", out)
-        self.assertIn("npx skills add mattpocock/skills@wayfinder -y", out)
+        self.assertIn("OK      wayfinder", out)
+        self.assertIn("OK      find-skills", out)
+        self.assertIn("MISSING grilling", out)
+        self.assertIn("it comes with Chef", out)
+        self.assertIn("npx skills add mattpocock/skills@git-guardrails-claude-code -y", out)
         self.assertIn("UNKNOWN ECC agent 'no-such-agent'", out)
         self.assertIn("2 of 3 found", out)
 

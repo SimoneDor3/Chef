@@ -8,7 +8,7 @@ Read [`DESIGN.md`](DESIGN.md) first: it is the reference for how Chef works.
 
 ## Status
 
-Roadmap steps 1 to 8 are built. Next: install Chef into the first product with `/chef:start adopt`.
+Roadmap steps 1 to 9 are built. Next: install Chef into the first product with `/chef:start adopt`.
 
 | Path | What it is |
 |---|---|
@@ -41,9 +41,10 @@ Chef is a Claude Code plugin. In the product's repository:
 /plugin install chef@chef
 ```
 
-Chef also expects the ECC and Ponytail plugins and the Graphify CLI. Ponytail is pinned to a reviewed
-release (see `PONYTAIL_RELEASE` in `scripts/chef.py`), which needs Claude Code v2.1.324 or later. `/chef:start` checks
-for them, and says what Chef does without each one.
+That also installs the plugins that come with Chef: ECC, Ponytail and Matt Pocock's skills
+(wayfinder included), each pinned to a reviewed release in `.claude-plugin/marketplace.json`. Needs
+Claude Code v2.1.324 or later. Chef also needs the Graphify CLI; `/chef:start` checks everything and
+says what Chef does without each piece.
 
 ## Rules for working on Chef
 

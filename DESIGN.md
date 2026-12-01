@@ -161,18 +161,23 @@ features log themselves. No network, no build step, no dependencies. Light and d
 
 ## Skills
 
-Chef works with the ECC plugin's agents and skills, plus a short curated list of open skills
-(`chef.py skills` shows them, whether each is installed, and the install command):
+Three plugins **come with Chef**: ECC (agents and skills for every build role), Ponytail, and
+Matt Pocock's skills (`mattpocock-skills`). Chef's marketplace lists each one pinned to a reviewed
+release by commit, and Chef's `plugin.json` declares them as dependencies, so installing Chef
+installs them and an update only arrives when Chef moves its pin. From `mattpocock-skills` Chef uses:
 
-| Skill | Source | Used in |
-|---|---|---|
-| `grill-with-docs` | mattpocock/skills | discovery: hard questions, glossary and decision records |
-| `wayfinder` | mattpocock/skills | items too big for one session |
-| `to-tickets` | mattpocock/skills | cutting a build plan into slices |
-| `diagnosing-bugs` | mattpocock/skills | `/chef:bug` |
-| `handoff` | mattpocock/skills | session notes |
-| `git-guardrails-claude-code` | mattpocock/skills | safety: blocks dangerous git commands |
-| `find-skills` | vercel-labs/skills | finding skills for the stack |
+| Skill | Used in |
+|---|---|
+| `wayfinder` | items too big for one session: a map of decisions on the issue tracker. The owner starts it (`/mattpocock-skills:wayfinder`); Chef says when |
+| `grilling`, `domain-modeling` | discovery and vision: hard questions one at a time, a glossary, decision records |
+| `research`, `prototype` | facts from outside the repository; a rough version to react to |
+| `diagnosing-bugs` | `/chef:bug` |
+| `to-tickets` | cutting a large build plan into slices; the owner starts it |
+
+`setup-matt-pocock-skills` runs once per product (from `/chef:start`) to tell these skills where
+issues live. Two optional skills are suggested on top, installed only on the owner's yes:
+`find-skills` (vercel-labs/skills) and `git-guardrails-claude-code` (mattpocock/skills).
+`chef.py skills` shows all of them, whether each is installed, and how to install it.
 
 Missing skills for the stack are found with `npx skills find <keywords>` (the skills.sh registry,
 the way `find-skills` does): prefer official sources and well-used skills, show name, source,
@@ -216,16 +221,20 @@ DONE    summary, cost, shortcuts taken  ▶ owner approves  ▶ commit
 
 ## Dependencies and settings
 
-- **Without a dependency Chef still works**, and says what it does instead: no ECC, the roles run as
-  general agents with the same instructions; no Ponytail, ECC `code-reviewer` reviews; no Graphify,
-  agents search the code directly; no browser (a cloud session), mockups are HTML files whose path
-  or screenshot is shown in the conversation.
-- **Required plugins:** ECC, Ponytail (pinned to a reviewed release by commit, so its updates never
-  reach a product unreviewed; needs Claude Code v2.1.324 or later). **Required tools:** Graphify (Python 3.11+, `uv`), Python 3.9+
-  for Chef's own script. `/chef:start` checks them and says what is missing.
+- **Bundled plugins:** ECC v2.2.3, Ponytail v5.3.3, mattpocock-skills v1.3.2, each pinned by commit in
+  `.claude-plugin/marketplace.json` and declared in `plugin.json` `dependencies`. Needs Claude Code
+  v2.1.324 or later. To move one to a newer release: read its changes, update its `ref`, `sha` and
+  `version`. **Required tools:** Graphify (Python 3.11+, `uv`), Python 3.9+ for Chef's own script.
+  `/chef:start` checks them and says what is missing.
+- **If a bundled plugin did not install** (an older Claude Code, a refused download), Chef still works
+  and says what it does instead: no ECC, the roles run as general agents with the same instructions;
+  no Ponytail, ECC `code-reviewer` reviews; no mattpocock-skills, Chef asks its questions itself and
+  plans large items as discovery topics; no Graphify, agents search the code directly; no browser (a
+  cloud session), mockups are HTML files whose path or screenshot is shown in the conversation.
 - **Project settings** written by `/chef:start` into the product's `.claude/settings.json`
-  (merged, never overwritten): the pinned Ponytail marketplace; Ponytail off by default (`PONYTAIL_DEFAULT_MODE=off`); ECC GateGuard
-  skips the product folder (`GATEGUARD_EXEMPT_GLOBS=product/**`; it stays on for code).
+  (merged, never overwritten): Ponytail off by default (`PONYTAIL_DEFAULT_MODE=off`); ECC GateGuard
+  skips the product folder (`GATEGUARD_EXEMPT_GLOBS=product/**`; it stays on for code). A separate
+  Ponytail declaration written by an earlier Chef is removed, so Ponytail never loads twice.
 
 ## Repository and roadmap
 
@@ -238,10 +247,11 @@ touch a product. Products install Chef as a plugin. The first product built with
 4. Build the commands, the stages and the new dashboard in the Chef repository. *(done)*
 5. `/chef:start` with new, adopt and continue; adoption of a project under way; reopening a stage. *(done)*
 6. The live dashboard: `chef.py serve`, the activity log, the board. *(done)*
-7. Skills: the curated list, `/chef:skills` with the skills.sh search, toolset name checks. *(done)*
+7. Skills: `/chef:skills` with the skills.sh search, toolset name checks. *(done)*
 8. Plain words, fallbacks without a dependency, end-to-end tests of new, adopt and continue. *(done)*
-9. In the first product's repository: install Chef, `/chef:start adopt`, convert its notes.
-10. Run `/chef:discover` on its next feature.
+9. ECC, Ponytail and mattpocock-skills (wayfinder) bundled with Chef as pinned dependencies. *(done)*
+10. In the first product's repository: install Chef, `/chef:start adopt`, convert its notes.
+11. Run `/chef:discover` on its next feature.
 
 ## Not in the first version
 

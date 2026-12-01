@@ -45,10 +45,16 @@ file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl`
    during a build add `--item --phase --slice --round --tests`.
 7. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
    next move (`chef.py next`).
-8. **A missing dependency is never a dead end.** Say what is missing, then use the fallback:
-   no ECC, run each role as a general agent with the same instructions; no Ponytail, ECC
-   `code-reviewer` reviews; no Graphify, search the code directly; no browser, show mockups as file
-   paths or screenshots in the conversation.
+8. **ECC, Ponytail and `mattpocock-skills` come with Chef**, pinned. Their skills are namespaced:
+   `mattpocock-skills:grilling`, `mattpocock-skills:domain-modeling`, `mattpocock-skills:research`,
+   `mattpocock-skills:prototype`, `mattpocock-skills:diagnosing-bugs` you can call;
+   `wayfinder`, `to-tickets` and `setup-matt-pocock-skills` only the owner can start: give them the
+   exact command (`/mattpocock-skills:wayfinder ...`) and say why.
+9. **A missing dependency is never a dead end.** Say what is missing (`chef.py deps`), then use the
+   fallback: no ECC, run each role as a general agent with the same instructions; no Ponytail, ECC
+   `code-reviewer` reviews; no mattpocock-skills, ask the questions yourself and plan large items as
+   discovery topics; no Graphify, search the code directly; no browser, show mockups as file paths
+   or screenshots in the conversation.
 
 ## Commands
 

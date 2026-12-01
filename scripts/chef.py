@@ -23,8 +23,8 @@ Commands
   check                         validate every file, every link, and the Chef/product separation
   dashboard [--out F] [--open]  write the dashboard as a static snapshot, and open it
   serve [--port N] [--open]     the live dashboard on localhost, updated as files change
-  deps [--project DIR]          check the plugins and tools Chef needs, and the fallbacks
-  skills [--project DIR]        the curated skills and toolset.json names: installed or not
+  deps [--project DIR]          check the bundled plugins and the tools Chef needs, and the fallbacks
+  skills [--project DIR]        bundled and optional skills, toolset.json names: installed or not
   settings [--project DIR]      merge Chef's settings into the project's .claude/settings.json
 
 ITEM is `mvp` or a feature id (F-001). Standard library only, so it runs anywhere Python 3.9+
@@ -65,20 +65,26 @@ STAGE_WORDS = {
 REOPEN = {"scoped": "discovering", "designed": "designing", "shipped": "building"}
 PHASES = ["PLAN", "TESTS", "BUILD", "VERIFY", "REVIEW", "DONE"]
 PHASE_WORDS = {"PLAN": "Plan", "TESTS": "Tests first", "BUILD": "Build", "VERIFY": "Verify", "REVIEW": "Review", "DONE": "Done"}
-# open skills Chef suggests: (name, source, used in)
-CURATED = [
-    ("grill-with-docs", "mattpocock/skills", "discovery: hard questions, glossary and decision records"),
-    ("wayfinder", "mattpocock/skills", "items too big for one session"),
-    ("to-tickets", "mattpocock/skills", "cutting a build plan into slices"),
-    ("diagnosing-bugs", "mattpocock/skills", "/chef:bug"),
-    ("handoff", "mattpocock/skills", "session notes"),
-    ("git-guardrails-claude-code", "mattpocock/skills", "safety: blocks dangerous git commands"),
+# skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
+BUNDLED_SKILLS = [
+    ("wayfinder", "items too big for one session: a map of decisions (the owner starts it)"),
+    ("grilling", "discovery: hard questions, one at a time"),
+    ("domain-modeling", "discovery: the glossary and decision records"),
+    ("research", "facts from outside the repository"),
+    ("prototype", "a rough version to react to"),
+    ("diagnosing-bugs", "/chef:bug"),
+    ("to-tickets", "cutting a build plan into slices (the owner starts it)"),
+]
+# open skills Chef suggests on top: (name, source, used in)
+OPTIONAL_SKILLS = [
     ("find-skills", "vercel-labs/skills", "finding skills for the stack"),
+    ("git-guardrails-claude-code", "mattpocock/skills", "safety: blocks dangerous git commands"),
 ]
 # what Chef does when a dependency is missing
 FALLBACKS = {
     "plugin ecc": "the build roles run as general agents with the same instructions",
     "plugin ponytail": "ECC code-reviewer reviews instead of Ponytail",
+    "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as discovery topics",
     "uv": "only needed for Graphify",
     "Graphify CLI": "build agents search the code directly",
 }
@@ -104,11 +110,13 @@ MANIFESTS = {
     "Package.swift": ("swift", {}),
 }
 TEST_TOOLS = {"pytest", "vitest", "jest", "playwright", "junit", "rspec", "phpunit"}
-PLUGINS = {"ecc": "the ECC plugin", "ponytail": "the Ponytail plugin: run `chef.py settings`, which declares it pinned, then /plugin install ponytail@ponytail"}
-# Ponytail is pinned to a reviewed release, so its updates never reach a product unreviewed.
-# To move to a newer release: read its changes, then update both values (full 40-character SHA).
-PONYTAIL_RELEASE = "v5.3.3"
-PONYTAIL_SOURCE = {"source": "github", "repo": "DietrichGebert/ponytail", "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"}
+# ECC, Ponytail and mattpocock-skills come with Chef: Chef's marketplace lists each one pinned to a
+# reviewed release by commit, and plugin.json declares them as dependencies, so installing Chef
+# installs them. To move to a newer release: read its changes, then update its entry in
+# .claude-plugin/marketplace.json (ref, full 40-character sha, version).
+BUNDLED_HINT = "it comes with Chef: update Chef (/plugin update chef@chef), then /reload-plugins"
+# Chef used to declare Ponytail in the product's settings; that entry now loads it twice.
+LEGACY_PONYTAIL = {"source": "github", "repo": "DietrichGebert/ponytail", "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"}
 
 
 # ------------------------------------------------------------------ files and parsing
@@ -761,10 +769,16 @@ def plugin_found(name, project):
     return any(root.glob(f"*/{name}/.claude-plugin")) or any(root.glob(f"*/*/{name}/.claude-plugin"))
 
 
+def bundled():
+    """The plugins Chef's marketplace bundles with Chef, each pinned by commit."""
+    data = json.loads((KIT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    return [p for p in data["plugins"] if p["name"] != "chef"]
+
+
 def dep_checks(project):
     out = [(sys.version_info >= (3, 9), "Python 3.9+ for chef.py", "install Python 3.9 or newer")]
-    for name, hint in PLUGINS.items():
-        out.append((plugin_found(name, project), f"plugin {name}", f"install {hint}"))
+    for plugin in bundled():
+        out.append((plugin_found(plugin["name"], project), f"plugin {plugin['name']}", BUNDLED_HINT))
     out.append((bool(shutil.which("uv")), "uv", "install uv: https://docs.astral.sh/uv/"))
     out.append((bool(shutil.which("graphify")), "Graphify CLI", "install Graphify with uv (needs Python 3.11+)"))
     return out
@@ -788,12 +802,23 @@ def plugin_dir(name):
     return None
 
 
-def skill_installed(name, project):
+def skill_installed(name, project, plugin_skills=None):
     homes = [project / ".claude" / "skills", project / ".agents" / "skills", Path.home() / ".claude" / "skills"]
     if any((h / name / "SKILL.md").exists() for h in homes):
         return True
-    root = Path.home() / ".claude" / "plugins"
-    return any(any(root.glob(p + f"skills/{name}/SKILL.md")) for p in ("*/*/", "*/*/*/", "*/*/*/*/"))
+    if plugin_skills is None:
+        plugin_skills = installed_plugin_skills()
+    return name in plugin_skills
+
+
+def installed_plugin_skills():
+    """Names of every skill inside an installed plugin (skills/<name>/ or skills/<group>/<name>/)."""
+    names = set()
+    for dirpath, dirnames, filenames in os.walk(Path.home() / ".claude" / "plugins"):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules")]
+        if "SKILL.md" in filenames and "skills" in Path(dirpath).parts:
+            names.add(Path(dirpath).name)
+    return names
 
 
 def ecc_names(toolset):
@@ -804,9 +829,14 @@ def ecc_names(toolset):
 
 def cmd_skills(args):
     project = Path(args.project)
-    print("Curated skills (install: copied into this repository, so updates never arrive unreviewed)")
-    for name, source, used in CURATED:
-        ok = skill_installed(name, project)
+    found = installed_plugin_skills()
+    print("Bundled with Chef (from mattpocock-skills)")
+    for name, used in BUNDLED_SKILLS:
+        ok = skill_installed(name, project, found)
+        print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}" + ("" if ok else f"\n          {BUNDLED_HINT}"))
+    print("Optional (install: copied into this repository, so updates never arrive unreviewed)")
+    for name, source, used in OPTIONAL_SKILLS:
+        ok = skill_installed(name, project, found)
         print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}"
               + ("" if ok else f"\n          npx skills add {source}@{name} -y"))
     path = Path(args.dir) / "toolset.json"
@@ -823,7 +853,7 @@ def cmd_skills(args):
         print("Extra skills in toolset.json")
         for s in extra:
             name = s.get("name", "?") if isinstance(s, dict) else str(s)
-            ok = skill_installed(name, project)
+            ok = skill_installed(name, project, found)
             print(f"  {'OK     ' if ok else 'MISSING'} {name}" + ("" if ok or not isinstance(s, dict) or not s.get("source")
                                                               else f"\n          npx skills add {s['source']} -y"))
     agents, skills = ecc_names(toolset)
@@ -869,22 +899,20 @@ def merge_settings(project, product_dir):
     if glob not in globs:
         env["GATEGUARD_EXEMPT_GLOBS"] = ",".join(globs + [glob])
         changed.append(f"GateGuard skips {glob}")
-    markets = data.setdefault("extraKnownMarketplaces", {})
-    current = markets.get("ponytail", {}).get("source") if isinstance(markets.get("ponytail"), dict) else None
-    unpinned = (isinstance(current, dict) and current.get("source") == "github"
-                and current.get("repo") == PONYTAIL_SOURCE["repo"] and "ref" not in current)
-    where = f"github.com/{PONYTAIL_SOURCE['repo']} at {PONYTAIL_RELEASE}"
-    if unpinned:                                            # only the source changes; other keys stay
-        markets["ponytail"]["source"] = dict(PONYTAIL_SOURCE)
-        changed.append(f"Ponytail marketplace pinned: {where}")
-    elif "ponytail" not in markets:                         # an owner's own pin or source is never touched
-        markets["ponytail"] = {"source": dict(PONYTAIL_SOURCE)}
-        changed.append(f"Ponytail marketplace declared: {where}")
-    plugins = data.setdefault("enabledPlugins", {})
-    if "ponytail@ponytail" not in plugins:
-        plugins["ponytail@ponytail"] = True
-        changed.append("Ponytail plugin enabled (its level stays off until Build)")
-    if changed:
+    markets = data.get("extraKnownMarketplaces", {})
+    entry = markets.get("ponytail")
+    source = entry.get("source") if isinstance(entry, dict) else None
+    if isinstance(source, dict) and source.get("repo") == LEGACY_PONYTAIL["repo"] and source.get("ref") in (None, LEGACY_PONYTAIL["ref"]) \
+            and source.get("source") == "github":                   # what an earlier Chef wrote, nothing else
+        del markets["ponytail"]
+        if not markets:
+            del data["extraKnownMarketplaces"]
+        if data.get("enabledPlugins", {}).pop("ponytail@ponytail", None) is not None and not data["enabledPlugins"]:
+            del data["enabledPlugins"]
+        changed.append("separate Ponytail declaration removed: Ponytail now comes with Chef")
+    elif data.get("enabledPlugins", {}).get("ponytail@ponytail"):
+        changed.append("note: ponytail@ponytail is enabled here and Ponytail also comes with Chef; disable one")
+    if any(not c.startswith("note:") for c in changed):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return changed
