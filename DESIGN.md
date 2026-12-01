@@ -256,6 +256,7 @@ touch a product. Products install Chef as a plugin. The first product built with
 7. Skills: `/chef:skills` with the skills.sh search, toolset name checks. *(done)*
 8. Plain words, fallbacks without a dependency, end-to-end tests of new, adopt and continue. *(done)*
 9. ECC, Ponytail and mattpocock-skills (wayfinder) bundled with Chef as pinned dependencies. *(done)*
+   Released as open source under the MIT licence, v0.4.0. *(done)*
 10. In the first product's repository: install Chef, `/chef:start adopt`, convert its notes.
 11. Run `/chef:discover` on its next feature.
 
@@ -263,4 +264,3 @@ touch a product. Products install Chef as a plugin. The first product built with
 
 - The issue-driven factory, as an optional appliance for running projects with a backlog of small jobs.
 - Build cost per feature on the dashboard (from Ponytail's local board).
-- A licence for Chef, to be chosen before publishing.
