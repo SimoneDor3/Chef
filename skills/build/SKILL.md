@@ -17,8 +17,11 @@ Load the `chef` skill first. Item: $ARGUMENTS.
    instead of reading files.
 4. Read `toolset.json`: it names the stack's test skills, pattern skills, reviewer and build-fix agent.
 5. Missing ECC, Ponytail or Graphify: say so once and use the fallback from the `chef` rules.
-6. Keep the dashboard live at every phase change and every slice:
-   `chef.py log "<what>" --kind build --item <item> --phase PLAN|TESTS|BUILD|VERIFY|REVIEW|DONE --slice 2/5 --round 1 --tests 12/14 --command "/chef:build <item>"`.
+6. Keep the dashboard live: it shows the owner each step, and which agent is on it. Log every agent
+   when it starts and when it ends, with the step, the slice and its model:
+   `chef.py log "<its task, in plain words>" --kind build --item <item> --phase PLAN|TESTS|BUILD|VERIFY|REVIEW|DONE --agent <agent> --model <model> --status working|done|waiting|failed --slice 2/5 --round 1 --tests 12/14`.
+   Reviewers running in parallel each log their own line. `--role` is guessed from the agent's name
+   (planner, tdd-guide, security-reviewer, ...); pass it for any other agent.
 
 ## The loop
 

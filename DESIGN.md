@@ -148,16 +148,22 @@ the build summary in `build/<item>/summary.md`.
 One page, readable by someone who has never heard of a software factory. Top to bottom:
 
 1. **Next move**: the one command to run, why, and a copy button; then what waits on the owner.
-2. **Right now**: the latest activity. During a build: the phase (plan, tests, build, verify,
-   review, done), the slice, the review round and the test count.
-3. **Board**: every item in a column per stage, each stage named in plain words.
-4. **The item in focus**: its stages and each open check, with the command that closes it.
-5. Decisions waiting, open questions, decided, features, topics, recent activity.
+2. **Right now**: the latest activity, and which agent is doing it.
+3. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
+   done), each with one line on what happens and who does it, the current one highlighted;
+   **working now**: a card per agent at work, with its role, model and task (reviewers in parallel
+   show side by side); slice progress, review round and tests passing; **the team**: every role, the
+   agent filling it (the stack's reviewer from `toolset.json`), its model and whether it is working,
+   done, waiting or failed.
+4. **Board**: every item in a column per stage, each stage named in plain words.
+5. **The item in focus**: its stages and each open check, with the command that closes it.
+6. Decisions waiting, open questions, decided, features, topics, recent activity.
 
 `chef.py serve` holds a localhost server (standard library) that watches the product folder and
 pushes changes to the page (server-sent events); the page swaps its content without a reload and
 shows whether it is live. Commands record activity with `chef.py log`; stage moves, decisions and
-features log themselves. No network, no build step, no dependencies. Light and dark themes.
+features log themselves. During a build every agent logs when it starts and when it ends
+(`--agent --role --model --status`); the role is guessed from the agent's name when left out. No network, no build step, no dependencies. Light and dark themes.
 
 ## Skills
 

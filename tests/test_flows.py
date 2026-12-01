@@ -165,11 +165,38 @@ class FlowTest(unittest.TestCase):
                 "--slice", "2/4", "--round", "2", "--tests", "9/9")
         page = chef.render_dashboard(chef.Product(self.dir))
         for text in ("Board", "Scope locked", "captured, not explored yet", "Right now", "Reviewing slice 2",
-                     'class="now">Review', "Review round: 2 of 3", "Tests passing: 9/9", 'data-copy="/chef:vision"',
+                     'class="now"><b>5. Review', "Independent reviewers check", "Review round: 2 of 3",
+                     "Tests passing: 9/9", "Slice 2 of 4", 'data-copy="/chef:vision"',
                      "Snapshot", "Export &lt;b&gt;"):
             self.assertIn(text, page)
         self.assertNotIn("Export <b>", page)
         self.assertNotIn("http", page)
+
+    def test_dashboard_shows_which_agent_works_on_each_step(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][fid] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        (self.root / "toolset.json").write_text('{"ecc": {"reviewer": "python-reviewer"}}')
+        b = ("--kind", "build", "--item", fid)
+        self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done")
+        self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
+        self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
+        self.assertEqual(self.cmd("log", "x", *b, "--agent", "planner")[0], 1)     # an agent needs a step
+        page = chef.render_main(chef.Product(self.dir))
+        working = page.split("<h3>Working now</h3>")[1].split("<h3>The team</h3>")[0]
+        self.assertIn("tdd-guide", working)
+        self.assertIn("model: sonnet", working)
+        self.assertNotIn("planner", working)                                     # done, and an earlier step
+        team = page.split("<h3>The team</h3>")[1]
+        self.assertIn('<code>planner</code></td><td>opus</td><td><span class="st done">done', team)
+        self.assertIn('<code>tdd-guide</code></td><td>sonnet</td><td><span class="st working">working', team)
+        self.assertIn("<code>python-reviewer</code>", team)                       # from toolset.json
+        self.assertIn("Extra reviewer", team)
+        self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
+        self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
+        self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
 
     def test_dashboard_shows_a_fix_message_for_a_broken_product(self):
         self.ok("init", "--name", "Sample App")

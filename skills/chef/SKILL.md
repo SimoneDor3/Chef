@@ -42,7 +42,8 @@ file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl`
 5. Chef never mentions a product; `check` fails if it does.
 6. **Keep the dashboard live.** Stage moves, decisions and features log themselves. Log the rest as
    it happens: `chef.py log "what you are doing" --kind discovery|design|build|review|test --command "/chef:..."`;
-   during a build add `--item --phase --slice --round --tests`.
+   during a build every agent logs when it starts and ends: `--item --phase --agent --model --status`
+   (and `--slice --round --tests`), so the owner sees which agent works on which step.
 7. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
    next move (`chef.py next`).
 8. **ECC, Ponytail and `mattpocock-skills` come with Chef**, pinned. Their skills are namespaced:

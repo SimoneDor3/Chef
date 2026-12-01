@@ -9,7 +9,7 @@ Commands
   init --name NAME [--keep]     create a product folder from Chef's templates
   adopt --reason ...            mark the MVP shipped: the existing code is the MVP
   reopen ITEM --reason ...      move a locked item one stage back (scoped, designed, shipped)
-  log TEXT [--phase ...]        record what Chef is doing, for the live dashboard
+  log TEXT [--phase --agent ...] record what Chef and its agents are doing, for the live dashboard
   add-topic ...                 add a topic to topics.md, labelled MVP or later
   add-question ...              record a new open question (prints its id)
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
@@ -65,6 +65,43 @@ STAGE_WORDS = {
 REOPEN = {"scoped": "discovering", "designed": "designing", "shipped": "building"}
 PHASES = ["PLAN", "TESTS", "BUILD", "VERIFY", "REVIEW", "DONE"]
 PHASE_WORDS = {"PLAN": "Plan", "TESTS": "Tests first", "BUILD": "Build", "VERIFY": "Verify", "REVIEW": "Review", "DONE": "Done"}
+# each build step in plain words: (what happens, who does it)
+PHASE_INFO = {
+    "PLAN": ("Splits the work into small slices and picks who does what. You approve the plan.", "Planner"),
+    "TESTS": ("Writes tests that fail until the feature works, before any code.", "Tester"),
+    "BUILD": ("Writes the code that makes those tests pass, one slice at a time.", "Builder"),
+    "VERIFY": ("Runs every test and tries the awkward cases.", "Tester"),
+    "REVIEW": ("Independent reviewers check security, the code and the language. Problems go back to Build.", "Reviewers"),
+    "DONE": ("A summary of what was built, for your sign-off, then a commit.", "You"),
+}
+# the build team: role -> (default agent, what it does)
+ROLES = {
+    "Planner": ("planner", "plans the slices and settles disagreements"),
+    "Tester": ("tdd-guide", "writes and runs the tests"),
+    "Builder": ("builder", "writes the code"),
+    "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
+    "Code reviewer": ("ponytail-review", "checks the code stays simple"),
+    "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
+}
+AGENT_STATUSES = ["working", "done", "waiting", "failed"]
+
+
+def role_of(event):
+    """The build role behind an event: given, guessed from the agent's name, or from the step."""
+    if event.get("role"):
+        return event["role"]
+    agent = str(event.get("agent", ""))
+    for role, names in (("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
+                        ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review", "code-reviewer")),
+                        ("Builder", ("builder", "build-error-resolver", "build-resolver"))):
+        if any(agent == n or agent.endswith(n) for n in names):
+            return role
+    if agent.endswith("-reviewer"):
+        return "Language reviewer"
+    if agent in ("pr-test-analyzer", "silent-failure-hunter", "a11y-architect"):
+        return "Extra reviewer"
+    return {"PLAN": "Planner", "TESTS": "Tester", "BUILD": "Builder", "VERIFY": "Tester", "REVIEW": "Reviewer",
+            "DONE": "Chef"}.get(event.get("phase"), "Chef")
 # skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
 BUNDLED_SKILLS = [
     ("wayfinder", "items too big for one session: a map of decisions (the owner starts it)"),
@@ -428,8 +465,11 @@ def cmd_log(args):
     p = Product(args.dir)
     if args.phase and not args.item:
         raise SystemExit("--phase needs --item (mvp or a feature id)")
+    if (args.agent or args.role) and not args.phase:
+        raise SystemExit("--agent and --role need --phase (the build step the agent works in)")
     log_event(p, args.kind, args.text, item=args.item, phase=args.phase, slice=args.slice,
-              round=args.round, tests=args.tests, command=args.command)
+              round=args.round, tests=args.tests, command=args.command, agent=args.agent, role=args.role,
+              model=args.model, status=args.status if args.agent else None)
     print("logged")
 
 
@@ -1017,11 +1057,34 @@ button.chip{cursor:pointer}button.chip:hover{border-color:var(--accent)}
 .rightnow .head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
 .rightnow .what{font-weight:600;overflow-wrap:anywhere}
 .muted{color:var(--muted)}time{color:var(--muted);font-size:13px;white-space:nowrap}
-.phases{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.phases li{border:1px solid var(--line);border-radius:9px;padding:6px 4px;text-align:center;display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--muted)}
-.phases li.done{background:color-mix(in srgb,var(--ok) 13%,var(--panel));color:var(--ok);border-color:transparent}
-.phases li.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink);font-weight:700}
 .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.build{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.steps li{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.steps li b{font-size:13.5px}.steps li span{font-size:12.5px;color:var(--muted);line-height:1.35;flex:1}
+.steps li em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.steps li.done{background:color-mix(in srgb,var(--ok) 10%,var(--panel));border-color:transparent}.steps li.done b{color:var(--ok)}
+.steps li.done b:after{content:" \\2713"}
+.steps li.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel))}
+.steps li.now em{color:var(--accent)}
+.buildgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;margin-top:6px}
+.agent{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;min-width:0}
+.agent p{margin:4px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.agent .meta{align-items:center}
+.dot.on{display:inline-block;margin-right:8px;background:var(--ok);vertical-align:middle;animation:pulse 2s infinite}
+@media (prefers-reduced-motion:reduce){.dot.on{animation:none}}
+.slices{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;width:100%}
+.bars{display:flex;gap:3px;flex:1;max-width:260px}.bars i{flex:1;height:8px;border-radius:4px;background:var(--soft);border:1px solid var(--line)}
+.bars i.done{background:var(--ok);border-color:transparent}.bars i.now{background:var(--accent);border-color:transparent}
+.tablewrap{overflow-x:auto}
+.team{width:100%;border-collapse:collapse;font-size:13.5px}
+.team th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:4px 8px;border-bottom:1px solid var(--line)}
+.team td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}.team tr:last-child td{border-bottom:0}
+.team td small{display:block;color:var(--muted);font-size:12px}
+.st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--soft);color:var(--muted)}
+.st.working{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.st.done{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.st.waiting{background:color-mix(in srgb,var(--warm) 18%,transparent);color:var(--warm)}
+.st.failed{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
 .board-wrap{overflow-x:auto;padding-bottom:4px}
 .board{display:grid;grid-template-columns:repeat(7,minmax(132px,1fr));gap:8px;min-width:980px}
 .col{background:color-mix(in srgb,var(--soft) 55%,transparent);border:1px solid var(--line);border-radius:12px;padding:8px;min-height:120px}
@@ -1065,7 +1128,8 @@ details.d.proposed{border-style:dashed;border-color:var(--warm)}details.d small{
 footer{margin-top:44px;color:var(--muted);font-size:12px}
 .flash{animation:flash 1.2s ease-out}@keyframes flash{from{background:color-mix(in srgb,var(--accent) 12%,transparent)}to{background:transparent}}
 @media (prefers-reduced-motion:reduce){.flash{animation:none}}
-@media (max-width:860px){.hero,.cols{grid-template-columns:1fr}.board{grid-template-columns:1fr;min-width:0}.col{min-height:0}.col.none{display:none}.track{grid-template-columns:repeat(4,minmax(0,1fr))}.phases{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:860px){.hero,.cols,.buildgrid{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.board{grid-template-columns:1fr;min-width:0}.col{min-height:0}.col.none{display:none}.track{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:560px){.team thead{display:none}.team,.team tbody{display:block}.team tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.team tr:last-child{border-bottom:0}.team td{border:0;padding:0}.team td:first-child{grid-column:1/-1}.team td:nth-child(3){color:var(--muted);font-size:12.5px}}
 @media (max-width:480px){.track{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:23px}.cmdrow code{font-size:17px}.feed .kind{display:none}}
 """
 
@@ -1107,7 +1171,8 @@ def render_main(p):
     command, why = next_move(p)
     waiting = waiting_on_owner(p)
     errs = problems(p, separation=False)
-    acts = events(p)
+    acts_long = events(p, 400)
+    acts = acts_long[:40]
     items = p.open_items()
     shipped = sum(p.stage(i) == "shipped" for i in items)
     item = focus(p) or "mvp"
@@ -1133,25 +1198,16 @@ def render_main(p):
     # ---- right now
     if acts:
         last = acts[0]
-        build = next((e for e in acts if e.get("phase") in PHASES), None)
-        if build and p.stage(build.get("item")) != "building":
-            build = None
-        phases = meta = ""
-        if build:
-            at = PHASES.index(build["phase"])
-            phases = '<ol class="phases">' + "".join(
-                f'<li class="{"done" if i < at else "now" if i == at else ""}">{PHASE_WORDS[ph]}</li>'
-                for i, ph in enumerate(PHASES)) + "</ol>"
-            chips = [("Item", build.get("item")), ("Slice", build.get("slice")), ("Review round", build.get("round") and f"{build['round']} of 3"),
-                     ("Tests passing", build.get("tests"))]
-            meta = '<div class="meta">' + "".join(f'<span class="chip">{k}: {esc(v)}</span>' for k, v in chips if v) + "</div>"
         cmd = f' <code>{esc(last["command"])}</code>' if last.get("command") else ""
+        who = f' <span class="muted">&middot; {esc(last["agent"])}</span>' if last.get("agent") else ""
         now = (f'<section class="rightnow"><div class="head"><div><div class="k">Right now</div>'
-               f'<div class="what">{esc(last["text"])}{cmd}</div></div><time datetime="{esc(last["t"])}">{esc(last["t"][:16])}</time></div>'
-               f'{phases}{meta}</section>')
+               f'<div class="what">{esc(last["text"])}{who}{cmd}</div></div><time datetime="{esc(last["t"])}">{esc(last["t"][:16])}</time></div>'
+               f'</section>')
     else:
         now = ('<section class="rightnow"><div class="k">Right now</div><p class="empty">Nothing recorded yet. '
                'What Chef does appears here as it happens.</p></section>')
+
+    builds = "".join(render_build(p, i, acts_long) for i in items if p.stage(i) == "building")
 
     # ---- board
     n_mvp = sum(f.get("Label") == "MVP" for f in feats)
@@ -1233,10 +1289,77 @@ def render_main(p):
                   + block("Later", "".join(topic_card(t) for t in topics if t["label"] != "MVP")))
     feed = "".join(f'<li><span class="kind">{esc(e.get("kind"))}</span><span class="txt">{esc(e["text"])}</span>'
                    f'<time datetime="{esc(e.get("t"))}">{esc(str(e.get("t", ""))[:16])}</time></li>' for e in acts[:12])
-    return (f'{alert}{hero}{now}{board}{focus_html}{talk}'
+    return (f'{alert}{hero}{now}{builds}{board}{focus_html}{talk}'
             f'<h2>Features</h2>{features or "<p class=empty>None yet.</p>"}'
             f'<h2>Topics</h2>{topic_html or "<p class=empty>None yet.</p>"}'
             f'<h2>Recent activity</h2>{f"<ul class=feed>{feed}</ul>" if feed else "<p class=empty>Nothing yet.</p>"}')
+
+
+def render_build(p, item, acts):
+    """The build of one item: the steps in plain words, who is working now, and the team."""
+    mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
+    title = "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}"
+    head = f'<h2>Build: {esc(title)}<small>how it is being made, step by step</small></h2>'
+    if not mine:
+        return (head + '<section class="build"><p class="empty">The build has started; its steps appear here as '
+                'the agents work.</p></section>')
+    cur = mine[0]
+    at = PHASES.index(cur["phase"])
+    steps = "".join(
+        f'<li class="{"done" if i < at else "now" if i == at else ""}"><b>{i + 1}. {PHASE_WORDS[ph]}</b>'
+        f'<span>{PHASE_INFO[ph][0]}</span><em>{PHASE_INFO[ph][1]}</em></li>' for i, ph in enumerate(PHASES))
+    # every agent's latest event, newest first
+    latest = {}
+    for e in mine:
+        if e.get("agent") and e["agent"] not in latest:
+            latest[e["agent"]] = e
+    working = [e for e in latest.values() if e.get("status", "working") == "working" and e["phase"] == cur["phase"]]
+
+    def agent_card(e):
+        model = f'<span class="chip">model: {esc(e["model"])}</span>' if e.get("model") else ""
+        return (f'<div class="agent"><div class="th"><b><span class="dot on"></span>{esc(e["agent"])}</b>'
+                f'<span class="pill">{esc(role_of(e))}</span></div><p>{esc(e["text"])}</p>'
+                f'<div class="meta">{model}<time datetime="{esc(e["t"])}">{esc(e["t"][:16])}</time></div></div>')
+
+    working_html = ("".join(agent_card(e) for e in working) if working else
+                    f'<p class="empty">No agent is working right now{" &middot; waiting for you" if cur["phase"] in ("PLAN", "DONE") else ""}.</p>')
+    progress = []
+    m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
+    if m and 0 < int(m.group(2)) <= 40:
+        done_n, total = int(m.group(1)), int(m.group(2))
+        bars = "".join(f'<i class="{"done" if k < done_n - 1 else "now" if k == done_n - 1 else ""}"></i>' for k in range(total))
+        progress.append(f'<div class="slices" title="slice {done_n} of {total}"><span>Slice {done_n} of {total}</span>'
+                        f'<div class="bars">{bars}</div></div>')
+    chips = [("Review round", cur.get("round") and f"{cur['round']} of 3"), ("Tests passing", cur.get("tests"))]
+    progress.append("".join(f'<span class="chip">{k}: {esc(v)}</span>' for k, v in chips if v))
+
+    toolset = {}
+    try:
+        toolset = json.loads(p.read("toolset.json") or "{}")
+    except ValueError:
+        pass
+    reviewer = (toolset.get("ecc") or {}).get("reviewer") if isinstance(toolset.get("ecc"), dict) else None
+    seen = {}
+    for e in latest.values():
+        seen.setdefault(role_of(e), e)
+    rows = []
+    for role, (default, does) in ROLES.items():
+        e = seen.get(role)
+        agent = e["agent"] if e else (reviewer if role == "Language reviewer" and reviewer else default)
+        state = e.get("status", "working") if e else "not started"
+        if e and state == "working" and e["phase"] != cur["phase"]:
+            state = "done"
+        rows.append(f'<tr><td><b>{role}</b><small>{does}</small></td><td><code>{esc(agent)}</code></td>'
+                    f'<td>{esc(e.get("model", "")) if e else ""}</td><td><span class="st {esc(state.replace(" ", "-"))}">{esc(state)}</span></td></tr>')
+    for role, e in seen.items():
+        if role not in ROLES and role not in ("Chef", "Reviewer"):
+            rows.append(f'<tr><td><b>{esc(role)}</b><small>called in when needed</small></td><td><code>{esc(e["agent"])}</code></td>'
+                        f'<td>{esc(e.get("model", ""))}</td><td><span class="st {esc(e.get("status", "working"))}">{esc(e.get("status", "working"))}</span></td></tr>')
+    team = ('<div class="tablewrap"><table class="team"><thead><tr><th>Role</th><th>Agent</th><th>Model</th><th>Status</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
+    return (f'{head}<section class="build"><ol class="steps">{steps}</ol>'
+            f'<div class="buildgrid"><div><h3>Working now</h3>{working_html}<div class="meta">{"".join(progress)}</div></div>'
+            f'<div><h3>The team</h3>{team}</div></div></section>')
 
 
 def safe_main(p):
@@ -1400,6 +1523,10 @@ def main(argv=None):
     s.add_argument("--round", type=int, choices=[1, 2, 3])
     s.add_argument("--tests", help="e.g. 12/14")
     s.add_argument("--command", help="the /chef command running")
+    s.add_argument("--agent", help="the agent doing this step, e.g. tdd-guide")
+    s.add_argument("--role", help="its role, e.g. Tester (guessed from the agent if left out)")
+    s.add_argument("--model", help="the model it runs on")
+    s.add_argument("--status", choices=AGENT_STATUSES, default="working", help="the agent's state (default: working)")
     s = sub.add_parser("add-topic")
     s.add_argument("--id", required=True)
     s.add_argument("--name", required=True)
