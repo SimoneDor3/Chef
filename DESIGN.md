@@ -145,19 +145,26 @@ the build summary in `build/<item>/summary.md`.
 
 ## The dashboard
 
-One page, readable by someone who has never heard of a software factory. Top to bottom:
+One page, readable by someone who has never heard of a software factory. It is a tool to act
+from, so each fact appears once, in the place where the owner acts on it. Top to bottom:
 
-1. **Next move**: the one command to run, why, and a copy button; then what waits on the owner.
-2. **Right now**: the latest activity, and which agent is doing it.
-3. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
-   done), each with one line on what happens and who does it, the current one highlighted;
-   **working now**: a card per agent at work, with its role, model and task (reviewers in parallel
-   show side by side); slice progress, review round and tests passing; **the team**: every role, the
-   agent filling it (the stack's reviewer from `toolset.json`), its model and whether it is working,
-   done, waiting or failed.
-4. **Board**: every item in a column per stage, each stage named in plain words.
-5. **The item in focus**: its stages and each open check, with the command that closes it.
-6. Decisions waiting, open questions, decided, features, topics, recent activity.
+1. **Next move**: the one command to run, why, and a copy button; what waits on the owner; and one
+   line on what is happening right now and which agent is doing it. A one-line summary above it
+   (shipped, open questions, decided) replaces any stat tiles.
+2. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
+   done) on one line, the current one explained underneath with who does it; slice progress,
+   review round and tests passing; **the team**: one row per role and agent, with the agent (the
+   stack's reviewer from `toolset.json`), its model, whether it is working, done, waiting or
+   failed, and what it is doing now.
+3. **Board**: one row per stage, named in plain words, with its items and their goal; the MVP row
+   lists the MVP features. Then the item in focus: each check left before its next stage, with the
+   command that closes it and a copy button.
+4. Decisions waiting on the owner, open questions by topic, decided (folded), topics with their
+   progress, recent activity.
+
+Look: one accent colour, kept for the next move and the current step; status is a coloured word
+with a dot, not a badge; no stat tiles, no small capital labels above headings, no cards inside
+cards, drawn icons rather than text symbols. System fonts, since the page loads nothing.
 
 `chef.py serve` holds a localhost server (standard library) that watches the product folder and
 pushes changes to the page (server-sent events); the page swaps its content without a reload and

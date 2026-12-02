@@ -165,7 +165,7 @@ class FlowTest(unittest.TestCase):
                 "--slice", "2/4", "--round", "2", "--tests", "9/9")
         page = chef.render_dashboard(chef.Product(self.dir))
         for text in ("Board", "Scope locked", "captured, not explored yet", "Right now", "Reviewing slice 2",
-                     'class="now"><b>5. Review', "Independent reviewers check", "Review round: 2 of 3",
+                     'class="now" aria-current=step><span>5. Review', "Independent reviewers check", "Review round 2 of 3",
                      "Tests passing: 9/9", "Slice 2 of 4", 'data-copy="/chef:vision"',
                      "Snapshot", "Export &lt;b&gt;"):
             self.assertIn(text, page)
@@ -185,13 +185,13 @@ class FlowTest(unittest.TestCase):
         self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
         self.assertEqual(self.cmd("log", "x", *b, "--agent", "planner")[0], 1)     # an agent needs a step
         page = chef.render_main(chef.Product(self.dir))
-        working = page.split("<h3>Working now</h3>")[1].split("<h3>The team</h3>")[0]
-        self.assertIn("tdd-guide", working)
-        self.assertIn("model: sonnet", working)
-        self.assertNotIn("planner", working)                                     # done, and an earlier step
-        team = page.split("<h3>The team</h3>")[1]
+        team = page.split('<table class="team">')[1].split("</table>")[0]
+        rows = {r.split("<code>")[1].split("</code>")[0]: r for r in team.split("<tr")[2:]}
         self.assertIn('<code>planner</code></td><td>opus</td><td><span class="st done">done', team)
         self.assertIn('<code>tdd-guide</code></td><td>sonnet</td><td><span class="st working">working', team)
+        self.assertIn("Writing tests", rows["tdd-guide"])                         # what it is doing now
+        self.assertNotIn("Plan ready", rows["planner"])                           # done, so no task shown
+        self.assertIn("Second opinion", rows["silent-failure-hunter"])
         self.assertIn("<code>python-reviewer</code>", team)                       # from toolset.json
         self.assertIn("Extra reviewer", team)
         self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
