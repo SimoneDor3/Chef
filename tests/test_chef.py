@@ -318,6 +318,9 @@ class ChefTest(unittest.TestCase):
         self.assertIn('prefers-color-scheme: dark', page)
         self.assertIn(':root[data-theme="dark"]', page)
         self.assertIn("localStorage", page)
+        for accent in ("ocean", "plum", "slate"):           # colours: in the CSS, the app and the early script
+            self.assertIn(f':root[data-accent="{accent}"]', page)
+            self.assertIn(f"a==='{accent}'", page)
         css = (chef.DASH / "app.css").read_text()
         dark = re.findall(r'data-theme="(?:light"\]\)|dark"\])\{(--ground:[^}]*)\}', css)
         self.assertEqual(len(dark), 2)

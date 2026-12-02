@@ -1,10 +1,12 @@
 /* Chef dashboard. Deep green rail; saffron only for the owner's turn; green for work in progress. */
-:root{--ground:oklch(97.8% .005 160);--surface:oklch(99.8% .002 160);--sunk:oklch(95% .009 160);--ink:oklch(22% .02 165);--muted:oklch(45% .02 165);--line:oklch(90% .01 160);
---rail:oklch(27% .045 165);--rail-hi:oklch(33% .05 165);--rail-ink:oklch(96% .01 160);--rail-muted:oklch(80% .03 160);
---brand:oklch(48% .11 158);--brand-soft:oklch(94% .035 158);--turn:oklch(84% .14 82);--turn-soft:oklch(96.5% .04 85);--turn-ink:oklch(30% .07 65);
+:root{--h:160;--k:1;--ground:oklch(97.8% calc(.005*var(--k)) var(--h));--surface:oklch(99.8% calc(.002*var(--k)) var(--h));--sunk:oklch(95% calc(.009*var(--k)) var(--h));--ink:oklch(22% calc(.02*var(--k)) var(--h));--muted:oklch(45% calc(.02*var(--k)) var(--h));--line:oklch(90% calc(.01*var(--k)) var(--h));
+--rail:oklch(27% calc(.045*var(--k)) var(--h));--rail-hi:oklch(33% calc(.05*var(--k)) var(--h));--rail-ink:oklch(96% calc(.01*var(--k)) var(--h));--rail-muted:oklch(80% calc(.03*var(--k)) var(--h));
+--brand:oklch(48% calc(.11*var(--k)) var(--h));--brand-soft:oklch(94% calc(.035*var(--k)) var(--h));--turn:oklch(84% .14 82);--turn-soft:oklch(96.5% .04 85);--turn-ink:oklch(30% .07 65);
 --warm:oklch(48% .12 55);--bad:oklch(50% .17 28);--bad-soft:oklch(96% .025 28)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ground:oklch(17% .012 165);--surface:oklch(21% .014 165);--sunk:oklch(15% .01 165);--ink:oklch(95% .006 160);--muted:oklch(75% .015 165);--line:oklch(30% .016 165);--rail:oklch(13.5% .02 165);--rail-hi:oklch(21% .03 165);--rail-ink:oklch(96% .01 160);--rail-muted:oklch(78% .03 160);--brand:oklch(78% .13 158);--brand-soft:oklch(28% .05 158);--turn:oklch(82% .14 82);--turn-soft:oklch(26% .045 80);--turn-ink:oklch(92% .06 85);--warm:oklch(80% .12 70);--bad:oklch(75% .15 28);--bad-soft:oklch(25% .05 28)}}
-:root[data-theme="dark"]{--ground:oklch(17% .012 165);--surface:oklch(21% .014 165);--sunk:oklch(15% .01 165);--ink:oklch(95% .006 160);--muted:oklch(75% .015 165);--line:oklch(30% .016 165);--rail:oklch(13.5% .02 165);--rail-hi:oklch(21% .03 165);--rail-ink:oklch(96% .01 160);--rail-muted:oklch(78% .03 160);--brand:oklch(78% .13 158);--brand-soft:oklch(28% .05 158);--turn:oklch(82% .14 82);--turn-soft:oklch(26% .045 80);--turn-ink:oklch(92% .06 85);--warm:oklch(80% .12 70);--bad:oklch(75% .15 28);--bad-soft:oklch(25% .05 28)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ground:oklch(17% calc(.012*var(--k)) var(--h));--surface:oklch(21% calc(.014*var(--k)) var(--h));--sunk:oklch(15% calc(.01*var(--k)) var(--h));--ink:oklch(95% calc(.006*var(--k)) var(--h));--muted:oklch(75% calc(.015*var(--k)) var(--h));--line:oklch(30% calc(.016*var(--k)) var(--h));--rail:oklch(13.5% calc(.02*var(--k)) var(--h));--rail-hi:oklch(21% calc(.03*var(--k)) var(--h));--rail-ink:oklch(96% calc(.01*var(--k)) var(--h));--rail-muted:oklch(78% calc(.03*var(--k)) var(--h));--brand:oklch(78% calc(.13*var(--k)) var(--h));--brand-soft:oklch(28% calc(.05*var(--k)) var(--h));--turn:oklch(82% .14 82);--turn-soft:oklch(26% .045 80);--turn-ink:oklch(92% .06 85);--warm:oklch(80% .12 70);--bad:oklch(75% .15 28);--bad-soft:oklch(25% .05 28)}}
+:root[data-theme="dark"]{--ground:oklch(17% calc(.012*var(--k)) var(--h));--surface:oklch(21% calc(.014*var(--k)) var(--h));--sunk:oklch(15% calc(.01*var(--k)) var(--h));--ink:oklch(95% calc(.006*var(--k)) var(--h));--muted:oklch(75% calc(.015*var(--k)) var(--h));--line:oklch(30% calc(.016*var(--k)) var(--h));--rail:oklch(13.5% calc(.02*var(--k)) var(--h));--rail-hi:oklch(21% calc(.03*var(--k)) var(--h));--rail-ink:oklch(96% calc(.01*var(--k)) var(--h));--rail-muted:oklch(78% calc(.03*var(--k)) var(--h));--brand:oklch(78% calc(.13*var(--k)) var(--h));--brand-soft:oklch(28% calc(.05*var(--k)) var(--h));--turn:oklch(82% .14 82);--turn-soft:oklch(26% .045 80);--turn-ink:oklch(92% .06 85);--warm:oklch(80% .12 70);--bad:oklch(75% .15 28);--bad-soft:oklch(25% .05 28)}
+/* Colours: the hue and strength of the rail, neutrals and work in progress. */
+:root[data-accent="ocean"]{--h:240}:root[data-accent="plum"]{--h:315;--k:.9}:root[data-accent="slate"]{--h:255;--k:.35}
 :root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--ground);color:var(--ink)}
@@ -34,14 +36,14 @@ ul[role=list],ol[role=list]{list-style:none;margin:0;padding:0}
 .rail nav a[aria-current=page] .icon{color:var(--turn)}
 .rail nav .n{margin-left:auto;font-size:12px;font-weight:600;color:var(--rail-ink);background:color-mix(in oklab,var(--rail-ink) 14%,transparent);border-radius:6px;padding:0 7px}
 .rail nav .dot{margin-left:auto}.rail nav .dot + .n{margin-left:6px}
-.rail nav .dot.on{background:oklch(78% .13 158)}
+.rail nav .dot.on{background:oklch(78% calc(.13*var(--k)) var(--h))}
 .rail :focus-visible{outline-color:var(--turn)}
 .railfoot{margin-top:auto;display:grid;gap:4px;padding:0 4px}
 .livestate{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--rail-muted);padding:6px}
-.livestate.live .dot{background:oklch(78% .13 158)}.livestate.down .dot{background:oklch(75% .15 28)}
+.livestate.live .dot{background:oklch(78% calc(.13*var(--k)) var(--h))}.livestate.down .dot{background:oklch(75% .15 28)}
 .themebtn{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--rail-muted);background:none;border:0;border-radius:8px;padding:6px;cursor:pointer;text-align:left}
 .themebtn:hover{color:var(--rail-ink);background:var(--rail-hi)}
-.themebtn .icon{width:16px;height:16px}
+.themebtn .icon{width:16px;height:16px}.swatch{width:14px;height:14px;margin:1px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 2px var(--rail-hi)}
 main{padding:36px 44px 56px;min-width:0}
 .view{max-width:980px}
 footer{max-width:980px;margin-top:56px;color:var(--muted);font-size:13px}
@@ -138,7 +140,7 @@ tbody th small{display:block;color:var(--muted);font-size:13px}
 
 /* drawer */
 .drawer{margin:0 0 0 auto;height:100vh;max-height:none;width:min(460px,100vw);border:0;border-left:1px solid var(--line);padding:24px 26px;background:var(--surface);color:var(--ink);overflow-y:auto}
-.drawer::backdrop{background:color-mix(in oklab,oklch(15% .02 165) 45%,transparent)}
+.drawer::backdrop{background:color-mix(in oklab,oklch(15% calc(.02*var(--k)) var(--h)) 45%,transparent)}
 .drawer header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .drawer h2{margin:0;font-size:20px}
 .drawer .stage{margin:10px 0 14px;color:var(--muted)}

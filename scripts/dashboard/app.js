@@ -271,6 +271,7 @@
     var n = useState(Date.now()), now = n[0], setNow = n[1];
     var y = useState(""), say = y[0], setSay = y[1];
     var th = useState(document.documentElement.dataset.theme || "auto"), theme = th[0], setTheme = th[1];
+    var ac = useState(document.documentElement.dataset.accent || "herb"), accent = ac[0], setAccent = ac[1];
     var first = useRef(true), lastCmd = useRef(s.next && s.next.command);
     announce = setSay;
 
@@ -310,11 +311,16 @@
       if (!rt.item) { var hd = document.querySelector("main h1"); if (hd) hd.focus(); }
     }, [rt.view, rt.item]);
 
-    function cycleTheme() {
-      var order = ["auto", "dark", "light"], t = order[(order.indexOf(theme) + 1) % 3], root = document.documentElement;
-      if (t === "auto") delete root.dataset.theme; else root.dataset.theme = t;
-      try { localStorage.setItem("chef-theme", t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
-      setTheme(t); setSay("Theme: " + t);
+    // Cycle one setting kept on <html> and in storage; the first value is the default and removes the attribute.
+    function cycle(order, cur, key, attr, set, word) {
+      var t = order[(order.indexOf(cur) + 1) % order.length], root = document.documentElement;
+      if (t === order[0]) delete root.dataset[attr]; else root.dataset[attr] = t;
+      try { localStorage.setItem(key, t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
+      set(t); setSay(word + ": " + t);
+    }
+    function cycleTheme() { cycle(["auto", "dark", "light"], theme, "chef-theme", "theme", setTheme, "Theme"); }
+    function cycleAccent() {
+      cycle(["herb", "ocean", "plum", "slate"], accent, "chef-accent", "accent", setAccent, "Colour");
     }
 
     var counts = s.fatal ? {} : {
@@ -340,6 +346,7 @@
         <div class="railfoot">
           <span class=${"livestate " + live} role="status" title=${live === "snapshot" ? "Run chef.py serve for a live page" : ""}><span class="dot"></span>${liveWord}</span>
           <button type="button" class="themebtn" onClick=${cycleTheme} title="Switch between auto, dark and light"><${Icon} name="theme" />Theme: ${theme}</button>
+          <button type="button" class="themebtn" onClick=${cycleAccent} title="Switch between herb, ocean, plum and slate"><span class="swatch"></span>Colour: ${accent}</button>
         </div>
       </header>
       <main id="main">${s.fatal ? html`<div class="view"><h1 tabindex="-1">${s.name}</h1><${Problems} s=${s} /></div>` : html`<${View} s=${s} now=${now} />`}

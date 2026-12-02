@@ -166,7 +166,10 @@ product name, the five screens and whether the page is live; on a phone it becom
 
 Look: a deep green rail, saffron only for what is the owner's turn, green for work in progress;
 status is a coloured word with a dot; no stat tiles, no small capital labels above headings, no
-cards inside cards, drawn icons. System fonts. Light and dark themes.
+cards inside cards, drawn icons. System fonts. Light and dark themes (auto follows the system),
+and four colours for the rail and work in progress: Herb (green, the default), Ocean, Plum and
+Slate. Saffron stays the owner's turn and red stays a problem in every colour. Both choices are
+remembered in the browser.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
