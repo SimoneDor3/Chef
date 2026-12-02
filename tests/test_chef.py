@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -316,6 +317,9 @@ class ChefTest(unittest.TestCase):
         self.assertIn('prefers-color-scheme: dark', page)
         self.assertIn(':root[data-theme="dark"]', page)
         self.assertIn("localStorage", page)
+        dark = re.findall(r'data-theme="(?:light"\]\)|dark"\])\{(--bg:[^}]*)\}', chef.CSS)
+        self.assertEqual(len(dark), 2)
+        self.assertEqual(dark[0], dark[1])                  # the two dark palettes stay identical
 
     # -------------------------------------------------------------- deps and settings
     def test_deps_reports_missing(self):
