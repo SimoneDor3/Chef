@@ -145,35 +145,42 @@ the build summary in `build/<item>/summary.md`.
 
 ## The dashboard
 
-One page, readable by someone who has never heard of a software factory. It is a tool to act
-from, so each fact appears once, in the place where the owner acts on it. Top to bottom:
+A small local app, readable by someone who has never heard of a software factory. It is a tool to
+act from: each fact appears once, in the place where the owner acts on it. A side rail holds the
+product name, the five screens and whether the page is live; on a phone it becomes a top bar.
 
-1. **Next move**: the one command to run, why, and a copy button; what waits on the owner; and one
-   line on what is happening right now and which agent is doing it ("last recorded" in a static
-   snapshot). A one-line summary above it
-   (shipped, open questions, decided) replaces any stat tiles.
+1. **Today** (the default): **your turn**, an ordered list: the next move first (the command, why,
+   a copy button), then everything else waiting on the owner, each with its command; **on the
+   line**, the build at a glance; the stage pipeline with counts; the latest activity.
 2. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
-   done) on one line, the current one explained underneath with who does it; slice progress,
-   review round and tests passing; **the team**: one row per role and agent, with the agent (the
-   stack's reviewer from `toolset.json`), its model, whether it is working, done, waiting or
-   failed, and what it is doing now.
-3. **Board**: one row per stage, named in plain words, with its items and their goal; the MVP row
-   lists the MVP features. Then the item in focus: each check left before its next stage, with the
-   command that closes it and a copy button.
-4. Decisions waiting on the owner, open questions by topic, decided (folded), topics with their
-   progress, recent activity.
+   done) drawn as stations on a line, with the agents at work sitting on their station; the current
+   step explained with who does it; slice, review round and tests passing; **the team**: one row per
+   role and agent, with its model, whether it is working, done, waiting or failed, and what it is
+   doing now (the stack's reviewer from `toolset.json`).
+3. **Board**: one row per stage in plain words, with its items and their goal. Opening an item
+   shows its stage, its goal, the MVP's features, and each check left before its next stage with
+   the command that closes it.
+4. **Decisions**: decisions waiting on the owner (with the questions they answer), open questions
+   by topic (blocking first), decided, topics with their progress.
+5. **Activity**: what Chef and its agents did, newest first.
 
-Look: one accent colour, kept for the next move, the current step and the work in progress; status is a coloured word
-with a dot, not a badge; no stat tiles, no small capital labels above headings, no cards inside
-cards, drawn icons rather than text symbols. System fonts, since the page loads nothing.
-A live update keeps keyboard focus and open sections, and is announced only when the next move
-changes; the page is not one big live region.
+Look: a deep green rail, saffron only for what is the owner's turn, green for work in progress;
+status is a coloured word with a dot; no stat tiles, no small capital labels above headings, no
+cards inside cards, drawn icons. System fonts. Light and dark themes (auto follows the system),
+and four colours for the rail and work in progress: Herb (green, the default), Ocean, Plum and
+Slate. Saffron stays the owner's turn and red stays a problem in every colour. Both choices are
+remembered in the browser.
 
-`chef.py serve` holds a localhost server (standard library) that watches the product folder and
-pushes changes to the page (server-sent events); the page swaps its content without a reload and
-shows whether it is live. Commands record activity with `chef.py log`; stage moves, decisions and
-features log themselves. During a build every agent logs when it starts and when it ends
-(`--agent --role --model --status`); the role is guessed from the agent's name when left out. No network, no build step, no dependencies. Light and dark themes.
+How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
+page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
+unmodified, no build step) and inlined into the page, so it loads nothing from the network.
+`chef.py dashboard` writes a snapshot with the state inside. `chef.py serve` holds a localhost
+server (standard library) that watches the product folder and pushes changes (server-sent events);
+the page fetches `/state.json` and updates only what changed, so focus, scroll and open panels
+stay put, and only a new next move is announced. Commands record activity with `chef.py log`;
+stage moves, decisions and features log themselves. During a build every agent logs when it
+starts and when it ends (`--agent --role --model --status`); the role is guessed from the agent's
+name when left out.
 
 ## Skills
 

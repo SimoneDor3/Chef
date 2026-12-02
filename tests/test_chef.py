@@ -304,20 +304,25 @@ class ChefTest(unittest.TestCase):
         self.assertEqual(self.cmd("dashboard")[0], 0)
         page = (self.root / "dashboard.html").read_text()
         self.assertNotIn("<script>alert", page)
-        self.assertIn("&lt;script&gt;", page)
-        self.assertIn("Next move", page)
+        self.assertIn("\\u003cscript\\u003ealert", page)     # in the state, escaped for a <script> element
+        self.assertIn("Next move", page)                    # the no-JavaScript fallback
         self.assertIn("/chef:vision", page)
-        self.assertNotIn("http", page)                      # offline: nothing loaded from anywhere
+        urls = [u for u in re.findall(r"https?://[^\s\"'<>)]+", page) if not u.startswith("http://www.w3.org/")]
+        self.assertEqual(urls, [])                          # offline: nothing loaded from anywhere
         self.assertNotIn(">---<", page)                     # table separators are not topics
 
     def test_dashboard_has_a_theme_switch(self):
         self.cmd("dashboard")
         page = (self.root / "dashboard.html").read_text()
-        self.assertIn('id="theme"', page)
+        self.assertIn("cycleTheme", page)
         self.assertIn('prefers-color-scheme: dark', page)
         self.assertIn(':root[data-theme="dark"]', page)
         self.assertIn("localStorage", page)
-        dark = re.findall(r'data-theme="(?:light"\]\)|dark"\])\{(--bg:[^}]*)\}', chef.CSS)
+        for accent in ("ocean", "plum", "slate"):           # colours: in the CSS, the app and the early script
+            self.assertIn(f':root[data-accent="{accent}"]', page)
+            self.assertIn(f"a==='{accent}'", page)
+        css = (chef.DASH / "app.css").read_text()
+        dark = re.findall(r'data-theme="(?:light"\]\)|dark"\])\{(--ground:[^}]*)\}', css)
         self.assertEqual(len(dark), 2)
         self.assertEqual(dark[0], dark[1])                  # the two dark palettes stay identical
 

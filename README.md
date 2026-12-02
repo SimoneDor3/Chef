@@ -111,7 +111,8 @@ Issues and pull requests are welcome.
 | Path | What it is |
 |---|---|
 | `skills/` | the commands, and `chef`, the shared rules they load |
-| `scripts/chef.py` | the product folder tool and the dashboard |
+| `scripts/chef.py` | the product folder tool and the dashboard data |
+| `scripts/dashboard/` | the dashboard page, with Preact and htm vendored (MIT, no build step) |
 | `templates/` | the product folder skeleton and one template per file type |
 | `tests/` | the test suite |
 | `.claude-plugin/` | the plugin and the marketplace, with the bundled plugins' pins |
