@@ -1016,9 +1016,9 @@ def closer(item, target, text):
 
 
 CSS = """
-:root{--bg:oklch(97.6% .008 80);--panel:oklch(99.4% .004 80);--soft:oklch(94.5% .012 80);--ink:oklch(25% .02 320);--muted:oklch(47% .018 320);--line:oklch(89.5% .014 80);--accent:oklch(47% .09 200);--warm:oklch(52% .13 60);--bad:oklch(51% .16 30);--ok:oklch(49% .1 150)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:oklch(18% .014 320);--panel:oklch(21.5% .016 320);--soft:oklch(26% .018 320);--ink:oklch(94% .014 80);--muted:oklch(74% .018 320);--line:oklch(32% .018 320);--accent:oklch(79% .09 200);--warm:oklch(81% .12 70);--bad:oklch(75% .14 30);--ok:oklch(79% .11 150)}}
-:root[data-theme="dark"]{--bg:oklch(18% .014 320);--panel:oklch(21.5% .016 320);--soft:oklch(26% .018 320);--ink:oklch(94% .014 80);--muted:oklch(74% .018 320);--line:oklch(32% .018 320);--accent:oklch(79% .09 200);--warm:oklch(81% .12 70);--bad:oklch(75% .14 30);--ok:oklch(79% .11 150)}
+:root{--bg:oklch(97.4% .006 215);--panel:oklch(99.5% .002 215);--soft:oklch(94% .01 215);--ink:oklch(24% .02 240);--muted:oklch(46% .02 240);--line:oklch(89.5% .012 215);--accent:oklch(47% .09 200);--warm:oklch(48% .12 55);--bad:oklch(51% .16 30);--ok:oklch(49% .1 150)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:oklch(18% .014 235);--panel:oklch(21.5% .016 235);--soft:oklch(26% .018 235);--ink:oklch(95% .008 215);--muted:oklch(75% .016 235);--line:oklch(32% .018 235);--accent:oklch(79% .09 200);--warm:oklch(81% .12 70);--bad:oklch(75% .14 30);--ok:oklch(79% .11 150)}}
+:root[data-theme="dark"]{--bg:oklch(18% .014 235);--panel:oklch(21.5% .016 235);--soft:oklch(26% .018 235);--ink:oklch(95% .008 215);--muted:oklch(75% .016 235);--line:oklch(32% .018 235);--accent:oklch(79% .09 200);--warm:oklch(81% .12 70);--bad:oklch(75% .14 30);--ok:oklch(79% .11 150)}
 :root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
