@@ -164,7 +164,7 @@ class FlowTest(unittest.TestCase):
         self.ok("log", "Reviewing slice 2", "--kind", "build", "--item", fid, "--phase", "REVIEW",
                 "--slice", "2/4", "--round", "2", "--tests", "9/9")
         page = chef.render_dashboard(chef.Product(self.dir))
-        for text in ("Board", "Scope locked", "captured, not explored yet", "Right now", "Reviewing slice 2",
+        for text in ("Board", "Scope locked", "captured, not explored yet", "Last recorded", "Reviewing slice 2",
                      'class="now" aria-current=step><span>5. Review', "Independent reviewers check", "Review round 2 of 3",
                      "Tests passing: 9/9", "Slice 2 of 4", 'data-copy="/chef:vision"',
                      "Snapshot", "Export &lt;b&gt;"):
@@ -216,7 +216,9 @@ class FlowTest(unittest.TestCase):
             self.assertIn("EventSource", page)
             state = json.loads(urllib.request.urlopen(base + "/state.json").read())
             self.assertEqual(state["next"]["command"], "/chef:vision")
-            self.assertIn("Next move", urllib.request.urlopen(base + "/fragment").read().decode())
+            fragment = urllib.request.urlopen(base + "/fragment").read().decode()
+            self.assertIn("Next move", fragment)
+            self.assertIn("Right now", fragment)                            # live, unlike a snapshot
             stream = urllib.request.urlopen(base + "/events", timeout=5)
             self.assertEqual(stream.readline().strip(), b"retry: 1500")
             self.assertEqual(stream.readline().strip(), b"event: ready")

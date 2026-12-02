@@ -149,7 +149,8 @@ One page, readable by someone who has never heard of a software factory. It is a
 from, so each fact appears once, in the place where the owner acts on it. Top to bottom:
 
 1. **Next move**: the one command to run, why, and a copy button; what waits on the owner; and one
-   line on what is happening right now and which agent is doing it. A one-line summary above it
+   line on what is happening right now and which agent is doing it ("last recorded" in a static
+   snapshot). A one-line summary above it
    (shipped, open questions, decided) replaces any stat tiles.
 2. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
    done) on one line, the current one explained underneath with who does it; slice progress,
@@ -162,9 +163,11 @@ from, so each fact appears once, in the place where the owner acts on it. Top to
 4. Decisions waiting on the owner, open questions by topic, decided (folded), topics with their
    progress, recent activity.
 
-Look: one accent colour, kept for the next move and the current step; status is a coloured word
+Look: one accent colour, kept for the next move, the current step and the work in progress; status is a coloured word
 with a dot, not a badge; no stat tiles, no small capital labels above headings, no cards inside
 cards, drawn icons rather than text symbols. System fonts, since the page loads nothing.
+A live update keeps keyboard focus and open sections, and is announced only when the next move
+changes; the page is not one big live region.
 
 `chef.py serve` holds a localhost server (standard library) that watches the product folder and
 pushes changes to the page (server-sent events); the page swaps its content without a reload and

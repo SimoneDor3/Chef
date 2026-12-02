@@ -1022,17 +1022,18 @@ CSS = """
 :root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-::selection{background:color-mix(in oklch,var(--accent) 28%,transparent)}
+::selection{background:color-mix(in oklab,var(--accent) 28%,transparent)}
 main{max-width:1080px;margin:0 auto;padding:32px 20px 64px}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 code{font:500 13px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
-.id{color:var(--muted);margin-right:8px;white-space:nowrap}
+.id{color:var(--muted);margin-right:4px;white-space:nowrap}
 h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
 h2{font-size:19px;font-weight:650;letter-spacing:-.01em;line-height:1.3;margin:52px 0 14px}
-h2 small{font-size:15px;font-weight:400;color:var(--muted);margin-left:8px}
+h2 small{font-size:15px;font-weight:400;color:var(--muted);margin-left:4px}
 h3{font-size:15px;font-weight:650;margin:24px 0 6px}
-p{margin:0}
+p{margin:0}h2,h3{text-wrap:balance}.sum,.why{text-wrap:pretty}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .muted,time{color:var(--muted)}time{font-size:13px;white-space:nowrap}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .sum{margin:4px 0 24px;color:var(--muted)}
@@ -1040,10 +1041,10 @@ p{margin:0}
 .tool{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);background:none;border:0;border-radius:8px;padding:6px 10px}
 button.tool{cursor:pointer}button.tool:hover{background:var(--soft);color:var(--ink)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
-.live .dot,.dot.on{background:var(--ok)}.down .dot{background:var(--bad)}
+.live .dot,.dot.on{background:var(--ok)}.dot.off{background:var(--muted)}.down .dot{background:var(--bad)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 24px}
-.alert{background:color-mix(in oklch,var(--bad) 9%,var(--panel));border:1px solid color-mix(in oklch,var(--bad) 35%,var(--line));border-radius:12px;padding:12px 16px;margin:0 0 16px}
-.next{border-color:color-mix(in oklch,var(--accent) 45%,var(--line))}
+.alert{background:color-mix(in oklab,var(--bad) 9%,var(--panel));border:1px solid color-mix(in oklab,var(--bad) 35%,var(--line));border-radius:12px;padding:12px 16px;margin:0 0 16px}
+.next{border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}
 .next h2{margin:0 0 8px}
 .cmdrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .cmdrow code{font-size:22px;font-weight:600;letter-spacing:-.01em}
@@ -1069,7 +1070,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
 td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
 td small{display:block;color:var(--muted);font-size:13px}
-.team{margin-top:20px}.team tr.working td{background:color-mix(in oklch,var(--accent) 6%,transparent)}
+.team{margin-top:20px}.team tr.working td{background:color-mix(in oklab,var(--accent) 6%,transparent)}
 .team .doing{max-width:32ch;overflow-wrap:anywhere}
 .st{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;color:var(--muted)}
 .st:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
@@ -1093,9 +1094,9 @@ td small{display:block;color:var(--muted);font-size:13px}
 .rows details:last-child{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;overflow-wrap:anywhere}
 details p{margin:8px 0 2px 18px;color:var(--muted);font-size:14px;max-width:70ch;overflow-wrap:anywhere}
-.tag{font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin-left:8px;white-space:nowrap}
-.tag.blk{background:color-mix(in oklch,var(--bad) 14%,transparent);color:var(--bad)}
-.tag.disc{background:color-mix(in oklch,var(--warm) 16%,transparent);color:var(--warm)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin-left:10px;white-space:nowrap}
+.tag:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.tag.blk{color:var(--bad)}.tag.disc{color:var(--warm)}
 .fold{margin-top:16px}.fold > summary{font-weight:650}
 .topics td:not(:first-child){white-space:nowrap}.topics td:last-child{color:var(--muted)}
 .feed{list-style:none;margin:0;padding:0}
@@ -1103,11 +1104,11 @@ details p{margin:8px 0 2px 18px;color:var(--muted);font-size:14px;max-width:70ch
 .feed li:first-child{border-top:0}.feed .kind{font-size:13px;color:var(--muted)}
 .empty{color:var(--muted)}
 footer{margin-top:56px;color:var(--muted);font-size:13px}
-.flash{animation:flash 1.2s cubic-bezier(.16,1,.3,1)}@keyframes flash{from{background:color-mix(in oklch,var(--accent) 10%,var(--panel))}}
+.flash{animation:flash 1.2s cubic-bezier(.16,1,.3,1)}@keyframes flash{from{background:color-mix(in oklab,var(--accent) 10%,var(--panel))}}
 @media (prefers-reduced-motion:reduce){.flash{animation:none}}
 @media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr);gap:0}.steps{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}.stage{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:560px){main{padding:24px 16px 48px}.panel{padding:16px}.board{padding:0 16px}.cmdrow code{font-size:18px}
-.team thead{display:none}.team,.team tbody{display:block}.team tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+@media (max-width:560px){main{padding:24px 16px 48px}.copy,.tool{min-height:44px}.panel{padding:16px}.board{padding:0 16px}.cmdrow code{font-size:18px}
+.team thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.team,.team tbody{display:block}.team tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .team tr:last-child{border-bottom:0}.team td{border:0;padding:0;background:none!important}.team td:first-child,.team td.doing{grid-column:1/-1}.team td.doing:empty{display:none}
 .feed li{grid-template-columns:minmax(0,1fr) auto}.feed .kind{display:none}}
 """
@@ -1124,11 +1125,13 @@ THEME_EARLY_JS = ("try{var t=localStorage.getItem('chef-theme');"
 PAGE_JS = """(function(){var r=document.documentElement,b=document.getElementById('theme'),order=['auto','dark','light'];
 function show(t){b.textContent='Theme: '+t}show(r.dataset.theme||'auto');
 b.addEventListener('click',function(){var t=order[(order.indexOf(r.dataset.theme||'auto')+1)%3];
-if(t==='auto')delete r.dataset.theme;else r.dataset.theme=t;try{localStorage.setItem('chef-theme',t)}catch(e){}show(t)});
+if(t==='auto')delete r.dataset.theme;else r.dataset.theme=t;try{localStorage.setItem('chef-theme',t)}catch(e){}show(t);say('Theme: '+t)});
 document.addEventListener('click',function(e){var c=e.target.closest('.copy');if(!c)return;var text=c.dataset.copy;
-function done(){c.textContent='Copied';setTimeout(function(){c.textContent='Copy'},1400)}
-if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,function(){})}
-else{var a=document.createElement('textarea');a.value=text;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(x){}a.remove()}});
+var label=c.getAttribute('aria-label');function done(){c.textContent='Copied';c.setAttribute('aria-label','Copied');say('Copied '+text);
+setTimeout(function(){c.textContent='Copy';c.setAttribute('aria-label',label)},1400)}
+function old(){var a=document.createElement('textarea');a.value=text;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(x){}a.remove()}
+if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,old)}else old()});
+function say(m){var s=document.getElementById('say');if(s)s.textContent=m}
 function ago(){var now=Date.now();document.querySelectorAll('time[datetime]').forEach(function(t){var s=Math.round((now-Date.parse(t.getAttribute('datetime')))/1000);
 if(isNaN(s))return;t.textContent=s<45?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'})}
 ago();setInterval(ago,30000);
@@ -1136,11 +1139,14 @@ var live=document.getElementById('live');if(!live||!live.dataset.served||!window
 function state(cls,text){live.className='tool '+cls;live.lastChild.textContent=text}
 function refresh(){fetch('fragment',{cache:'no-store'}).then(function(x){if(!x.ok)throw 0;return x.text()}).then(function(h){
 var app=document.getElementById('app'),open=[].map.call(app.querySelectorAll('details[open][id]'),function(d){return d.id});
+function cmd(){var c=app.querySelector('.next .cmdrow code');return c?c.textContent:''}
+var was=cmd(),f=document.activeElement,fd=f&&f.closest&&f.closest('details[id]'),fc=f&&f.dataset&&f.dataset.copy;
 app.innerHTML=h;open.forEach(function(i){var d=document.getElementById(i);if(d)d.open=true});ago();
-var n=app.querySelector('.next');if(n){n.classList.remove('flash');void n.offsetWidth;n.classList.add('flash')}
+var back=fd?document.querySelector('#'+fd.id+' > summary'):fc?app.querySelector('[data-copy="'+CSS.escape(fc)+'"]'):null;if(back)back.focus();
+var n=app.querySelector('.next');if(n&&cmd()!==was){n.classList.remove('flash');void n.offsetWidth;n.classList.add('flash');say('Next move: '+cmd())}
 state('live','Live')}).catch(function(){state('down','Reconnecting')})}
 var es=new EventSource('events');es.onopen=function(){state('live','Live')};es.onerror=function(){state('down','Reconnecting')};
-es.addEventListener('change',refresh)})();"""
+es.addEventListener('change',refresh);es.addEventListener('ready',refresh)})();"""
 
 
 def copy_button(command):
@@ -1151,7 +1157,7 @@ def plural(n, word):
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def render_main(p):
+def render_main(p, served=False):
     """The page content: everything inside #app, swapped in place by the live page."""
     require_valid_stages(p)
     qs, ds, feats, topics = p.items("Q"), p.items("D"), p.items("F"), p.topics()
@@ -1174,15 +1180,16 @@ def render_main(p):
     # ---- summary line, problems, next move with what waits on the owner and what happens now
     summary = (f'<p class="sum">{shipped} of {len(items)} shipped &middot; {plural(len(open_qs), "open question")}'
                f'{f" ({len(blocking)} blocking)" if blocking else ""} &middot; {len(accepted)} decided</p>')
-    alert = (f'<div class="alert"><b>{plural(len(errs), "problem")} in the product files.</b> '
-             f'Run <code>chef.py check</code> to see and fix them.</div>') if errs else ""
-    wait_html = (f'<h3>Waiting on you <span class="muted">{len(waiting)}</span></h3><ul class="wait">'
+    more = f" and {plural(len(errs) - 1, 'more problem')}" if len(errs) > 1 else ""
+    alert = (f'<div class="alert"><b>The product files need a fix:</b> {esc(errs[0])}{more}. '
+             f'<code>chef.py check</code> lists them all.</div>') if errs else ""
+    wait_html = (f'<h3>Waiting on you <span class="muted">{len(waiting)}</span></h3><ul class="wait" role="list">'
                  + "".join(f"<li>{esc(w)}</li>" for w in waiting) + "</ul>") if waiting else ""
     if acts:
         last = acts[0]
         cmd = f' <code>{esc(last["command"])}</code>' if last.get("command") else ""
         who = f' <span class="muted">&middot; {esc(last["agent"])}</span>' if last.get("agent") else ""
-        now = (f'<p class="rightnow"><span class="dot on"></span><b>Right now</b>'
+        now = (f'<p class="rightnow"><span class="dot {"on" if served else "off"}"></span><b>{"Right now" if served else "Last recorded"}</b>'
                f'<span class="what">{esc(last["text"])}{who}{cmd}</span><time datetime="{esc(last["t"])}">{esc(last["t"][:16])}</time></p>')
     else:
         now = ('<p class="rightnow"><span class="dot"></span><b>Right now</b>'
@@ -1203,9 +1210,9 @@ def render_main(p):
             note = f'the base: {plural(len(mvp_feats), "feature")}{", adopted" if adopted else ""}{f": {names}" if names else ""}'
         else:
             f = p.feature(i)
-            head = f'<code class="id">{esc(i)}</code>{esc(f["title"])}'
+            head = f'<code class="id">{esc(i)}</code> {esc(f["title"])}'
             note = esc(first_para(section(f["text"], "Goal"), 140))
-        return f'<div class="item{" focus" if i == item else ""}"><b>{head}</b><small>{note}</small></div>'
+        return f'<div class="item{" focus" if i == item else ""}"><b>{head}</b> <small>{note}</small></div>'
 
     rows = []
     for s in STAGES:
@@ -1214,8 +1221,8 @@ def render_main(p):
         rows.append(f'<li class="stage{"" if here else " empty"}"><div><b>{label}</b><span class="hint">{hint}</span></div>'
                     f'<div class="items">{"".join(card(i) for i in here)}</div></li>')
     dropped = len(p.meta.get("dropped", {}))
-    board = (f'<h2>Board<small>every item, by stage{f" &middot; {dropped} dropped idea(s) not shown" if dropped else ""}</small></h2>'
-             f'<ol class="board panel">{"".join(rows)}</ol>')
+    board = (f'<h2>Board <small>every item, by stage{f" &middot; {dropped} dropped idea(s) not shown" if dropped else ""}</small></h2>'
+             f'<ol class="board panel" role="list">{"".join(rows)}</ol>')
 
     # ---- the item in focus: what is left before its next stage
     stage = p.stage(item)
@@ -1226,20 +1233,20 @@ def render_main(p):
         f'{copy_button(closer(item, nxt, t))}</li>'
         for ok, t in (move_checks(p, item, nxt) if nxt else []))
     adopted_note = f", adopted {esc(adopted.get('date'))}" if item == "mvp" and isinstance(adopted, dict) else ""
-    focus_html = (f'<h2>{esc(name(item))}<small>{STAGE_WORDS[stage][0]}: {STAGE_WORDS[stage][1]}{adopted_note}</small></h2>'
-                  + (f'<p class="muted">Left before {STAGE_WORDS[nxt][0].lower()}:</p><ul class="checks">{checks}</ul>' if checks else ""))
+    focus_html = (f'<h2>{esc(name(item))} <small>{STAGE_WORDS[stage][0]}: {STAGE_WORDS[stage][1]}{adopted_note}</small></h2>'
+                  + (f'<p class="muted">Left before {STAGE_WORDS[nxt][0].lower()}:</p><ul class="checks" role="list">{checks}</ul>' if checks else ""))
 
     # ---- decisions, questions, topics
     def q_row(q):
         tags = '<span class="tag blk">blocking</span>' if q.get("Blocking") == "yes" else ""
         if q.get("Status") == "discussing":
             tags += '<span class="tag disc">has a proposal</span>'
-        return (f'<details class="q" id="{q["id"]}"><summary><code class="id">{q["id"]}</code>{esc(q["title"])}{tags}</summary>'
+        return (f'<details class="q" id="{q["id"]}"><summary><code class="id">{q["id"]}</code> {esc(q["title"])}{tags}</summary>'
                 f'<p>{esc(first_para(section(q["text"], "Context")) or "No context written.")}</p></details>')
 
     def d_row(d):
         ans = ", ".join(ids(d.get("Answers")))
-        return (f'<details class="d {esc(d.get("Status"))}" id="{d["id"]}"><summary><code class="id">{d["id"]}</code>{esc(d["title"])}'
+        return (f'<details class="d {esc(d.get("Status"))}" id="{d["id"]}"><summary><code class="id">{d["id"]}</code> {esc(d["title"])}'
                 f'{f" <span class=muted>answers {esc(ans)}</span>" if ans else ""}</summary>'
                 f'<p>{esc(first_para(section(d["text"], "Decision"), 420))}</p></details>')
 
@@ -1258,8 +1265,8 @@ def render_main(p):
         mine = [q for q in qs if q.get("Topic") == t["id"]]
         left = sum(q.get("Status") in ("open", "discussing") for q in mine)
         later = ' <span class="muted">later</span>' if t["label"] != "MVP" else ""
-        return (f'<tr><td><b>{esc(t["name"])}</b>{later}<small>{esc(t["scope"])}</small></td><td>{esc(t["status"])}</td>'
-                f'<td>{len(mine) - left} of {len(mine)} decided</td></tr>')
+        return (f'<tr><td><b>{esc(t["name"])}</b>{later} <small>{esc(t["scope"])}</small></td><td>{esc(t["status"])}</td>'
+                f'<td>{f"{len(mine) - left} of {len(mine)} decided" if mine else "no questions yet"}</td></tr>')
 
     topic_html = ('<div class="tablewrap"><table class="topics"><thead><tr><th>Topic</th><th>Status</th><th>Questions</th></tr></thead>'
                   f'<tbody>{"".join(topic_row(t) for t in topics)}</tbody></table></div>') if topics else '<p class="empty">None yet.</p>'
@@ -1270,14 +1277,14 @@ def render_main(p):
     feed = "".join(f'<li><span class="kind">{esc(e.get("kind"))}</span><span>{esc(e["text"])}</span>'
                    f'<time datetime="{esc(e.get("t"))}">{esc(str(e.get("t", ""))[:16])}</time></li>' for e in acts[:12])
     return (f'{summary}{alert}{hero}{builds}{board}{focus_html}{talk}'
-            f'<h2>Recent activity</h2>{f"<ol class=feed>{feed}</ol>" if feed else "<p class=empty>Nothing yet.</p>"}')
+            f'<h2>Recent activity</h2>{f"<ol class=feed role=list>{feed}</ol>" if feed else "<p class=empty>Nothing yet.</p>"}')
 
 
 def render_build(p, item, acts):
     """The build of one item: the steps in plain words, then the team and what each agent is doing."""
     mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
     title = "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}"
-    head = f'<h2>Building {esc(title)}<small>how it is being made, step by step</small></h2>'
+    head = f'<h2>Building {esc(title)} <small>how it is being made, step by step</small></h2>'
     if not mine:
         return (head + '<section class="panel"><p class="empty">The build has started; its steps appear here as '
                 'the agents work.</p></section>')
@@ -1322,7 +1329,7 @@ def render_build(p, item, acts):
         cls = esc(state.replace(" ", "-"))
         doing = (f'{esc(e["text"])} <time datetime="{esc(e["t"])}">{esc(e["t"][:16])}</time>'
                  if e and state == "working" else "")
-        return (f'<tr class="{cls}"><td><b>{esc(role)}</b><small>{does}</small></td><td><code>{esc(agent)}</code></td>'
+        return (f'<tr class="{cls}"><td><b>{esc(role)}</b> <small>{does}</small></td><td><code>{esc(agent)}</code></td>'
                 f'<td>{esc(e.get("model", "")) if e else ""}</td><td><span class="st {cls}">{esc(state)}</span></td>'
                 f'<td class="doing">{doing}</td></tr>')
 
@@ -1339,12 +1346,12 @@ def render_build(p, item, acts):
     team = ('<div class="tablewrap"><table class="team"><thead><tr><th>Role</th><th>Agent</th><th>Model</th><th>Status</th>'
             f'<th>Doing now</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
     progress = f'<p class="progress">{"".join(progress)}</p>' if progress else ""
-    return f'{head}<section class="panel"><ol class="steps">{steps}</ol>{note}{progress}{team}</section>'
+    return f'{head}<section class="panel"><ol class="steps" role="list">{steps}</ol>{note}{progress}{team}</section>'
 
 
-def safe_main(p):
+def safe_main(p, served=False):
     try:
-        return render_main(p)
+        return render_main(p, served)
     except SystemExit as exc:
         return f'<div class="alert"><b>The product folder needs a fix.</b> {esc(exc.code)}</div>'
 
@@ -1360,7 +1367,8 @@ def render_dashboard(p, served=False):
 <body><main>
 <div class="bar"><h1>{esc(p.meta['name'])}</h1>
 <div class="tools">{live}<button class="tool" id="theme" type="button" title="Switch between auto, dark and light">Theme: auto</button></div></div>
-<div id="app" aria-live="polite">{safe_main(p)}</div>
+<p id="say" class="sr" role="status"></p>
+<div id="app">{safe_main(p, served)}</div>
 <footer>Made by Chef from the product folder. Edit the files, not this page.</footer>
 </main><script>{PAGE_JS}</script></body></html>"""
 
@@ -1410,7 +1418,7 @@ def make_server(product_dir, port=8765, interval=0.5):
             if path == "/":
                 return self.send(render_dashboard(p, served=True))
             if path == "/fragment":
-                return self.send(safe_main(p))
+                return self.send(safe_main(p, served=True))
             if path == "/state.json":
                 try:
                     command, why = next_move(p)
