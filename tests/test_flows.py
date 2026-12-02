@@ -1,6 +1,7 @@
 """New commands, the live dashboard, and end-to-end journeys: new, adopt, continue."""
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -163,14 +164,22 @@ class FlowTest(unittest.TestCase):
         (self.root / "product.json").write_text(json.dumps(meta))
         self.ok("log", "Reviewing slice 2", "--kind", "build", "--item", fid, "--phase", "REVIEW",
                 "--slice", "2/4", "--round", "2", "--tests", "9/9")
+        s = chef.dashboard_state(chef.Product(self.dir))
+        self.assertFalse(s["served"])
+        self.assertIn("Scope locked", [st["label"] for st in s["board"]])
+        self.assertEqual(s["board"][0]["hint"], "captured, not explored yet")
+        self.assertEqual(s["activity"][0]["text"], "Reviewing slice 2")
+        build = s["builds"][0]
+        self.assertEqual([st["state"] for st in build["steps"]], ["done"] * 4 + ["now", "next"])
+        self.assertIn("Independent reviewers check", build["steps"][4]["info"])
+        self.assertEqual((build["slice"], build["round"], build["tests"]), ([2, 4], 2, "9/9"))
+        self.assertEqual(s["next"]["command"], "/chef:vision")
+        self.assertEqual(s["items"]["mvp"]["checks"][0]["command"], "/chef:vision")
         page = chef.render_dashboard(chef.Product(self.dir))
-        for text in ("Board", "Scope locked", "captured, not explored yet", "Last recorded", "Reviewing slice 2",
-                     'class="now" aria-current=step><span>5. Review', "Independent reviewers check", "Review round 2 of 3",
-                     "Tests passing: 9/9", "Slice 2 of 4", 'data-copy="/chef:vision"',
-                     "Snapshot", "Export &lt;b&gt;"):
-            self.assertIn(text, page)
+        self.assertIn("Export \\u003cb\\u003e", page)                  # inside the state, a tag cannot open
         self.assertNotIn("Export <b>", page)
-        self.assertNotIn("http", page)
+        self.assertIn("<noscript>", page)
+        self.assertEqual([u for u in re.findall(r"https?://[^\s\"'<>)]+", page) if not u.startswith("http://www.w3.org/")], [])
 
     def test_dashboard_shows_which_agent_works_on_each_step(self):
         self.ok("init", "--name", "Sample App")
@@ -184,16 +193,13 @@ class FlowTest(unittest.TestCase):
         self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
         self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
         self.assertEqual(self.cmd("log", "x", *b, "--agent", "planner")[0], 1)     # an agent needs a step
-        page = chef.render_main(chef.Product(self.dir))
-        team = page.split('<table class="team">')[1].split("</table>")[0]
-        rows = {r.split("<code>")[1].split("</code>")[0]: r for r in team.split("<tr")[2:]}
-        self.assertIn('<code>planner</code></td><td>opus</td><td><span class="st done">done', team)
-        self.assertIn('<code>tdd-guide</code></td><td>sonnet</td><td><span class="st working">working', team)
-        self.assertIn("Writing tests", rows["tdd-guide"])                         # what it is doing now
-        self.assertNotIn("Plan ready", rows["planner"])                           # done, so no task shown
-        self.assertIn("Second opinion", rows["silent-failure-hunter"])
-        self.assertIn("<code>python-reviewer</code>", team)                       # from toolset.json
-        self.assertIn("Extra reviewer", team)
+        team = {m["agent"]: m for m in chef.dashboard_state(chef.Product(self.dir))["builds"][0]["team"]}
+        self.assertEqual((team["planner"]["model"], team["planner"]["state"], team["planner"]["doing"]), ("opus", "done", ""))
+        self.assertEqual((team["tdd-guide"]["model"], team["tdd-guide"]["state"]), ("sonnet", "working"))
+        self.assertEqual(team["tdd-guide"]["doing"], "Writing tests")             # what it is doing now
+        self.assertEqual(team["silent-failure-hunter"]["doing"], "Second opinion")
+        self.assertEqual(team["silent-failure-hunter"]["role"], "Extra reviewer")
+        self.assertIn("python-reviewer", team)                                    # from toolset.json
         self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
         self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
         self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
@@ -203,7 +209,8 @@ class FlowTest(unittest.TestCase):
         meta = json.loads((self.root / "product.json").read_text())
         meta["stages"]["mvp"] = "bogus"
         (self.root / "product.json").write_text(json.dumps(meta))
-        self.assertIn("needs a fix", chef.safe_main(chef.Product(self.dir)))
+        self.assertIn("unknown stages", chef.dashboard_state(chef.Product(self.dir))["fatal"])
+        self.assertIn("unknown stages", chef.render_dashboard(chef.Product(self.dir)))
 
     def test_live_server_pushes_changes(self):
         self.ok("init", "--name", "Sample App")
@@ -212,13 +219,11 @@ class FlowTest(unittest.TestCase):
         base = f"http://127.0.0.1:{server.server_address[1]}"
         try:
             page = urllib.request.urlopen(base + "/").read().decode()
-            self.assertIn('data-served="1"', page)
+            self.assertIn('"served": true', page)
             self.assertIn("EventSource", page)
             state = json.loads(urllib.request.urlopen(base + "/state.json").read())
             self.assertEqual(state["next"]["command"], "/chef:vision")
-            fragment = urllib.request.urlopen(base + "/fragment").read().decode()
-            self.assertIn("Next move", fragment)
-            self.assertIn("Right now", fragment)                            # live, unlike a snapshot
+            self.assertTrue(state["served"])                                # live, unlike a snapshot
             stream = urllib.request.urlopen(base + "/events", timeout=5)
             self.assertEqual(stream.readline().strip(), b"retry: 1500")
             self.assertEqual(stream.readline().strip(), b"event: ready")

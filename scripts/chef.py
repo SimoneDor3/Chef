@@ -1015,300 +1015,45 @@ def closer(item, target, text):
     return {"scoped": "/chef:discover", "designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
 
 
-CSS = """
-:root{--bg:oklch(97.4% .006 215);--panel:oklch(99.5% .002 215);--soft:oklch(94% .01 215);--ink:oklch(24% .02 240);--muted:oklch(46% .02 240);--line:oklch(89.5% .012 215);--accent:oklch(47% .09 200);--warm:oklch(48% .12 55);--bad:oklch(51% .16 30);--ok:oklch(49% .1 150)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:oklch(18% .014 235);--panel:oklch(21.5% .016 235);--soft:oklch(26% .018 235);--ink:oklch(95% .008 215);--muted:oklch(75% .016 235);--line:oklch(32% .018 235);--accent:oklch(79% .09 200);--warm:oklch(81% .12 70);--bad:oklch(75% .14 30);--ok:oklch(79% .11 150)}}
-:root[data-theme="dark"]{--bg:oklch(18% .014 235);--panel:oklch(21.5% .016 235);--soft:oklch(26% .018 235);--ink:oklch(95% .008 215);--muted:oklch(75% .016 235);--line:oklch(32% .018 235);--accent:oklch(79% .09 200);--warm:oklch(81% .12 70);--bad:oklch(75% .14 30);--ok:oklch(79% .11 150)}
-:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-::selection{background:color-mix(in oklab,var(--accent) 28%,transparent)}
-main{max-width:1080px;margin:0 auto;padding:32px 20px 64px}
-button{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
-code{font:500 13px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
-.id{color:var(--muted);margin-right:4px;white-space:nowrap}
-h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
-h2{font-size:19px;font-weight:650;letter-spacing:-.01em;line-height:1.3;margin:52px 0 14px}
-h2 small{font-size:15px;font-weight:400;color:var(--muted);margin-left:4px}
-h3{font-size:15px;font-weight:650;margin:24px 0 6px}
-p{margin:0}h2,h3{text-wrap:balance}.sum,.why{text-wrap:pretty}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.muted,time{color:var(--muted)}time{font-size:13px;white-space:nowrap}
-.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.sum{margin:4px 0 24px;color:var(--muted)}
-.tools{display:flex;gap:2px;align-items:center}
-.tool{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);background:none;border:0;border-radius:8px;padding:6px 10px}
-button.tool{cursor:pointer}button.tool:hover{background:var(--soft);color:var(--ink)}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
-.live .dot,.dot.on{background:var(--ok)}.dot.off{background:var(--muted)}.down .dot{background:var(--bad)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 24px}
-.alert{background:color-mix(in oklab,var(--bad) 9%,var(--panel));border:1px solid color-mix(in oklab,var(--bad) 35%,var(--line));border-radius:12px;padding:12px 16px;margin:0 0 16px}
-.next{border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}
-.next h2{margin:0 0 8px}
-.cmdrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.cmdrow code{font-size:22px;font-weight:600;letter-spacing:-.01em}
-.copy{font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:4px 10px;cursor:pointer}
-.copy:hover{border-color:var(--accent);color:var(--accent)}
-.why{color:var(--muted);margin-top:4px;max-width:72ch}
-.wait{list-style:none;margin:0;padding:0}
-.wait li{display:flex;gap:10px;align-items:baseline;padding:4px 0}
-.wait li:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warm);flex:none;transform:translateY(-1px)}
-.rightnow{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
-.rightnow .what{flex:1;min-width:0;overflow-wrap:anywhere}
-.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.steps li{display:flex;align-items:center;gap:6px;padding-top:10px;border-top:3px solid var(--line);font-size:14px;color:var(--muted);min-width:0}
-.steps li.done{border-top-color:var(--ok);color:var(--ink)}
-.steps li.now{border-top-color:var(--accent);color:var(--ink);font-weight:650}
-.ic{width:15px;height:15px;flex:none;color:var(--ok)}
-.stepnote{margin-top:14px;max-width:72ch}
-.progress{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;margin-top:12px;color:var(--muted);font-size:14px}
-.bars{display:inline-flex;gap:3px;width:120px;vertical-align:middle;margin-left:8px}.bars i{flex:1;height:6px;border-radius:3px;background:var(--soft)}
-.bars i.done{background:var(--ok)}.bars i.now{background:var(--accent)}
-.tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-size:13px;font-weight:500;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
-td small{display:block;color:var(--muted);font-size:13px}
-.team{margin-top:20px}.team tr.working td{background:color-mix(in oklab,var(--accent) 6%,transparent)}
-.team .doing{max-width:32ch;overflow-wrap:anywhere}
-.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;color:var(--muted)}
-.st:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.st.working{color:var(--accent)}.st.done{color:var(--ok)}.st.waiting{color:var(--warm)}.st.failed{color:var(--bad)}
-.board{list-style:none;margin:0;padding:0 24px}
-.stage{display:grid;grid-template-columns:190px minmax(0,1fr);gap:6px 24px;padding:14px 0;border-top:1px solid var(--line)}
-.stage:first-child{border-top:0}
-.stage b{display:block;font-weight:650}.stage .hint{font-size:13px;color:var(--muted)}
-.stage.empty{padding:8px 0}.stage.empty b{font-weight:500;color:var(--muted)}
-.items{display:flex;flex-wrap:wrap;gap:10px 32px;align-content:start}
-.item{max-width:44ch;min-width:0}
-.item small{display:block;color:var(--muted);font-size:13px}
-.item.focus b{color:var(--accent)}
-.checks{list-style:none;margin:6px 0 0;padding:0}
-.checks li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
-.checks li:first-child{border-top:0}.checks li > span:not(.ring){flex:1;min-width:16ch}
-.checks li.ok{color:var(--muted)}.checks .ic{transform:translateY(2px)}
-.ring{width:13px;height:13px;border:2px solid var(--warm);border-radius:50%;flex:none;transform:translateY(1px)}
-.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px}
-.rows details{border-top:1px solid var(--line);padding:10px 0}
-.rows details:last-child{border-bottom:1px solid var(--line)}
-summary{cursor:pointer;overflow-wrap:anywhere}
-details p{margin:8px 0 2px 18px;color:var(--muted);font-size:14px;max-width:70ch;overflow-wrap:anywhere}
-.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin-left:10px;white-space:nowrap}
-.tag:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.tag.blk{color:var(--bad)}.tag.disc{color:var(--warm)}
-.fold{margin-top:16px}.fold > summary{font-weight:650}
-.topics td:not(:first-child){white-space:nowrap}.topics td:last-child{color:var(--muted)}
-.feed{list-style:none;margin:0;padding:0}
-.feed li{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:16px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
-.feed li:first-child{border-top:0}.feed .kind{font-size:13px;color:var(--muted)}
-.empty{color:var(--muted)}
-footer{margin-top:56px;color:var(--muted);font-size:13px}
-.flash{animation:flash 1.2s cubic-bezier(.16,1,.3,1)}@keyframes flash{from{background:color-mix(in oklab,var(--accent) 10%,var(--panel))}}
-@media (prefers-reduced-motion:reduce){.flash{animation:none}}
-@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr);gap:0}.steps{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}.stage{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:560px){main{padding:24px 16px 48px}.copy,.tool{min-height:44px}.panel{padding:16px}.board{padding:0 16px}.cmdrow code{font-size:18px}
-.team thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.team,.team tbody{display:block}.team tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.team tr:last-child{border-bottom:0}.team td{border:0;padding:0;background:none!important}.team td:first-child,.team td.doing{grid-column:1/-1}.team td.doing:empty{display:none}
-.feed li{grid-template-columns:minmax(0,1fr) auto}.feed .kind{display:none}}
-"""
-
-# a drawn check mark, one stroke weight, coloured by the text colour
-CHECK = ('<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" '
-         'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
-
-# Theme: auto follows the system; the button cycles auto -> dark -> light and remembers the choice
-# in this browser. Storage can be blocked for file:// pages, so every access is guarded.
+DASH = KIT / "scripts" / "dashboard"
+VENDOR = ("preact.umd.js", "hooks.umd.js", "htm.umd.js")
+# Theme chosen before the first paint, so a dark page never flashes light. Storage can be blocked
+# for file:// pages, so the access is guarded.
 THEME_EARLY_JS = ("try{var t=localStorage.getItem('chef-theme');"
                   "if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}")
-# Shared behaviour: theme, copy buttons, relative times, and (when served) the live connection.
-PAGE_JS = """(function(){var r=document.documentElement,b=document.getElementById('theme'),order=['auto','dark','light'];
-function show(t){b.textContent='Theme: '+t}show(r.dataset.theme||'auto');
-b.addEventListener('click',function(){var t=order[(order.indexOf(r.dataset.theme||'auto')+1)%3];
-if(t==='auto')delete r.dataset.theme;else r.dataset.theme=t;try{localStorage.setItem('chef-theme',t)}catch(e){}show(t);say('Theme: '+t)});
-document.addEventListener('click',function(e){var c=e.target.closest('.copy');if(!c)return;var text=c.dataset.copy;
-var label=c.getAttribute('aria-label');function done(){c.textContent='Copied';c.setAttribute('aria-label','Copied');say('Copied '+text);
-setTimeout(function(){c.textContent='Copy';c.setAttribute('aria-label',label)},1400)}
-function old(){var a=document.createElement('textarea');a.value=text;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(x){}a.remove()}
-if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,old)}else old()});
-function say(m){var s=document.getElementById('say');if(s)s.textContent=m}
-function ago(){var now=Date.now();document.querySelectorAll('time[datetime]').forEach(function(t){var s=Math.round((now-Date.parse(t.getAttribute('datetime')))/1000);
-if(isNaN(s))return;t.textContent=s<45?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'})}
-ago();setInterval(ago,30000);
-var live=document.getElementById('live');if(!live||!live.dataset.served||!window.EventSource)return;
-function state(cls,text){live.className='tool '+cls;live.lastChild.textContent=text}
-function refresh(){fetch('fragment',{cache:'no-store'}).then(function(x){if(!x.ok)throw 0;return x.text()}).then(function(h){
-var app=document.getElementById('app'),open=[].map.call(app.querySelectorAll('details[open][id]'),function(d){return d.id});
-function cmd(){var c=app.querySelector('.next .cmdrow code');return c?c.textContent:''}
-var was=cmd(),f=document.activeElement,fd=f&&f.closest&&f.closest('details[id]'),fc=f&&f.dataset&&f.dataset.copy;
-app.innerHTML=h;open.forEach(function(i){var d=document.getElementById(i);if(d)d.open=true});ago();
-var back=fd?document.querySelector('#'+fd.id+' > summary'):fc?app.querySelector('[data-copy="'+CSS.escape(fc)+'"]'):null;if(back)back.focus();
-var n=app.querySelector('.next');if(n&&cmd()!==was){n.classList.remove('flash');void n.offsetWidth;n.classList.add('flash');say('Next move: '+cmd())}
-state('live','Live')}).catch(function(){state('down','Reconnecting')})}
-var es=new EventSource('events');es.onopen=function(){state('live','Live')};es.onerror=function(){state('down','Reconnecting')};
-es.addEventListener('change',refresh);es.addEventListener('ready',refresh)})();"""
 
 
-def copy_button(command):
-    return f'<button class="copy" type="button" data-copy="{esc(command)}" aria-label="Copy {esc(command)}">Copy</button>'
-
-
-def plural(n, word):
-    return f"{n} {word}{'' if n == 1 else 's'}"
-
-
-def render_main(p, served=False):
-    """The page content: everything inside #app, swapped in place by the live page."""
-    require_valid_stages(p)
-    qs, ds, feats, topics = p.items("Q"), p.items("D"), p.items("F"), p.topics()
-    open_qs = [q for q in qs if q.get("Status") in ("open", "discussing")]
-    blocking = [q for q in open_qs if q.get("Blocking") == "yes"]
-    accepted = [d for d in ds if d.get("Status") == "accepted"]
-    proposed = [d for d in ds if d.get("Status") == "proposed"]
-    command, why = next_move(p)
-    waiting = waiting_on_owner(p)
-    errs = problems(p, separation=False)
-    acts_long = events(p, 400)
-    acts = acts_long[:40]
-    items = p.open_items()
-    shipped = sum(p.stage(i) == "shipped" for i in items)
-    item = focus(p) or "mvp"
-
-    def name(i):
-        return "MVP" if i == "mvp" else f"{i} {p.feature(i)['title']}"
-
-    # ---- summary line, problems, next move with what waits on the owner and what happens now
-    summary = (f'<p class="sum">{shipped} of {len(items)} shipped &middot; {plural(len(open_qs), "open question")}'
-               f'{f" ({len(blocking)} blocking)" if blocking else ""} &middot; {len(accepted)} decided</p>')
-    more = f" and {plural(len(errs) - 1, 'more problem')}" if len(errs) > 1 else ""
-    alert = (f'<div class="alert"><b>The product files need a fix:</b> {esc(errs[0])}{more}. '
-             f'<code>chef.py check</code> lists them all.</div>') if errs else ""
-    wait_html = (f'<h3>Waiting on you <span class="muted">{len(waiting)}</span></h3><ul class="wait" role="list">'
-                 + "".join(f"<li>{esc(w)}</li>" for w in waiting) + "</ul>") if waiting else ""
-    if acts:
-        last = acts[0]
-        cmd = f' <code>{esc(last["command"])}</code>' if last.get("command") else ""
-        who = f' <span class="muted">&middot; {esc(last["agent"])}</span>' if last.get("agent") else ""
-        now = (f'<p class="rightnow"><span class="dot {"on" if served else "off"}"></span><b>{"Right now" if served else "Last recorded"}</b>'
-               f'<span class="what">{esc(last["text"])}{who}{cmd}</span><time datetime="{esc(last["t"])}">{esc(last["t"][:16])}</time></p>')
-    else:
-        now = ('<p class="rightnow"><span class="dot"></span><b>Right now</b>'
-               '<span class="what muted">Nothing recorded yet. What Chef does appears here as it happens.</span></p>')
-    hero = (f'<section class="panel next"><h2>Next move</h2><div class="cmdrow"><code>{esc(command)}</code>{copy_button(command)}</div>'
-            f'<p class="why">{esc(why)}</p>{wait_html}{now}</section>')
-
-    builds = "".join(render_build(p, i, acts_long) for i in items if p.stage(i) == "building")
-
-    # ---- board: one row per stage, each item with its goal
-    mvp_feats = [f for f in feats if f.get("Label") == "MVP"]
-    adopted = p.meta.get("adopted")
-
-    def card(i):
-        if i == "mvp":
-            head = "MVP"
-            names = ", ".join(esc(f["title"]) for f in mvp_feats)
-            note = f'the base: {plural(len(mvp_feats), "feature")}{", adopted" if adopted else ""}{f": {names}" if names else ""}'
-        else:
-            f = p.feature(i)
-            head = f'<code class="id">{esc(i)}</code> {esc(f["title"])}'
-            note = esc(first_para(section(f["text"], "Goal"), 140))
-        return f'<div class="item{" focus" if i == item else ""}"><b>{head}</b> <small>{note}</small></div>'
-
-    rows = []
-    for s in STAGES:
-        here = [i for i in items if p.stage(i) == s]
-        label, hint = STAGE_WORDS[s]
-        rows.append(f'<li class="stage{"" if here else " empty"}"><div><b>{label}</b><span class="hint">{hint}</span></div>'
-                    f'<div class="items">{"".join(card(i) for i in here)}</div></li>')
-    dropped = len(p.meta.get("dropped", {}))
-    board = (f'<h2>Board <small>every item, by stage{f" &middot; {dropped} dropped idea(s) not shown" if dropped else ""}</small></h2>'
-             f'<ol class="board panel" role="list">{"".join(rows)}</ol>')
-
-    # ---- the item in focus: what is left before its next stage
-    stage = p.stage(item)
+def item_state(p, i, feats, adopted):
+    """One board item: what it is, its stage, and what is left before the next stage."""
+    stage = p.stage(i)
     nxt = next_stage(stage)
-    checks = "".join(
-        f'<li class="ok">{CHECK}<span>{esc(t)}</span></li>' if ok else
-        f'<li class="todo"><span class="ring"></span><span>{esc(t)}</span><code>{esc(closer(item, nxt, t))}</code>'
-        f'{copy_button(closer(item, nxt, t))}</li>'
-        for ok, t in (move_checks(p, item, nxt) if nxt else []))
-    adopted_note = f", adopted {esc(adopted.get('date'))}" if item == "mvp" and isinstance(adopted, dict) else ""
-    focus_html = (f'<h2>{esc(name(item))} <small>{STAGE_WORDS[stage][0]}: {STAGE_WORDS[stage][1]}{adopted_note}</small></h2>'
-                  + (f'<p class="muted">Left before {STAGE_WORDS[nxt][0].lower()}:</p><ul class="checks" role="list">{checks}</ul>' if checks else ""))
-
-    # ---- decisions, questions, topics
-    def q_row(q):
-        tags = '<span class="tag blk">blocking</span>' if q.get("Blocking") == "yes" else ""
-        if q.get("Status") == "discussing":
-            tags += '<span class="tag disc">has a proposal</span>'
-        return (f'<details class="q" id="{q["id"]}"><summary><code class="id">{q["id"]}</code> {esc(q["title"])}{tags}</summary>'
-                f'<p>{esc(first_para(section(q["text"], "Context")) or "No context written.")}</p></details>')
-
-    def d_row(d):
-        ans = ", ".join(ids(d.get("Answers")))
-        return (f'<details class="d {esc(d.get("Status"))}" id="{d["id"]}"><summary><code class="id">{d["id"]}</code> {esc(d["title"])}'
-                f'{f" <span class=muted>answers {esc(ans)}</span>" if ans else ""}</summary>'
-                f'<p>{esc(first_para(section(d["text"], "Decision"), 420))}</p></details>')
-
-    groups = []
-    for t in topics:
-        mine = sorted((q for q in open_qs if q.get("Topic") == t["id"]), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
-        if mine:
-            groups.append(f'<h3>{esc(t["name"])} <span class="muted">{len(mine)}</span></h3><div class="rows">'
-                          + "".join(q_row(q) for q in mine) + "</div>")
-    waiting_ds = f'<div class="rows">{"".join(d_row(d) for d in proposed)}</div>' if proposed else '<p class="empty">Nothing waiting.</p>'
-    earlier = f'<p class="empty">and {len(accepted) - 12} earlier.</p>' if len(accepted) > 12 else ""
-    decided = (f'<details class="fold" id="decided"><summary>Decided <span class="muted">{len(accepted)}</span></summary>'
-               f'<div class="rows">{"".join(d_row(d) for d in reversed(accepted[-12:]))}</div>{earlier}</details>') if accepted else ""
-
-    def topic_row(t):
-        mine = [q for q in qs if q.get("Topic") == t["id"]]
-        left = sum(q.get("Status") in ("open", "discussing") for q in mine)
-        later = ' <span class="muted">later</span>' if t["label"] != "MVP" else ""
-        return (f'<tr><td><b>{esc(t["name"])}</b>{later} <small>{esc(t["scope"])}</small></td><td>{esc(t["status"])}</td>'
-                f'<td>{f"{len(mine) - left} of {len(mine)} decided" if mine else "no questions yet"}</td></tr>')
-
-    topic_html = ('<div class="tablewrap"><table class="topics"><thead><tr><th>Topic</th><th>Status</th><th>Questions</th></tr></thead>'
-                  f'<tbody>{"".join(topic_row(t) for t in topics)}</tbody></table></div>') if topics else '<p class="empty">None yet.</p>'
-    talk = (f'<div class="cols"><section><h2>Decisions waiting on you</h2>{waiting_ds}{decided}'
-            f'<h2>Open questions</h2>{"".join(groups) or "<p class=empty>None open.</p>"}</section>'
-            f'<section><h2>Topics</h2>{topic_html}</section></div>')
-
-    feed = "".join(f'<li><span class="kind">{esc(e.get("kind"))}</span><span>{esc(e["text"])}</span>'
-                   f'<time datetime="{esc(e.get("t"))}">{esc(str(e.get("t", ""))[:16])}</time></li>' for e in acts[:12])
-    return (f'{summary}{alert}{hero}{builds}{board}{focus_html}{talk}'
-            f'<h2>Recent activity</h2>{f"<ol class=feed role=list>{feed}</ol>" if feed else "<p class=empty>Nothing yet.</p>"}')
+    checks = [{"ok": ok, "text": t, "command": "" if ok else closer(i, nxt, t)} for ok, t in (move_checks(p, i, nxt) if nxt else [])]
+    out = {"id": i, "stage": stage, "label": STAGE_WORDS[stage][0], "hint": STAGE_WORDS[stage][1],
+           "next": STAGE_WORDS[nxt][0] if nxt else None, "checks": checks}
+    if i == "mvp":
+        mvp = [f for f in feats if f.get("Label") == "MVP"]
+        out.update(title="MVP", goal="the base of the product", features=[{"id": f["id"], "title": f["title"]} for f in mvp],
+                   adopted=adopted.get("date") if isinstance(adopted, dict) else bool(adopted))
+    else:
+        f = p.feature(i)
+        out.update(title=f["title"], goal=first_para(section(f["text"], "Goal"), 200))
+    return out
 
 
-def render_build(p, item, acts):
-    """The build of one item: the steps in plain words, then the team and what each agent is doing."""
+def build_state(p, item, acts):
+    """The build of one item: the six steps, progress, and every role with its agent."""
     mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
-    title = "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}"
-    head = f'<h2>Building {esc(title)} <small>how it is being made, step by step</small></h2>'
+    out = {"item": item, "title": "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}", "started": bool(mine)}
     if not mine:
-        return (head + '<section class="panel"><p class="empty">The build has started; its steps appear here as '
-                'the agents work.</p></section>')
+        return out
     cur = mine[0]
     at = PHASES.index(cur["phase"])
-    steps = "".join(
-        f'<li class="{"done" if i < at else "now" if i == at else ""}"{" aria-current=step" if i == at else ""}>'
-        f'{CHECK if i < at else ""}<span>{i + 1}. {PHASE_WORDS[ph]}</span></li>' for i, ph in enumerate(PHASES))
-    what, who = PHASE_INFO[cur["phase"]]
-    note = f'<p class="stepnote"><b>{PHASE_WORDS[cur["phase"]]}.</b> {what} <span class="muted">Who: {who}.</span></p>'
-
-    progress = []
+    out["steps"] = [{"key": ph, "name": PHASE_WORDS[ph], "info": PHASE_INFO[ph][0], "who": PHASE_INFO[ph][1],
+                     "state": "done" if i < at else "now" if i == at else "next"} for i, ph in enumerate(PHASES)]
     m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
-    if m and 0 < int(m.group(2)) <= 40:
-        done_n, total = int(m.group(1)), int(m.group(2))
-        bars = "".join(f'<i class="{"done" if k < done_n - 1 else "now" if k == done_n - 1 else ""}"></i>' for k in range(total))
-        progress.append(f'<span>Slice {done_n} of {total}<span class="bars" aria-hidden="true">{bars}</span></span>')
-    if cur.get("round"):
-        progress.append(f"<span>Review round {esc(cur['round'])} of 3</span>")
-    if cur.get("tests"):
-        progress.append(f"<span>Tests passing: {esc(cur['tests'])}</span>")
-
-    # every agent's latest event, newest first
-    latest = {}
+    out["slice"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
+    out["round"], out["tests"] = cur.get("round"), cur.get("tests")
+    latest = {}                                     # every agent's latest event, newest first
     for e in mine:
         if e.get("agent") and e["agent"] not in latest:
             latest[e["agent"]] = e
@@ -1322,55 +1067,102 @@ def render_build(p, item, acts):
     for e in latest.values():
         by_role.setdefault(role_of(e), []).append(e)
 
-    def row(role, does, agent, e):
+    def member(role, does, agent, e):
         state = e.get("status", "working") if e else "not started"
         if e and state == "working" and e["phase"] != cur["phase"]:
             state = "done"
-        cls = esc(state.replace(" ", "-"))
-        doing = (f'{esc(e["text"])} <time datetime="{esc(e["t"])}">{esc(e["t"][:16])}</time>'
-                 if e and state == "working" else "")
-        return (f'<tr class="{cls}"><td><b>{esc(role)}</b> <small>{does}</small></td><td><code>{esc(agent)}</code></td>'
-                f'<td>{esc(e.get("model", "")) if e else ""}</td><td><span class="st {cls}">{esc(state)}</span></td>'
-                f'<td class="doing">{doing}</td></tr>')
+        return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model", ""), "state": state,
+                "doing": e["text"] if e and state == "working" else "", "t": e["t"] if e and state == "working" else ""}
 
-    rows = []
+    team = []
     for role, (default, does) in ROLES.items():
         agents = by_role.get(role)
-        if agents:
-            rows += [row(role, does, e["agent"], e) for e in agents]
-        else:
-            rows.append(row(role, does, reviewer if role == "Language reviewer" and reviewer else default, None))
+        team += ([member(role, does, e["agent"], e) for e in agents] if agents else
+                 [member(role, does, reviewer if role == "Language reviewer" and reviewer else default, None)])
     for role, agents in by_role.items():
         if role not in ROLES and role not in ("Chef", "Reviewer"):
-            rows += [row(role, "called in when needed", e["agent"], e) for e in agents]
-    team = ('<div class="tablewrap"><table class="team"><thead><tr><th>Role</th><th>Agent</th><th>Model</th><th>Status</th>'
-            f'<th>Doing now</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
-    progress = f'<p class="progress">{"".join(progress)}</p>' if progress else ""
-    return f'{head}<section class="panel"><ol class="steps" role="list">{steps}</ol>{note}{progress}{team}</section>'
+            team += [member(role, "called in when needed", e["agent"], e) for e in agents]
+    out["team"] = team
+    return out
 
 
-def safe_main(p, served=False):
+def dashboard_state(p, served=False):
+    """Everything the dashboard shows, as plain data. The page renders it; nothing here is HTML."""
+    base = {"name": p.meta.get("name", "Product"), "served": served, "at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "stages": p.meta.get("stages", {})}
     try:
-        return render_main(p, served)
+        require_valid_stages(p)
+        command, why = next_move(p)
     except SystemExit as exc:
-        return f'<div class="alert"><b>The product folder needs a fix.</b> {esc(exc.code)}</div>'
+        return {**base, "fatal": str(exc.code)}
+    qs, ds, feats, topics = p.items("Q"), p.items("D"), p.items("F"), p.topics()
+    open_qs = [q for q in qs if q.get("Status") in ("open", "discussing")]
+    accepted = [d for d in ds if d.get("Status") == "accepted"]
+    waiting = waiting_on_owner(p)
+    acts = events(p, 400)
+    items = p.open_items()
+    adopted = p.meta.get("adopted")
+
+    def todo(text):
+        m = re.search(r"\((/chef:[^)]+)\)", text)
+        return {"text": re.sub(r"\s*\(/chef:[^)]+\)", "", text), "command": m.group(1) if m else ""}
+
+    def decision(d):
+        return {"id": d["id"], "title": d["title"], "text": first_para(section(d["text"], "Decision"), 420),
+                "answers": ids(d.get("Answers"))}
+
+    questions = []
+    for t in topics:
+        mine = sorted((q for q in open_qs if q.get("Topic") == t["id"]), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
+        if mine:
+            questions.append({"topic": t["name"], "items": [
+                {"id": q["id"], "title": q["title"], "context": first_para(section(q["text"], "Context")),
+                 "blocking": q.get("Blocking") == "yes", "proposal": q.get("Status") == "discussing"} for q in mine]})
+    return {**base,
+            "summary": {"shipped": sum(p.stage(i) == "shipped" for i in items), "items": len(items),
+                        "open": len(open_qs), "blocking": sum(q.get("Blocking") == "yes" for q in open_qs),
+                        "decided": len(accepted)},
+            "problems": problems(p, separation=False),
+            "next": {"command": command, "why": why},
+            "waiting": waiting,
+            "todo": [todo(w) for w in waiting],
+            "activity": acts[:40],
+            "builds": [build_state(p, i, acts) for i in items if p.stage(i) == "building"],
+            "focus": focus(p) or "mvp",
+            "items": {i: item_state(p, i, feats, adopted) for i in items},
+            "board": [{"stage": s, "label": STAGE_WORDS[s][0], "hint": STAGE_WORDS[s][1],
+                       "items": [i for i in items if p.stage(i) == s]} for s in STAGES],
+            "dropped": len(p.meta.get("dropped", {})),
+            "proposed": [decision(d) for d in ds if d.get("Status") == "proposed"],
+            "accepted": [decision(d) for d in reversed(accepted[-12:])],
+            "accepted_total": len(accepted),
+            "questions": questions,
+            "topics": [{"name": t["name"], "later": t["label"] != "MVP", "status": t["status"], "scope": t["scope"],
+                        "total": sum(q.get("Topic") == t["id"] for q in qs),
+                        "decided": sum(q.get("Topic") == t["id"] and q.get("Status") not in ("open", "discussing") for q in qs)}
+                       for t in topics]}
+
+
+def script_json(data):
+    """JSON that is safe inside a <script> element: no tag can close it early."""
+    return json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 def render_dashboard(p, served=False):
-    live = ('<span class="tool" id="live" data-served="1" role="status"><span class="dot"></span><span>Connecting</span></span>'
-            if served else
-            f'<span class="tool" id="live" title="Run chef.py serve for a live page"><span class="dot"></span>'
-            f'<span>Snapshot {dt.datetime.now().strftime("%Y-%m-%d %H:%M")}</span></span>')
+    """The whole page: the state, the vendored Preact and htm, and the app, all inline."""
+    state = dashboard_state(p, served)
+    read = lambda name: (DASH / name).read_text(encoding="utf-8")
+    vendor = "\n".join(read(f"vendor/{v}") for v in VENDOR)
+    nxt = state.get("next") or {}
+    fallback = (f'<p>Next move: <code>{esc(nxt.get("command"))}</code>, {esc(nxt.get("why"))}.</p>'
+                if nxt else f"<p>{esc(state.get('fatal'))}</p>")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(p.meta['name'])} &middot; Chef</title><style>{CSS}</style>
-<script>{THEME_EARLY_JS}</script></head>
-<body><main>
-<div class="bar"><h1>{esc(p.meta['name'])}</h1>
-<div class="tools">{live}<button class="tool" id="theme" type="button" title="Switch between auto, dark and light">Theme: auto</button></div></div>
-<p id="say" class="sr" role="status"></p>
-<div id="app">{safe_main(p, served)}</div>
-<footer>Made by Chef from the product folder. Edit the files, not this page.</footer>
-</main><script>{PAGE_JS}</script></body></html>"""
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(state['name'])} &middot; Chef</title>
+<style>{read("app.css")}</style><script>{THEME_EARLY_JS}</script></head>
+<body><div id="root"><noscript><h1>{esc(state['name'])}</h1>{fallback}<p>The dashboard needs JavaScript.</p></noscript></div>
+<script id="chef-state" type="application/json">{script_json(state)}</script>
+<script>{vendor}</script>
+<script>{read("app.js")}</script></body></html>"""
 
 
 # ------------------------------------------------------------------ live server
@@ -1417,16 +1209,8 @@ def make_server(product_dir, port=8765, interval=0.5):
                 return self.send(f"<p>{esc(exc.code)}</p>", code=500)
             if path == "/":
                 return self.send(render_dashboard(p, served=True))
-            if path == "/fragment":
-                return self.send(safe_main(p, served=True))
             if path == "/state.json":
-                try:
-                    command, why = next_move(p)
-                except SystemExit as exc:
-                    command, why = "chef.py check", str(exc.code)
-                state = {"name": p.meta["name"], "stages": p.meta["stages"], "next": {"command": command, "why": why},
-                         "waiting": waiting_on_owner(p) if command != "chef.py check" else [], "activity": events(p, 20)}
-                return self.send(json.dumps(state), "application/json")
+                return self.send(json.dumps(dashboard_state(p, served=True)), "application/json")
             if path == "/events":
                 return self.stream()
             return self.send("<p>not found</p>", code=404)
