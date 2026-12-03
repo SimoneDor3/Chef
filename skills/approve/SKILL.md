@@ -8,6 +8,10 @@ argument-hint: "<mvp | feature>"
 
 Load the `chef` skill first. Item: $ARGUMENTS (default: the item `chef.py next` names).
 
+0. If the item is building and `chef.py plan <item>` shows the plan and crew not approved yet:
+   show the slices, the risks and the Crew table (role, agent, model, why), and ask one plain yes or
+   no. Only on yes: `chef.py plan <item> --approve`. To change the crew, edit the Crew table in
+   `build/<item>/plan.md` and ask again. Then go back to `/chef:build <item>`; stop here.
 1. Run `chef.py stage <item>`. If the next stage is one a command starts (discovering,
    designing, building), say which command to run instead and stop.
 2. If any check is OPEN, show each with what would close it and which command does that. Stop:
