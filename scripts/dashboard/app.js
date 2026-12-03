@@ -3,33 +3,45 @@
 (function () {
   var h = preact.h, useState = preactHooks.useState, useEffect = preactHooks.useEffect, useRef = preactHooks.useRef;
   var html = htm.bind(h);
-  var VIEWS = [["today", "Today"], ["build", "Build"], ["board", "Board"], ["decisions", "Decisions"], ["activity", "Activity"]];
+  var VIEWS = [["live", "Live"], ["decisions", "Decisions"], ["log", "Log"]];
+  var OLD = { today: "live", build: "live", board: "live", activity: "log" };   // links from earlier versions
   var ICONS = {
-    today: "M9 6h11M9 12h11M9 18h11M4 6l1.2 1.2L7.5 5M4 12l1.2 1.2L7.5 11M4 18l1.2 1.2L7.5 17",
-    build: "M3 12h2.5M9.5 12h5M18.5 12H21M7.5 10a2 2 0 1 1 0 4a2 2 0 1 1 0-4M16.5 10a2 2 0 1 1 0 4a2 2 0 1 1 0-4",
-    board: "M4 5h16v14H4zM9.5 5v14M14.5 5v14",
-    decisions: "M5 5h14v10h-8l-4 4v-4H5z",
-    activity: "M3 12h4l2.5-6 5 12 2.5-6h4",
     check: "M5 12.5l4.5 4.5L19 7",
     copy: "M9 9h10v10H9zM5 15V5h10",
-    close: "M6 6l12 12M18 6L6 18",
-    theme: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
-    arrow: "M5 12h14M13 6l6 6-6 6"
+    moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+    sun: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8",
+    arrow: "M5 12h14M13 6l6 6-6 6",
+    cross: "M7 7l10 10M17 7L7 17"
   };
+  var ORDER = { working: 0, failed: 1, waiting: 2, done: 3, "not started": 4 };
   var announce = function () {};
 
   function Icon(p) {
-    return html`<svg class=${"icon " + (p.cls || "")} viewBox="0 0 24 24" aria-hidden="true"><path d=${ICONS[p.name]} /></svg>`;
+    return html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=${ICONS[p.name]} /></svg>`;
   }
 
-  function ago(t, now) {
-    var s = Math.round((now - Date.parse(t)) / 1000);
-    if (isNaN(s)) return "";
-    return s < 45 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago";
+  /* ---------------------------------------------------------------- time */
+  function secs(t, now) { var s = (now - Date.parse(t)) / 1000; return isNaN(s) ? null : Math.max(0, s); }
+  function span(s) {
+    if (s === null) return "";
+    if (s < 60) return Math.round(s) + "s";
+    if (s < 3600) return Math.round(s / 60) + " min";
+    if (s < 86400) { var hr = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return hr + " h" + (m ? " " + m + " min" : ""); }
+    return Math.round(s / 86400) + " d";
   }
-  function Time(p) { return p.t ? html`<time datetime=${p.t}>${ago(p.t, p.now)}</time>` : null; }
+  function ago(t, now) { var s = secs(t, now); return s === null ? "" : s < 10 ? "just now" : span(s) + " ago"; }
+  function clock(t) {
+    var d = new Date(t);
+    return isNaN(d) ? "" : String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  function day(t) {
+    var d = new Date(t);
+    return isNaN(d) ? "Undated" : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  }
+  function Ago(p) { return p.t ? html`<time datetime=${p.t} title=${new Date(p.t).toLocaleString()}>${ago(p.t, p.now)}</time>` : null; }
   function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
 
+  /* ---------------------------------------------------------------- copy */
   function legacyCopy(text) {
     return new Promise(function (ok, fail) {
       var a = document.createElement("textarea");
@@ -43,8 +55,7 @@
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
     return legacyCopy(text);
   }
-
-  function Copy(p) {
+  function Command(p) {
     var st = useState(false), done = st[0], setDone = st[1];
     function click() {
       copyText(p.text).then(function () {
@@ -52,216 +63,288 @@
         setTimeout(function () { setDone(false); }, 1400);
       }, function () { announce("Copy failed: select the command and copy it by hand"); });
     }
-    return html`<button type="button" class="copy" onClick=${click} aria-label=${done ? "Copied" : "Copy " + p.text}>
-      <${Icon} name=${done ? "check" : "copy"} />${done ? "Copied" : "Copy"}</button>`;
+    return html`<span class=${"cmd " + (p.big ? "big" : "")}><code>${p.text}</code>
+      <button type="button" onClick=${click} aria-label=${done ? "Copied" : "Copy " + p.text} title="Copy">
+        <${Icon} name=${done ? "check" : "copy"} /><span>${done ? "Copied" : "Copy"}</span></button></span>`;
   }
 
-  function Command(p) {
-    return html`<div class=${"command " + (p.big ? "big" : "")}><code>${p.text}</code><${Copy} text=${p.text} /></div>`;
-  }
-
-  function Status(p) { return html`<span class=${"status " + p.state.replace(/ /g, "-")}>${p.state}</span>`; }
-
+  /* ---------------------------------------------------------------- shared bits */
+  function name(id) { return id === "mvp" ? "The MVP" : id; }
+  function buildOf(s, id) { return s.builds.filter(function (b) { return b.item === id; })[0]; }
+  function working(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "working"; }) : []; }
+  function failed(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "failed"; }) : []; }
   function initials(role) { return role.split(" ").map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase(); }
+  function Dot(p) { return html`<span class=${"dot " + (p.on ? "on" : "")} aria-hidden="true"></span>`; }
 
-  /* the six build steps as stations on a line; the agents at work sit on the current one */
-  function Stations(p) {
-    var b = p.build, crew = (b.team || []).filter(function (m) { return m.state === "working"; });
-    return html`<ol class=${"stations " + (p.big ? "big" : "")} role="list">${b.steps.map(function (st) {
-      var here = st.state === "now" ? crew : [];
-      return html`<li key=${st.key} class=${st.state} aria-current=${st.state === "now" ? "step" : null}>
-        <span class="node">${st.state === "done" ? html`<${Icon} name="check" />` : null}</span>
-        <span class="sname">${st.name}</span>
-        ${p.big && here.length ? html`<span class="crew">${here.map(function (m) {
-          return html`<span class="token" title=${m.role + ": " + m.agent}><span aria-hidden="true">${initials(m.role)}</span><span class="sr">${m.role}</span></span>`;
-        })}</span>` : null}
+  function Problems(p) {
+    var s = p.s;
+    if (s.fatal) return html`<p class="alert"><b>The product folder needs a fix.</b> ${s.fatal}</p>`;
+    if (!s.problems || !s.problems.length) return null;
+    var more = s.problems.length > 1 ? " and " + plural(s.problems.length - 1, "more problem") : "";
+    return html`<p class="alert"><b>The product files need a fix:</b> ${s.problems[0]}${more}. <code>chef.py check</code> lists them all.</p>`;
+  }
+
+  /* ---------------------------------------------------------------- the flow: nodes on a line.
+     A node is reached (done) or current (here); the line fills up to the current node and a light
+     runs along it. On a phone the pipeline turns vertical. */
+  function Flow(p) {
+    var here = p.nodes.map(function (n) { return n.state; }).indexOf("here");
+    return html`<ol class=${"flow " + p.cls + (p.busy ? " busy" : "")} role="list" aria-label=${p.label} style=${"--n:" + p.nodes.length}>${p.nodes.map(function (n, i) {
+      var cls = n.state + (i > 0 && i <= here ? " in-on" : "") + (i < here ? " out-on" : "");
+      return html`<li key=${n.key} class=${cls} style=${"--i:" + i} aria-current=${n.state === "here" ? "step" : null}>
+        <span class="disc" aria-hidden="true">${n.disc}</span>
+        <span class="nbody"><span class="lbl">${n.label}</span>${n.meta ? html`<span class="meta">${n.meta}</span>` : null}${n.extra || null}</span>
       </li>`;
     })}</ol>`;
   }
 
-  function Problems(p) {
-    var s = p.s;
-    if (s.fatal) return html`<div class="alert"><b>The product folder needs a fix.</b> ${s.fatal}</div>`;
-    if (!s.problems || !s.problems.length) return null;
-    var more = s.problems.length > 1 ? " and " + plural(s.problems.length - 1, "more problem") : "";
-    return html`<div class="alert"><b>The product files need a fix:</b> ${s.problems[0]}${more}. <code>chef.py check</code> lists them all.</div>`;
+  function PipelineFlow(p) {
+    var s = p.s, cur = s.items[p.sel].stage, at = s.board.map(function (st) { return st.stage; }).indexOf(cur);
+    var nodes = s.board.map(function (st, i) {
+      return {
+        key: st.stage, label: st.label, state: i < at ? "done" : i === at ? "here" : "ahead",
+        disc: html`<b>${st.items.length}</b>`,
+        extra: st.items.length ? html`<span class="chips">${st.items.map(function (id) {
+          var live = working(buildOf(s, id)).length, it = s.items[id];
+          return html`<a key=${id} href=${"#live/" + id} class=${"chip " + (id === p.sel ? "sel" : "")} aria-current=${id === p.sel ? "true" : null}
+            title=${it.title}>${live ? html`<${Dot} on=${true} />` : null}${id === "mvp" ? "MVP" : id}</a>`;
+        })}</span>` : null
+      };
+    });
+    return html`<${Flow} cls="pipeline" label="Pipeline stages" nodes=${nodes} busy=${p.busy} />`;
   }
 
-  function Feed(p) {
-    if (!p.items.length) return html`<p class="empty">Nothing yet. What Chef and its agents do appears here as it happens.</p>`;
-    return html`<ol class="feed" role="list">${p.items.map(function (e, i) {
-      return html`<li key=${(e.t || "") + i}><${Time} t=${e.t} now=${p.now} /><span class="kind">${e.kind || "note"}</span>
-        <span class="what">${e.text}${e.agent ? html` <span class="muted">· ${e.agent}</span>` : null}</span></li>`;
-    })}</ol>`;
+  function BuildFlow(p) {
+    var b = p.b, st = b.steps, crew = working(b).concat(failed(b));
+    var nodes = st.map(function (x, i) {
+      var end = (st.slice(i + 1).filter(function (y) { return y.start; })[0] || {}).start, meta = "";
+      if (x.state === "done") meta = x.start && end ? "took " + span((Date.parse(end) - Date.parse(x.start)) / 1000) : "done";
+      if (x.state === "now") meta = x.start ? "running " + span(secs(x.start, p.now)) : "now";
+      return {
+        key: x.key, label: x.name, meta: meta, state: x.state === "now" ? "here" : x.state === "done" ? "done" : "ahead",
+        disc: x.state === "done" ? html`<${Icon} name="check" />` : html`<b>${i + 1}</b>`,
+        extra: x.state === "now" && crew.length ? html`<span class="agents">${crew.map(function (m, k) {
+          return html`<span key=${m.agent} class=${"agent " + m.state} style=${"--k:" + k} title=${m.agent + " (" + m.role + "): " + m.last}>
+            <span aria-hidden="true">${initials(m.role)}</span><span class="sr">${m.agent} ${m.state}</span></span>`;
+        })}</span>` : null
+      };
+    });
+    return html`<${Flow} cls="steps" label="Build steps" nodes=${nodes} busy=${working(b).length > 0} />`;
   }
 
-  function todos(s) {
-    return (s.todo || []).filter(function (t) { return t.command !== s.next.command; });
-  }
-
-  function Today(p) {
-    var s = p.s, sm = s.summary, rest = todos(s), last = s.activity[0];
-    return html`<div class="view">
-      <h1 tabindex="-1">Today</h1>
-      <p class="lede">${sm.shipped} of ${sm.items} shipped · ${plural(sm.open, "open question")}${sm.blocking ? " (" + sm.blocking + " blocking)" : ""} · ${sm.decided} decided</p>
-      <${Problems} s=${s} />
-      <section class="card turn" aria-labelledby="turn-h">
-        <h2 id="turn-h">Your turn <span class="count">${1 + rest.length}</span></h2>
-        <ol class="tickets" role="list">
-          <li class="ticket lead"><${Command} text=${s.next.command} big=${true} /><p>${s.next.why}</p></li>
-          ${rest.map(function (t) {
-            var ref = /^([DQ]-\d{3})/.exec(t.text);
-            return html`<li class="ticket" key=${t.text}><p>${t.text}</p>${t.command ? html`<${Command} text=${t.command} />`
-              : ref ? html`<a class="more" href=${"#decisions/" + ref[1]}>Review it <${Icon} name="arrow" /></a>` : null}</li>`;
-          })}
-        </ol>
-      </section>
-      ${s.builds.length ? html`<section aria-labelledby="line-h"><h2 id="line-h">On the line</h2>${s.builds.map(function (b) {
-        var cur = b.started ? b.steps.find(function (x) { return x.state === "now"; }) : null;
-        var n = b.started ? b.team.filter(function (m) { return m.state === "working"; }).length : 0;
-        return html`<a class="card linecard" href="#build" key=${b.item}>
-          <span class="lc-head"><b>${b.title}</b><span class="go">Open the build <${Icon} name="arrow" /></span></span>
-          ${b.started ? html`<${Stations} build=${b} /><span class="muted">${cur.name}: ${n ? plural(n, "agent") + " working" : "no agent working right now"}</span>`
-                      : html`<span class="muted">The build has started; its steps appear as the agents work.</span>`}
-        </a>`;
-      })}</section>` : null}
-      <section aria-labelledby="pipe-h"><h2 id="pipe-h">Pipeline</h2>
-        <ol class="pipeline" role="list">${s.board.map(function (st) {
-          return html`<li key=${st.stage} class=${st.items.length ? "" : "empty"}><a href="#board"><b>${st.items.length}</b><span>${st.label}</span></a></li>`;
-        })}</ol>
-      </section>
-      <section aria-labelledby="latest-h"><h2 id="latest-h">Latest</h2>
-        ${last && html`<p class="nowline"><span class=${"dot " + (s.served ? "on" : "")}></span><b>${s.served ? "Right now" : "Last recorded"}</b> ${last.text}${last.agent ? " · " + last.agent : ""} <${Time} t=${last.t} now=${p.now} /></p>`}
-        <${Feed} items=${s.activity.slice(1, 6)} now=${p.now} />
-        ${s.activity.length > 6 ? html`<a class="more" href="#activity">All activity <${Icon} name="arrow" /></a>` : null}
-      </section>
+  /* ---------------------------------------------------------------- the header */
+  function TopBar(p) {
+    var s = p.s, live = p.live, last = !s.fatal && s.activity[0];
+    var word = { snapshot: "Snapshot", connecting: "Connecting…", live: "Live", down: "Reconnecting…" }[live];
+    return html`<div class="bar">
+      <a class="brand" href="#live"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10M8 17h8v3H8zM8 17c-3-1-4.5-3.5-3.5-6S8 8 9 8.5C9.5 6 11 5 12 5s2.5 1 3 3.5c1-.5 3.5 0 4.5 2.5s-.5 5-3.5 6" /></svg><span>${s.name}</span></a>
+      <nav aria-label="Screens"><ul role="list">${VIEWS.map(function (v) {
+        var c = p.counts[v[0]];
+        return html`<li key=${v[0]}><a href=${"#" + v[0]} aria-current=${p.view === v[0] ? "page" : null}>${v[1]}${c ? html`<span class="n">${c}</span>` : null}</a></li>`;
+      })}</ul></nav>
+      <span class=${"live " + live} role="status" title=${live === "snapshot" ? "Written " + s.at + ". Run chef.py serve for a live page." : ""}><${Dot} on=${live === "live"} />${word}${live === "live" && last ? html`<span class="since">· ${ago(last.t, p.now)}</span>` : null}</span>
+      <button type="button" class="tool" onClick=${p.toggleTheme} aria-label=${p.theme === "light" ? "Switch to dark" : "Switch to light"}
+        title=${p.theme === "light" ? "Switch to dark" : "Switch to light"}><${Icon} name=${p.theme === "light" ? "moon" : "sun"} /></button>
     </div>`;
   }
 
-  function Build(p) {
-    var s = p.s;
-    return html`<div class="view"><h1 tabindex="-1">Build</h1>
-      ${s.builds.length ? null : html`<p class="empty">Nothing is being built. When an item reaches Building, its steps and its team show here.</p>`}
-      ${s.builds.map(function (b) {
-        if (!b.started) return html`<section class="card" key=${b.item}><h2>${b.title}</h2><p class="empty">The build has started; its steps appear here as the agents work.</p></section>`;
-        var cur = b.steps.find(function (x) { return x.state === "now"; });
-        return html`<section class="card" key=${b.item} aria-label=${"Build of " + b.title}>
-          <h2>${b.title}</h2>
-          <${Stations} build=${b} big=${true} />
-          <p class="stepnote"><b>${cur.name}.</b> ${cur.info} <span class="muted">Who: ${cur.who}.</span></p>
-          <div class="facts">
-            ${b.slice ? html`<span>Slice ${b.slice[0]} of ${b.slice[1]}<span class="bars" aria-hidden="true">${Array.from({ length: b.slice[1] }, function (_, k) {
-              return html`<i class=${k < b.slice[0] - 1 ? "done" : k === b.slice[0] - 1 ? "now" : ""}></i>`; })}</span></span>` : null}
-            ${b.round ? html`<span>Review round ${b.round} of 3</span>` : null}
-            ${b.tests ? html`<span>Tests passing: ${b.tests}</span>` : null}
-          </div>
-          <div class="tablewrap"><table class="team">
-            <caption class="sr">The team on ${b.title}</caption>
-            <thead><tr><th scope="col">Role</th><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">Status</th><th scope="col">Doing now</th></tr></thead>
-            <tbody>${b.team.map(function (m, i) {
-              return html`<tr key=${m.agent + i} class=${m.state.replace(/ /g, "-")}>
-                <th scope="row"><b>${m.role}</b><small>${m.does}</small></th><td><code>${m.agent}</code></td><td>${m.model}</td>
-                <td><${Status} state=${m.state} /></td><td class="doing">${m.doing}${m.t ? html` <${Time} t=${m.t} now=${p.now} />` : null}</td></tr>`;
-            })}</tbody></table></div>
-        </section>`;
-      })}
-    </div>`;
+  function Move(p) {
+    var s = p.s, rest = (s.todo || []).filter(function (t) { return t.command !== s.next.command; });
+    return html`<section class="move" aria-labelledby="move-h">
+      <h2 id="move-h">Your move</h2>
+      <${Command} text=${s.next.command} big=${true} />
+      <p>${s.next.why}</p>
+      ${rest.length ? html`<div class="waits"><h3>Also waiting on you</h3><ul role="list">${rest.slice(0, 3).map(function (t) {
+        var ref = /^([DQ]-\d{3})/.exec(t.text);
+        return html`<li key=${t.text}>${t.command ? html`<span>${t.text}</span><${Command} text=${t.command} />`
+          : ref ? html`<a href=${"#decisions/" + ref[1]}>${t.text}</a>` : t.text}</li>`;
+      })}</ul>${rest.length > 3 ? html`<a href="#decisions">${plural(rest.length - 3, "more")}</a>` : null}</div>` : null}
+    </section>`;
   }
 
-  function ItemLink(p) {
-    var it = p.it;
-    return html`<a class=${"item " + (p.focus ? "focus" : "")} href=${"#board/" + it.id}>
-      <b>${it.id !== "mvp" ? html`<code class="id">${it.id}</code> ` : null}${it.title}</b>
-      <small>${it.id === "mvp" ? plural((it.features || []).length, "feature") + (it.adopted ? ", adopted" : "") : it.goal}</small></a>`;
-  }
-
-  function Board(p) {
-    var s = p.s;
-    return html`<div class="view"><h1 tabindex="-1">Board</h1>
-      <p class="lede">Every item, by stage. Open one to see what is left before its next stage.${s.dropped ? " " + plural(s.dropped, "dropped idea") + " not shown." : ""}</p>
-      <ol class="card stagelist" role="list">${s.board.map(function (st) {
-        return html`<li key=${st.stage} class=${"stagerow " + (st.items.length ? "" : "empty")}>
-          <div class="sl"><b>${st.label}</b><span>${st.hint}</span></div>
-          <div class="items">${st.items.map(function (i) { return html`<${ItemLink} key=${i} it=${s.items[i]} focus=${i === s.focus} />`; })}</div>
-        </li>`;
-      })}</ol>
-    </div>`;
-  }
-
-  function Drawer(p) {
-    var it = p.it, ref = useRef(null);
-    useEffect(function () {
-      var d = ref.current;
-      if (d && !d.open) d.showModal();
-      function closed() { if (location.hash.indexOf("#board/") === 0) location.hash = "#board"; }
-      d.addEventListener("close", closed);
-      return function () { d.removeEventListener("close", closed); };
-    }, []);
-    var left = it.checks.filter(function (c) { return !c.ok; }).length;
-    return html`<dialog class="drawer" ref=${ref} aria-labelledby="drawer-h">
-      <header><h2 id="drawer-h">${it.id !== "mvp" ? html`<code class="id">${it.id}</code> ` : null}${it.title}</h2>
-        <button type="button" class="iconbtn" aria-label="Close" onClick=${function () { ref.current.close(); }}><${Icon} name="close" /></button></header>
-      <p class="stage"><${Status} state=${it.label} /> ${it.hint}${it.adopted && typeof it.adopted === "string" ? " · adopted " + it.adopted : ""}</p>
-      <p>${it.goal}</p>
-      ${it.features && it.features.length ? html`<h3>Features in the MVP</h3><ul class="plain" role="list">${it.features.map(function (f) {
-        return html`<li key=${f.id}><code class="id">${f.id}</code> ${f.title}</li>`; })}</ul>` : null}
-      ${it.next ? html`<h3>${left ? "Left before " + it.next.toLowerCase() : "Ready for " + it.next.toLowerCase()}</h3>
-        <ul class="checks" role="list">${it.checks.map(function (c) {
-          return html`<li key=${c.text} class=${c.ok ? "ok" : "todo"}>${c.ok ? html`<${Icon} name="check" />` : html`<span class="ring" aria-hidden="true"></span>`}
-            <span class="sr">${c.ok ? "Done: " : "To do: "}</span><span class="ct">${c.text}</span>${c.command ? html`<${Command} text=${c.command} />` : null}</li>`;
-        })}</ul>` : html`<p class="muted">Shipped: nothing left.</p>`}
-    </dialog>`;
-  }
-
-  function Decision(p) {
-    var d = p.d;
-    return html`<article class="decision" id=${d.id}>
-      <h3><code class="id">${d.id}</code> ${d.title}</h3><p>${d.text}</p>
-      ${d.answers.length ? html`<p class="muted">Answers ${d.answers.map(function (q, i) { return html`${i ? ", " : ""}<a href=${"#decisions/" + q}>${q}</a>`; })}</p>` : null}
-    </article>`;
-  }
-
-  function Decisions(p) {
-    var s = p.s;
-    return html`<div class="view"><h1 tabindex="-1">Decisions</h1>
-      <section aria-labelledby="wait-h"><h2 id="wait-h">Waiting on you <span class="count">${s.proposed.length}</span></h2>
-        ${s.proposed.length ? html`<div class="card stack">${s.proposed.map(function (d) { return html`<${Decision} key=${d.id} d=${d} />`; })}</div>`
-                            : html`<p class="empty">No decision waits on you.</p>`}
-      </section>
-      <div class="split">
-        <section aria-labelledby="q-h"><h2 id="q-h">Open questions</h2>
-          ${s.questions.length ? s.questions.map(function (g) {
-            return html`<div class="group" key=${g.topic}><h3>${g.topic} <span class="count">${g.items.length}</span></h3>
-              <div class="rows">${g.items.map(function (q) {
-                return html`<details key=${q.id} id=${q.id}><summary><code class="id">${q.id}</code> ${q.title}
-                  ${q.blocking ? html` <${Status} state="blocking" />` : null}${q.proposal ? html` <${Status} state="has a proposal" />` : null}</summary>
-                  <p>${q.context || "No context written."}</p></details>`;
-              })}</div></div>`;
-          }) : html`<p class="empty">No question is open.</p>`}
-          ${s.accepted_total ? html`<h2>Decided <span class="count">${s.accepted_total}</span></h2>
-            <details class="fold" id="decided"><summary>Show what was decided</summary><div class="stack">${s.accepted.map(function (d) { return html`<${Decision} key=${d.id} d=${d} />`; })}
-            ${s.accepted_total > s.accepted.length ? html`<p class="muted">and ${s.accepted_total - s.accepted.length} earlier.</p>` : null}</div></details>` : null}
-        </section>
-        <section aria-labelledby="t-h"><h2 id="t-h">Topics</h2>
-          ${s.topics.length ? html`<div class="tablewrap"><table class="topics"><thead><tr><th scope="col">Topic</th><th scope="col">Status</th><th scope="col">Questions</th></tr></thead>
-            <tbody>${s.topics.map(function (t) {
-              return html`<tr key=${t.name}><th scope="row"><b>${t.name}</b>${t.later ? html` <span class="muted">· later</span>` : null}<small>${t.scope}</small></th>
-                <td>${t.status}</td><td>${t.total ? t.decided + " of " + t.total + " decided" : "no questions yet"}</td></tr>`;
-            })}</tbody></table></div>` : html`<p class="empty">No topic yet.</p>`}
-        </section>
+  function LiveHero(p) {
+    var s = p.s, sel = p.sel, it = s.items[sel], b = buildOf(s, sel), last = s.activity[0], crew = working(b), bad = failed(b), head, sub;
+    var cur = b && b.started ? b.steps.filter(function (x) { return x.state === "now"; })[0] : null;
+    if (cur) {
+      head = html`${name(sel)} is in <em>${cur.name}</em>`;
+      sub = crew.length ? plural(crew.length, "agent") + " working" : "no agent is working right now";
+    } else if (b) {
+      head = html`${name(sel)} is <em>building</em>`;
+      sub = "the steps appear as the agents log them";
+    } else {
+      head = html`${name(sel)} is at <em>${it.label}</em>`;
+      sub = it.hint;
+    }
+    return html`<div class="herobody">
+      <div class="headline">
+        <p class="kicker">${sel === "mvp" ? "The base of the product" : it.title}</p>
+        <h1 id="now-h" tabindex="-1">${head}</h1>
+        <p class="nowsub">${crew.length ? html`<${Dot} on=${true} />` : null}<span>${sub}</span>
+          ${bad.length ? html`<span class="sep" aria-hidden="true">·</span><b class="bad">${plural(bad.length, "agent")} failed</b>` : null}
+          ${last ? html`<span class="sep" aria-hidden="true">·</span><span>last update <${Ago} t=${last.t} now=${p.now} /></span>` : null}</p>
+        ${b && b.started ? html`<${Facts} b=${b} />` : null}
+      </div>
+      <${Move} s=${s} />
+      <div class="flows">
+        <h2 class="sr">Pipeline</h2>
+        <${PipelineFlow} s=${s} sel=${sel} busy=${crew.length > 0} />
+        ${cur ? html`<div class="buildflow"><h2 class="flowh">Build of ${name(sel)} <small>${cur.name}: ${cur.info}</small></h2>
+          <${BuildFlow} b=${b} now=${p.now} /></div>` : null}
       </div>
     </div>`;
   }
 
-  function Activity(p) {
-    return html`<div class="view"><h1 tabindex="-1">Activity</h1><p class="lede">What Chef and its agents did, newest first.</p>
-      <div class="card"><${Feed} items=${p.s.activity} now=${p.now} /></div></div>`;
+  function Facts(p) {
+    var b = p.b;
+    if (!b.slice && !b.round && !b.tests) return null;
+    return html`<dl class="facts">
+      ${b.slice ? html`<div><dt>Slice</dt><dd><b>${b.slice[0]}</b>/${b.slice[1]}<span class="bars" aria-hidden="true">${Array.from({ length: b.slice[1] }, function (_, k) {
+        return html`<i key=${k} class=${k < b.slice[0] - 1 ? "done" : k === b.slice[0] - 1 ? "now" : ""}></i>`; })}</span></dd></div>` : null}
+      ${b.round ? html`<div><dt>Review round</dt><dd><b>${b.round}</b>/3</dd></div>` : null}
+      ${b.tests ? html`<div><dt>Tests passing</dt><dd><b>${b.tests}</b></dd></div>` : null}
+    </dl>`;
   }
 
+  /* ---------------------------------------------------------------- below the header */
+  function Crew(p) {
+    var team = p.b.team.slice().sort(function (a, b) { return ORDER[a.state] - ORDER[b.state]; });
+    var on = team.filter(function (m) { return m.state !== "not started"; }), off = team.filter(function (m) { return m.state === "not started"; });
+    return html`<section class="block" aria-labelledby="crew-h"><h2 id="crew-h">Crew <small>${plural(working(p.b).length, "agent")} working</small></h2>
+      <ul class="crew" role="list">${on.map(function (m, i) {
+        return html`<li key=${m.agent + i} class=${m.state.replace(/ /g, "-")}>
+          <span class="who"><span class="avatar" aria-hidden="true">${initials(m.role)}</span><span class="wn"><code>${m.agent}</code><span class="role">${m.role} · ${m.model}</span></span></span>
+          <span class="doing">${m.last}</span>
+          <span class="when">${m.state === "working" ? "working for " + span(secs(m.since, p.now)) : m.state + " " + ago(m.at, p.now)}</span>
+        </li>`;
+      })}</ul>
+      ${off.length ? html`<p class="muted small">Not started yet: ${off.map(function (m) { return m.role + " (" + m.agent + ")"; }).join(", ")}.</p>` : null}
+    </section>`;
+  }
+
+  function Trail(p) {
+    var tr = p.b.trail, first = tr.slice(0, 8), more = tr.slice(8);
+    function row(e, i) {
+      return html`<li key=${e.t + i} class=${e.status}><time datetime=${e.t}>${clock(e.t)}</time><span class="tag">${e.phase.toLowerCase()}</span>
+        <span class="tx">${e.text} <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span></span></li>`;
+    }
+    return html`<section class="block" aria-labelledby="trail-h"><h2 id="trail-h">Build timeline <small>newest first</small></h2>
+      <ol class="feed" role="list">${first.map(row)}</ol>
+      ${more.length ? html`<details class="more"><summary>${more.length} earlier ${more.length === 1 ? "entry" : "entries"}</summary><ol class="feed" role="list">${more.map(row)}</ol></details>` : null}
+    </section>`;
+  }
+
+  function Gate(p) {
+    var it = p.it;
+    if (!it.next) return html`<section class="block"><h2>Shipped</h2><p class="muted">Nothing left.</p></section>`;
+    var left = it.checks.filter(function (c) { return !c.ok; }).length;
+    return html`<section class="block" aria-labelledby="gate-h"><h2 id="gate-h">${left ? "Before " + it.next : "Ready for " + it.next} <small>${it.checks.length - left} of ${it.checks.length} done</small></h2>
+      <ul class="gate" role="list">${it.checks.map(function (c) {
+        return html`<li key=${c.text} class=${c.ok ? "ok" : "todo"}><span class="tick" aria-hidden="true">${c.ok ? html`<${Icon} name="check" />` : null}</span>
+          <span class="sr">${c.ok ? "Done: " : "To do: "}</span><span class="ct">${c.text}</span>${c.command ? html`<${Command} text=${c.command} />` : null}</li>`;
+      })}</ul></section>`;
+  }
+
+  function About(p) {
+    var it = p.it;
+    return html`<section class="block" aria-labelledby="about-h"><h2 id="about-h">About ${it.id === "mvp" ? "the MVP" : it.id}</h2>
+      <p class="goal"><span class="stage">${it.label}</span>${it.hint}.${it.id !== "mvp" && it.goal ? " " + it.goal : ""}</p>
+      ${it.features && it.features.length ? html`<p class="feats">Features: ${it.features.map(function (f, i) {
+        return html`${i ? ", " : ""}<a href=${"#live/" + f.id}><code class="id">${f.id}</code> ${f.title}</a>`; })}</p>` : null}
+    </section>`;
+  }
+
+  function key(e) { return (e.t || "") + "|" + e.text; }
+  function Feed(p) {
+    if (!p.items.length) return html`<p class="empty">Nothing yet. What Chef and its agents do appears here as it happens.</p>`;
+    return html`<ol class="feed" role="list">${p.items.map(function (e) {
+      var k = key(e);
+      return html`<li key=${k} class=${(p.fresh && p.fresh.has(k) ? "new " : "") + (e.status || "")}>
+        <time datetime=${e.t} title=${new Date(e.t).toLocaleString()}>${secs(e.t, p.now) < 3600 ? ago(e.t, p.now) : clock(e.t)}</time>
+        <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
+        <span class="tx">${e.text}${e.agent ? html` <span class="muted">· ${e.agent}</span>` : null}</span></li>`;
+    })}</ol>`;
+  }
+
+  function LiveBody(p) {
+    var s = p.s, it = s.items[p.sel], b = buildOf(s, p.sel);
+    return html`<div class="wrap livegrid">
+      <div class="maincol">
+        <${Problems} s=${s} />
+        ${b && b.started ? html`<${Crew} b=${b} now=${p.now} /><${Trail} b=${b} />`
+          : b ? html`<p class="empty block">The build has started. Its steps, crew and timeline appear as the agents log their work.</p>` : null}
+        <${Gate} it=${it} />
+        <${About} it=${it} />
+      </div>
+      <aside class="feedcol" aria-labelledby="feed-h">
+        <h2 id="feed-h">Feed${s.served ? html` <small>as it happens</small>` : null}</h2>
+        <${Feed} items=${s.activity.slice(0, 40)} now=${p.now} fresh=${p.fresh} />
+        ${s.activity.length > 40 ? html`<a class="go" href="#log">Full log <${Icon} name="arrow" /></a>` : null}
+      </aside>
+    </div>`;
+  }
+
+  /* ---------------------------------------------------------------- decisions */
+  function Decisions(p) {
+    var s = p.s, groups = {};
+    s.questions.forEach(function (g) { groups[g.topic] = g.items; });
+    var named = s.topics.map(function (t) { return t.name; });
+    var orphan = s.questions.filter(function (g) { return named.indexOf(g.topic) < 0; });
+    function Q(q) {
+      return html`<details key=${q.id} id=${q.id} class="q"><summary><code class="id">${q.id}</code> ${q.title}
+        ${q.blocking ? html` <span class="flag bad">blocking</span>` : null}${q.proposal ? html` <span class="flag">has a proposal</span>` : null}</summary>
+        <p>${q.context || "No context written."}</p></details>`;
+    }
+    return html`<div class="wrap page">
+      <section aria-labelledby="w-h" class="block first"><h2 id="w-h">Waiting on you</h2>
+        ${s.proposed.length ? s.proposed.map(function (d) {
+          var cmd = s.next.why.indexOf(d.id) === 0 ? s.next.command : "";
+          return html`<article class="ask" key=${d.id} id=${d.id}>
+            <h3><code class="id">${d.id}</code> ${d.title}</h3><p>${d.text}</p>
+            ${d.answers.length ? html`<p class="muted">Answers ${d.answers.map(function (q, i) { return html`${i ? ", " : ""}<a href=${"#decisions/" + q}>${q}</a>`; })}</p>` : null}
+            ${cmd ? html`<p class="settle">Settle it with <${Command} text=${cmd} /></p>` : null}
+          </article>`;
+        }) : html`<p class="empty">No decision waits on you.</p>`}
+      </section>
+      <section aria-labelledby="t-h" class="block"><h2 id="t-h">Topics and open questions</h2>
+        ${s.topics.length || orphan.length ? html`<ul class="topics" role="list">${s.topics.map(function (t) {
+          var qs = groups[t.name] || [], pc = t.total ? Math.round(100 * t.decided / t.total) : 0;
+          return html`<li key=${t.name}>
+            <div class="thead"><b>${t.name}</b>${t.later ? html`<span class="flag">later</span>` : null}<span class="muted">${t.status}</span>
+              <span class="prog"><span class="track" aria-hidden="true"><i style=${"width:" + pc + "%"}></i></span>${t.total ? t.decided + " of " + t.total + " decided" : "no questions yet"}</span></div>
+            ${t.scope ? html`<p class="muted">${t.scope}</p>` : null}
+            ${qs.map(Q)}
+          </li>`;
+        })}${orphan.map(function (g) { return html`<li key=${g.topic}><div class="thead"><b>${g.topic}</b></div>${g.items.map(Q)}</li>`; })}</ul>`
+          : html`<p class="empty">No topic yet.</p>`}
+      </section>
+      ${s.accepted_total ? html`<section aria-labelledby="d-h" class="block"><h2 id="d-h">Decided <small>${s.accepted_total}</small></h2>
+        <ul class="decided" role="list">${s.accepted.map(function (d) {
+          return html`<li key=${d.id} id=${d.id}><details><summary><code class="id">${d.id}</code> ${d.title}</summary><p>${d.text}</p></details></li>`; })}</ul>
+        ${s.accepted_total > s.accepted.length ? html`<p class="muted">and ${s.accepted_total - s.accepted.length} earlier.</p>` : null}</section>` : null}
+    </div>`;
+  }
+
+  /* ---------------------------------------------------------------- log */
+  var KINDS = [["all", "All"], ["build", "Build"], ["decision", "Decisions"], ["question", "Questions"], ["feature", "Features"], ["note", "Notes"]];
+  function Log(p) {
+    var rows = p.s.activity.filter(function (e) { return p.kind === "all" || (e.kind || "note") === p.kind; }), days = [];
+    rows.forEach(function (e) { var d = day(e.t); if (!days.length || days[days.length - 1][0] !== d) days.push([d, []]); days[days.length - 1][1].push(e); });
+    return html`<div class="wrap page">
+      ${days.length ? days.map(function (d, i) {
+        return html`<section key=${d[0]} class=${"block" + (i ? "" : " first")}><h2>${d[0]}</h2><ol class="feed" role="list">${d[1].map(function (e) {
+          return html`<li key=${key(e)} class=${e.status || ""}><time datetime=${e.t}>${clock(e.t)}</time>
+            <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
+            <span class="tx">${e.item ? html`<a href=${"#live/" + e.item}>${e.item === "mvp" ? "MVP" : e.item}</a> ` : null}${e.text}${e.agent ? html` <span class="muted">· ${e.agent}${e.model ? ", " + e.model : ""}</span>` : null}</span></li>`;
+        })}</ol></section>`;
+      }) : html`<p class="empty block first">Nothing of this kind yet.</p>`}
+    </div>`;
+  }
+
+  /* ---------------------------------------------------------------- app */
   function route() {
-    var parts = location.hash.replace(/^#\/?/, "").split("/");
-    var known = VIEWS.some(function (v) { return v[0] === parts[0]; });
-    return { view: known ? parts[0] : "today", item: known ? decodeURIComponent(parts[1] || "") : "" };
+    var parts = location.hash.replace(/^#\/?/, "").split("/"), v = OLD[parts[0]] || parts[0];
+    var known = VIEWS.some(function (x) { return x[0] === v; });
+    return { view: known ? v : "live", item: known ? decodeURIComponent(parts[1] || "") : "" };
   }
 
   function App(p) {
@@ -270,15 +353,16 @@
     var l = useState(p.initial.served ? "connecting" : "snapshot"), live = l[0], setLive = l[1];
     var n = useState(Date.now()), now = n[0], setNow = n[1];
     var y = useState(""), say = y[0], setSay = y[1];
-    var th = useState(document.documentElement.dataset.theme || "auto"), theme = th[0], setTheme = th[1];
-    var ac = useState(document.documentElement.dataset.accent || "herb"), accent = ac[0], setAccent = ac[1];
+    var th = useState(document.documentElement.dataset.theme === "light" ? "light" : "dark"), theme = th[0], setTheme = th[1];
+    var f = useState("all"), kind = f[0], setKind = f[1];
     var first = useRef(true), lastCmd = useRef(s.next && s.next.command);
+    var seen = useRef(new Set((p.initial.activity || []).map(key))), fresh = useRef(new Set());
     announce = setSay;
 
     useEffect(function () {
       function onHash() { setRt(route()); }
       window.addEventListener("hashchange", onHash);
-      var t = setInterval(function () { setNow(Date.now()); }, 30000);
+      var t = setInterval(function () { setNow(Date.now()); }, p.initial.served ? 5000 : 60000);
       return function () { window.removeEventListener("hashchange", onHash); clearInterval(t); };
     }, []);
 
@@ -287,7 +371,10 @@
       var es = new EventSource("events");
       function load() {
         fetch("state.json", { cache: "no-store" }).then(function (x) { if (!x.ok) throw x.status; return x.json(); })
-          .then(function (next) { setS(next); setLive("live"); }, function () { setLive("down"); });
+          .then(function (next) {
+            (next.activity || []).forEach(function (e) { var k = key(e); if (!seen.current.has(k)) { seen.current.add(k); fresh.current.add(k); } });
+            setS(next); setLive("live"); setNow(Date.now());
+          }, function () { setLive("down"); });
       }
       es.onopen = function () { setLive("live"); };
       es.onerror = function () { setLive("down"); };
@@ -306,53 +393,60 @@
       if (first.current) { first.current = false; return; }
       if (rt.view === "decisions" && rt.item) {
         var d = document.getElementById(rt.item);
-        if (d) { if (d.tagName === "DETAILS") d.open = true; d.scrollIntoView({ block: "center" }); var f = d.querySelector("summary") || d; if (f.focus) f.focus(); return; }
+        if (d) {
+          var det = d.tagName === "DETAILS" ? d : d.querySelector("details"); if (det) det.open = true;
+          d.scrollIntoView({ block: "center" }); var fs = d.querySelector("summary") || d; if (fs.focus) fs.focus(); return;
+        }
       }
-      if (!rt.item) { var hd = document.querySelector("main h1"); if (hd) hd.focus(); }
+      var hd = document.querySelector("header h1"); if (hd) hd.focus();
     }, [rt.view, rt.item]);
 
-    // Cycle one setting kept on <html> and in storage; the first value is the default and removes the attribute.
-    function cycle(order, cur, key, attr, set, word) {
-      var t = order[(order.indexOf(cur) + 1) % order.length], root = document.documentElement;
-      if (t === order[0]) delete root.dataset[attr]; else root.dataset[attr] = t;
-      try { localStorage.setItem(key, t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
-      set(t); setSay(word + ": " + t);
-    }
-    function cycleTheme() { cycle(["auto", "dark", "light"], theme, "chef-theme", "theme", setTheme, "Theme"); }
-    function cycleAccent() {
-      cycle(["herb", "ocean", "plum", "slate"], accent, "chef-accent", "accent", setAccent, "Colour");
+    function toggleTheme() {
+      var t = theme === "light" ? "dark" : "light", root = document.documentElement;
+      if (t === "light") root.dataset.theme = "light"; else delete root.dataset.theme;
+      try { localStorage.setItem("chef-theme", t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
+      setTheme(t); setSay("Theme: " + t);
     }
 
-    var counts = s.fatal ? {} : {
-      today: 1 + todos(s).length, build: s.builds.length, board: s.summary.items,
-      decisions: s.proposed.length + s.summary.open
-    };
-    var working = !s.fatal && s.builds.some(function (b) { return (b.team || []).some(function (m) { return m.state === "working"; }); });
-    var View = { today: Today, build: Build, board: Board, decisions: Decisions, activity: Activity }[rt.view];
-    var it = !s.fatal && rt.view === "board" && rt.item && s.items[rt.item];
-    var liveWord = { snapshot: "Snapshot " + s.at, connecting: "Connecting", live: "Live", down: "Reconnecting" }[live];
+    var ok = !s.fatal;
+    var sel = ok ? (s.items[rt.item] ? rt.item : (s.builds[0] && s.builds[0].item) || s.focus || Object.keys(s.items)[0]) : null;
+    var busy = ok ? s.builds.filter(function (b) { return working(b).length; })[0] : null;
+    var step = busy ? busy.steps.filter(function (x) { return x.state === "now"; })[0] : null;
+    useEffect(function () {             // the browser tab says what is happening
+      document.title = (step ? "● " + step.name + " · " + busy.item + " · " : "") + s.name + " · Chef";
+    });
+    var counts = ok ? { decisions: s.proposed.length + s.summary.open } : {};
 
-    return html`<div class="shell">
-      <header class="rail">
-        <a class="brand" href="#today"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10M8 17h8v3H8zM8 17c-3-1-4.5-3.5-3.5-6S8 8 9 8.5C9.5 6 11 5 12 5s2.5 1 3 3.5c1-.5 3.5 0 4.5 2.5s-.5 5-3.5 6" /></svg>
-          <span><b>${s.name}</b><small>Chef</small></span></a>
-        <nav aria-label="Screens"><ul role="list">${VIEWS.map(function (v) {
-          var c = counts[v[0]];
-          return html`<li key=${v[0]}><a href=${"#" + v[0]} aria-current=${rt.view === v[0] ? "page" : null}>
-            <${Icon} name=${v[0]} /><span>${v[1]}</span>
-            ${v[0] === "build" && working ? html`<span class="dot on" title="agents at work"></span>` : null}
-            ${c ? html`<span class="n">${c}</span>` : null}</a></li>`;
-        })}</ul></nav>
-        <div class="railfoot">
-          <span class=${"livestate " + live} role="status" title=${live === "snapshot" ? "Run chef.py serve for a live page" : ""}><span class="dot"></span>${liveWord}</span>
-          <button type="button" class="themebtn" onClick=${cycleTheme} title="Switch between auto, dark and light"><${Icon} name="theme" />Theme: ${theme}</button>
-          <button type="button" class="themebtn" onClick=${cycleAccent} title="Switch between herb, ocean, plum and slate"><span class="swatch"></span>Colour: ${accent}</button>
-        </div>
-      </header>
-      <main id="main">${s.fatal ? html`<div class="view"><h1 tabindex="-1">${s.name}</h1><${Problems} s=${s} /></div>` : html`<${View} s=${s} now=${now} />`}
-        <footer>Made by Chef from the product folder. Edit the files, not this page.</footer></main>
+    var heroBody, body;
+    if (!ok) {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">${s.name}</h1></div>`;
+      body = html`<div class="wrap page"><${Problems} s=${s} /></div>`;
+    } else if (rt.view === "decisions") {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">Decisions</h1>
+        <p class="nowsub">${plural(s.proposed.length, "decision")} waiting on you<span class="sep" aria-hidden="true">·</span>${plural(s.summary.open, "open question")}${s.summary.blocking ? ", " + s.summary.blocking + " blocking" : ""}<span class="sep" aria-hidden="true">·</span>${s.accepted_total} decided</p></div>`;
+      body = html`<${Decisions} s=${s} />`;
+    } else if (rt.view === "log") {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">Log</h1><p class="nowsub">Everything Chef and its agents recorded, newest first.</p>
+        <div class="filters" role="group" aria-label="Show">${KINDS.map(function (k) {
+          return html`<button type="button" key=${k[0]} aria-pressed=${kind === k[0] ? "true" : "false"} onClick=${function () { setKind(k[0]); }}>${k[1]}</button>`;
+        })}</div></div>`;
+      body = html`<${Log} s=${s} kind=${kind} />`;
+    } else if (sel) {
+      heroBody = html`<${LiveHero} s=${s} sel=${sel} now=${now} />`;
+      body = html`<${LiveBody} s=${s} sel=${sel} now=${now} fresh=${fresh.current} />`;
+    } else {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">${s.name}</h1><p class="nowsub">No item yet. Capture one with /chef:idea.</p></div>`;
+      body = null;
+    }
+
+    return html`<div class="app">
+      <header class="hero"><div class="wrap">
+        <${TopBar} s=${s} live=${live} now=${now} view=${rt.view} counts=${counts} theme=${theme} toggleTheme=${toggleTheme} />
+        ${heroBody}
+      </div></header>
+      <main id="main">${body}</main>
+      <footer class="wrap foot">Made by Chef from the product folder. Edit the files, not this page.${live === "snapshot" ? " Snapshot written " + s.at + "; run chef.py serve for a live page." : ""}</footer>
       <p class="sr" role="status">${say}</p>
-      ${it ? html`<${Drawer} key=${rt.item} it=${it} />` : null}
     </div>`;
   }
 

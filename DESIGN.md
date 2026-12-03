@@ -145,31 +145,38 @@ the build summary in `build/<item>/summary.md`.
 
 ## The dashboard
 
-A small local app, readable by someone who has never heard of a software factory. It is a tool to
-act from: each fact appears once, in the place where the owner acts on it. A side rail holds the
-product name, the five screens and whether the page is live; on a phone it becomes a top bar.
+A small local web app that answers three questions at a glance: what is happening right now,
+where the work is in the pipeline, and what the owner has to do. Each fact appears once.
 
-1. **Today** (the default): **your turn**, an ordered list: the next move first (the command, why,
-   a copy button), then everything else waiting on the owner, each with its command; **on the
-   line**, the build at a glance; the stage pipeline with counts; the latest activity.
-2. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
-   done) drawn as stations on a line, with the agents at work sitting on their station; the current
-   step explained with who does it; slice, review round and tests passing; **the team**: one row per
-   role and agent, with its model, whether it is working, done, waiting or failed, and what it is
-   doing now (the stack's reviewer from `toolset.json`).
-3. **Board**: one row per stage in plain words, with its items and their goal. Opening an item
-   shows its stage, its goal, the MVP's features, and each check left before its next stage with
-   the command that closes it.
-4. **Decisions**: decisions waiting on the owner (with the questions they answer), open questions
-   by topic (blocking first), decided, topics with their progress.
-5. **Activity**: what Chef and its agents did, newest first.
+The **header** is the picture of the work. A bar on top holds the product name, the three
+screens, whether the page is live and when it last changed, and the light/dark switch. On Live,
+below it:
 
-Look: a deep green rail, saffron only for what is the owner's turn, green for work in progress;
-status is a coloured word with a dot; no stat tiles, no small capital labels above headings, no
-cards inside cards, drawn icons. System fonts. Light and dark themes (auto follows the system),
-and four colours for the rail and work in progress: Herb (green, the default), Ocean, Plum and
-Slate. Saffron stays the owner's turn and red stays a problem in every colour. Both choices are
-remembered in the browser.
+- **Now**, one sentence of what is happening ("F-002 is in Review"), with agents working or
+  failed, slice, review round, tests passing, and how long ago the last thing happened.
+- **Your move** beside it: the next command with a copy button, why, and what else waits.
+- **The pipeline** as a flow: the seven stages as nodes on one line, each with its item count
+  and its items. The line fills up to the selected item's stage (the one being built, else the
+  focus) and a light runs along it towards that stage; the stage node spins while agents work.
+  Choosing an item selects it.
+- **The build** of the selected item, as a second flow: the six steps (plan, tests first, build,
+  verify, review, done) with how long each took and how long the current one has run; the agents
+  at work sit on the current step, each with a pulse (red when one failed).
+
+Below the header, beside the **feed** (everything logged, newest first; what arrives while the
+page is open slides in): **the crew**, one tile per agent (working first) with its role, model,
+what it is doing and for how long; the build's own timeline; each check left before the next
+stage with the command that closes it; and what the item is (its goal, the MVP's features).
+
+**Decisions**: decisions waiting on the owner, with the questions they answer and the command to
+settle them; every topic with its progress and its open questions (blocking first, each opens to
+its context); what was decided. **Log**: the full activity, by day, filtered by kind.
+
+Look: dark by default, with a light theme one click away (remembered in the browser). Ink and
+rules instead of boxes, large plain headings, numbers and ids in a monospace face. Teal means live
+and in progress; saffron is the owner's move; red is a problem. Motion only says something: the
+flow runs towards the current stage, the current node spins while agents work, agents pulse, new
+events slide in; all of it stops when the system asks for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,

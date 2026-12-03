@@ -1017,12 +1017,10 @@ def closer(item, target, text):
 
 DASH = KIT / "scripts" / "dashboard"
 VENDOR = ("preact.umd.js", "hooks.umd.js", "htm.umd.js")
-# Theme and colour chosen before the first paint, so a dark page never flashes light. Storage can be blocked
-# for file:// pages, so the access is guarded.
-THEME_EARLY_JS = ("try{var t=localStorage.getItem('chef-theme');"
-                  "if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;"
-                  "var a=localStorage.getItem('chef-accent');"
-                  "if(a==='ocean'||a==='plum'||a==='slate')document.documentElement.dataset.accent=a}catch(e){}")
+# Dark by default; light when the owner chose it, set before the first paint so it never flashes.
+# Storage can be blocked for file:// pages, so the access is guarded.
+THEME_EARLY_JS = ("try{if(localStorage.getItem('chef-theme')==='light')"
+                  "document.documentElement.dataset.theme='light'}catch(e){}")
 
 
 def item_state(p, i, feats, adopted):
@@ -1050,8 +1048,12 @@ def build_state(p, item, acts):
         return out
     cur = mine[0]
     at = PHASES.index(cur["phase"])
+    start = {}                                      # each step's first event (mine is newest first)
+    for e in mine:
+        start[e["phase"]] = e.get("t", "")
     out["steps"] = [{"key": ph, "name": PHASE_WORDS[ph], "info": PHASE_INFO[ph][0], "who": PHASE_INFO[ph][1],
-                     "state": "done" if i < at else "now" if i == at else "next"} for i, ph in enumerate(PHASES)]
+                     "state": "done" if i < at else "now" if i == at else "next", "start": start.get(ph, "")}
+                    for i, ph in enumerate(PHASES)]
     m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
     out["slice"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
     out["round"], out["tests"] = cur.get("round"), cur.get("tests")
@@ -1073,8 +1075,10 @@ def build_state(p, item, acts):
         state = e.get("status", "working") if e else "not started"
         if e and state == "working" and e["phase"] != cur["phase"]:
             state = "done"
+        since = min((x.get("t", "") for x in mine if e and x.get("agent") == agent and x.get("phase") == e["phase"]), default="")
         return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model", ""), "state": state,
-                "doing": e["text"] if e and state == "working" else "", "t": e["t"] if e and state == "working" else ""}
+                "doing": e["text"] if e and state == "working" else "", "t": e["t"] if e and state == "working" else "",
+                "last": e["text"] if e else "", "since": since, "at": (e or {}).get("t", "")}
 
     team = []
     for role, (default, does) in ROLES.items():
@@ -1085,6 +1089,7 @@ def build_state(p, item, acts):
         if role not in ROLES and role not in ("Chef", "Reviewer"):
             team += [member(role, "called in when needed", e["agent"], e) for e in agents]
     out["team"] = team
+    out["trail"] = [{k: e.get(k, "") for k in ("t", "phase", "agent", "status", "text")} for e in mine[:60]]
     return out
 
 
@@ -1128,7 +1133,7 @@ def dashboard_state(p, served=False):
             "next": {"command": command, "why": why},
             "waiting": waiting,
             "todo": [todo(w) for w in waiting],
-            "activity": acts[:40],
+            "activity": acts[:150],
             "builds": [build_state(p, i, acts) for i in items if p.stage(i) == "building"],
             "focus": focus(p) or "mvp",
             "items": {i: item_state(p, i, feats, adopted) for i in items},
