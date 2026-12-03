@@ -121,7 +121,7 @@ Plain markdown, small files, versioned in the product's own repository.
 | `features/F-001-*.md` | goal, scope, acceptance criteria, label, stage |
 | `toolset.json` | the stack and the ECC agents and skills that fit it; approved with the MVP |
 | `design/` | the design system and one file per screen, linked to its mockup |
-| `build/F-001/` | the plan (slices, risks, models), test and review reports, per feature |
+| `build/F-001/` | the plan (slices, risks, the crew), test and review reports, per feature |
 | `sessions/` | a few lines per working session, so the next one can resume |
 | `activity.jsonl` | what Chef is doing, one line per event; feeds the live dashboard; not committed |
 | `dashboard.html` | generated; never edited; not committed |
@@ -225,7 +225,7 @@ journeys. The owner approves in the browser (ECC `plan-canvas`), using the `desi
 ## The build loop
 
 ```
-PLAN    planner: slices, order, risks, and the model for every other role  ▶ owner approves
+PLAN    planner: slices, order, risks, and the crew (agent and model per role)  ▶ owner approves
 TESTS   tester writes failing tests from the acceptance criteria, before any code
 BUILD   builder makes them pass, one slice at a time
 VERIFY  tester runs everything and adds edge cases           ─┐ problems go back to BUILD;
@@ -241,13 +241,23 @@ DONE    summary, cost, shortcuts taken  ▶ owner approves  ▶ commit
 | Security reviewer | ECC `security-reviewer`, on every slice | always strong |
 | Code reviewer | Ponytail `ponytail-review` | chosen by the planner |
 | Language reviewer | the ECC reviewer for the stack | chosen by the planner |
-| Extra reviewers | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`, `a11y-architect` when the planner flags a need | chosen by the planner |
+| UI reviewer | ECC `a11y-architect` with `design:design-critique`, `design:accessibility-review` and ECC `browser-qa`: the built screens against the approved mockups, their states and accessibility. Required when the item has screens | chosen by the planner |
+| Extra reviewers | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | chosen by the planner |
 
 - **Ponytail** is loaded by every Build agent and is off in every other phase: products set
   `PONYTAIL_DEFAULT_MODE=off`, `/chef:build` switches it on (`/ponytail full`) and off again at DONE.
 - **Graphify** maps the codebase when Build starts and refreshes on each commit; Build agents query
   it instead of reading files. Code only: no document mapping, no strict mode.
 - Reviewers flag defects, not missing abstractions; the planner settles disagreements.
+
+**The crew gate.** The owner decides who builds. `chef.py plan <item>` writes `build/<item>/plan.md`
+with a **Crew** table already listing every required role and its default agent (the UI reviewer
+when the item has screens); the planner fills the slices and risks, a model and a reason for each
+role, and adds extra reviewers. The owner sees the plan and the crew and says yes
+(`/chef:approve <item>`, which runs `chef.py plan <item> --approve`). Approval is refused while a
+required role has no agent or model. Until it is given, `chef.py log` refuses every step after
+PLAN for that item, the item cannot ship, and the next move is the approval. Changing the crew
+after approval takes it back: the owner approves the new crew.
 
 ## Dependencies and settings
 

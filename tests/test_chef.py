@@ -44,6 +44,13 @@ class ChefTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
+    def approve_plan(self, item):
+        """The planner writes the plan, fills a model for every role, and the owner says yes."""
+        self.assertEqual(self.cmd("plan", item)[0], 0)
+        path = self.root / "build" / item / "plan.md"
+        path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", path.read_text(), flags=re.M))
+        self.assertEqual(self.cmd("plan", item, "--approve")[0], 0)
+
     def cmd(self, *argv):
         return run("--dir", self.dir, *argv)
 
@@ -268,6 +275,8 @@ class ChefTest(unittest.TestCase):
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)
         (self.root / "build" / "mvp").mkdir(parents=True)
         (self.root / "build" / "mvp" / "summary.md").write_text("# Build summary: mvp\n")
+        self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # the plan and crew are not approved
+        self.approve_plan("mvp")
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 0)
 
     # -------------------------------------------------------------- next move

@@ -17,7 +17,8 @@ a live dashboard shows where things stand and which agent is working on what.
   as the shipped MVP once you agree.
 - **Discovery before code.** Chef works through one question at a time, each with options and a
   recommendation, and records every decision. Nothing is built until scope and design are approved.
-- **A build loop with separate roles.** A planner splits the work into slices, a tester writes
+- **A build loop with separate roles.** A planner splits the work into slices and proposes the crew
+  (agent and model per role, a UI reviewer when there are screens), which you approve. A tester writes
   failing tests first, a builder makes them pass, and independent reviewers check security, the code
   and the language. You sign off at the end.
 - **A live dashboard on your machine.** It shows the next move, what waits on you, every item by

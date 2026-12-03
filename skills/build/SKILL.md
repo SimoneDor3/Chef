@@ -26,7 +26,7 @@ Load the `chef` skill first. Item: $ARGUMENTS.
 ## The loop
 
 ```
-PLAN    planner: slices, order, risks, model per role       ▶ owner approves
+PLAN    planner: slices, order, risks, the crew             ▶ owner approves plan and crew
 TESTS   tester writes failing tests from the acceptance criteria
 BUILD   builder makes them pass, one slice at a time
 VERIFY  tester runs everything, adds edge cases         ─┐ problems go back to BUILD;
@@ -42,9 +42,16 @@ DONE    summary ▶ owner approves ▶ commit
 | Security | ECC `security-reviewer`, every slice | strong |
 | Code | Ponytail `ponytail-review` | planner's choice |
 | Language | the reviewer named in `toolset.json` | planner's choice |
-| Extra | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`, `a11y-architect` when the planner flags a need | planner's choice |
+| UI | ECC `a11y-architect` with `design:design-critique`, `design:accessibility-review` and ECC `browser-qa`: built screens against the approved mockups, states, accessibility. Required when the item has screens | planner's choice |
+| Extra | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | planner's choice |
 
-- Write the plan to `build/<item>/plan.md` and wait for the owner's yes before any test or code.
+- **The crew gate.** Run `chef.py plan <item>`: it writes `build/<item>/plan.md` with a Crew table
+  that already lists every required role and its default agent (the UI reviewer when the item has
+  screens). The planner fills the slices and risks, a model and a reason for every role, and may add
+  extra reviewers as rows. Log the planner with `--status waiting` and "Plan and crew waiting for
+  your yes". Show the owner the slices, the risks and the Crew table, and ask yes or no. Only on yes:
+  `chef.py plan <item> --approve` (refused while a role has no agent or model). Until then
+  `chef.py log` refuses every step after PLAN. A crew change later needs a new yes.
   Slices are small and checkable on their own; for a large plan, offer the owner
   `/mattpocock-skills:to-tickets` to cut it. An item too big for one session gets a map first: ask
   the owner to run `/mattpocock-skills:wayfinder <item>`. Explain the plan in plain words.

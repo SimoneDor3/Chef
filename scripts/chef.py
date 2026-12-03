@@ -18,6 +18,7 @@ Commands
   topic ID STATUS               set a topic to open, in progress or covered
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
   stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
+  plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
@@ -32,6 +33,7 @@ does. The product folder defaults to ./product; pass --dir to point elsewhere.
 """
 import argparse
 import datetime as dt
+import hashlib
 import html
 import json
 import os
@@ -82,7 +84,9 @@ ROLES = {
     "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
     "Code reviewer": ("ponytail-review", "checks the code stays simple"),
     "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
+    "UI reviewer": ("a11y-architect", "checks the built screens against the approved mockups, states and accessibility"),
 }
+UI_ROLE = "UI reviewer"                         # required only when the item has screens
 AGENT_STATUSES = ["working", "done", "waiting", "failed"]
 
 
@@ -91,15 +95,16 @@ def role_of(event):
     if event.get("role"):
         return event["role"]
     agent = str(event.get("agent", ""))
-    for role, names in (("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
+    if agent in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
+        return "Extra reviewer"
+    for role, names in (("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
+                        ("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
                         ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review", "code-reviewer")),
                         ("Builder", ("builder", "build-error-resolver", "build-resolver"))):
         if any(agent == n or agent.endswith(n) for n in names):
             return role
     if agent.endswith("-reviewer"):
         return "Language reviewer"
-    if agent in ("pr-test-analyzer", "silent-failure-hunter", "a11y-architect"):
-        return "Extra reviewer"
     return {"PLAN": "Planner", "TESTS": "Tester", "BUILD": "Builder", "VERIFY": "Tester", "REVIEW": "Reviewer",
             "DONE": "Chef"}.get(event.get("phase"), "Chef")
 # skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
@@ -315,8 +320,111 @@ def move_checks(p, item, target):
     elif target == "building" and item != "mvp":
         out.append((p.stage("mvp") == "shipped", "the MVP is shipped"))
     elif target == "shipped":
+        out += plan_checks(p, item)
         out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
     return out
+
+
+# ------------------------------------------------------------------ the build plan and its crew
+def has_screens(p, item):
+    return any(s.get("Item") == item for s in p.screens())
+
+
+def crew_roles(p, item):
+    """The roles every build of this item needs: the UI reviewer only when the item has screens."""
+    return [r for r in ROLES if r != UI_ROLE or has_screens(p, item)]
+
+
+def stack_reviewer(p):
+    """The language reviewer named in toolset.json, if any."""
+    try:
+        ecc = json.loads(p.read("toolset.json") or "{}").get("ecc")
+    except (ValueError, AttributeError):
+        return None
+    return ecc.get("reviewer") if isinstance(ecc, dict) else None
+
+
+def plan_path(p, item):
+    return p.root / "build" / item / "plan.md"
+
+
+def plan_crew(p, item):
+    """The Crew table of build/<item>/plan.md: [{role, agent, model, why}]."""
+    path = plan_path(p, item)
+    rows = []
+    for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Crew").splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and cells[0] != "Role" and not set(cells[0]) <= set("-: "):
+            rows.append({"role": cells[0], "agent": cells[1], "model": cells[2], "why": cells[3] if len(cells) > 3 else ""})
+    return rows
+
+
+def crew_sig(rows):
+    """A fingerprint of the crew, kept at approval: a later change to it needs a new yes."""
+    return hashlib.sha1(json.dumps(rows, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
+def plan_checks(p, item):
+    """(passed, description) for the plan gate: written, the crew complete, approved by the owner."""
+    rows = plan_crew(p, item)
+    filled = {r["role"] for r in rows if r["agent"] not in ("", "-") and r["model"] not in ("", "-")}
+    missing = [r for r in crew_roles(p, item) if r not in filled]
+    approved = p.meta.get("plans", {}).get(item)
+    changed = bool(approved) and approved.get("crew") != crew_sig(rows)
+    return [(plan_path(p, item).exists(), f"build/{item}/plan.md written"),
+            (bool(rows) and not missing, "the crew names an agent and a model for every role"
+             + (f" (missing: {', '.join(missing)})" if missing else "" if rows else " (no Crew table yet)")),
+            (bool(approved) and not changed, "plan and crew approved by the owner" + (" (the crew changed since)" if changed else ""))]
+
+
+def plan_waits(p, item):
+    """The plan and its crew are complete and wait for the owner's yes."""
+    written, complete, approved = (ok for ok, _ in plan_checks(p, item))
+    return written and complete and not approved
+
+
+def crew_table(p, item):
+    reviewer = stack_reviewer(p)
+    rows = ["| Role | Agent | Model | Why |", "|---|---|---|---|"]
+    for role in crew_roles(p, item):
+        default, does = ROLES[role]
+        rows.append(f"| {role} | {reviewer if role == 'Language reviewer' and reviewer else default} | - | {does} |")
+    return "\n".join(rows)
+
+
+def cmd_plan(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    if p.stage(args.item) != "building":
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}; its plan is written once it is building (/chef:build {args.item})")
+    path = plan_path(p, args.item)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(fill("build-plan.md", ITEM=args.item, CREW=crew_table(p, args.item)), encoding="utf-8")
+        print(f"wrote {path}")
+    elif not re.search(r"^## Crew\s*$", path.read_text(encoding="utf-8"), re.M):
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write("\n## Crew\n\n" + crew_table(p, args.item) + "\n")
+        print(f"added a Crew table to {path}")
+    checks = plan_checks(p, args.item)
+    if args.approve:
+        failed = [t for ok, t in checks[:2] if not ok]
+        if failed:
+            print(f"refused: the plan of {args.item} cannot be approved yet")
+            for t in failed:
+                print("MISSING", t)
+            sys.exit(1)
+        p.meta.setdefault("plans", {})[args.item] = {"date": today(), "crew": crew_sig(plan_crew(p, args.item))}
+        p.save()
+        log_event(p, "build", f"plan and crew of {args.item} approved by the owner", item=args.item)
+        print(f"{args.item}: plan and crew approved")
+        return
+    for r in plan_crew(p, args.item):
+        print(f"{r['role']}: {r['agent']} ({r['model']})")
+    for ok, text in checks:
+        print(("PASS   " if ok else "OPEN   ") + text)
 
 
 def next_stage(stage):
@@ -399,6 +507,8 @@ def next_move(p):
         if nxt == "designing" and fields(p.read("design/system.md")).get("Status") != "approved":
             return "/chef:design system", "set the shared look before designing screens"
         return f"{STARTED_BY[nxt]} {item}", ("first: " + failed[0]) if failed else f"move {item} to {nxt}"
+    if stage == "building" and plan_waits(p, item):
+        return f"/chef:approve {item}", f"the plan and crew of {item} wait for your yes"
     if not failed:
         return f"/chef:approve {item}", f"{item} is ready to be {nxt}: say yes or no"
     if stage == "discovering" and item == "mvp":
@@ -413,6 +523,8 @@ def next_move(p):
 def waiting_on_owner(p):
     out = [f"{d['id']}: {d['title']} (decision)" for d in p.items("D") if d.get("Status") == "proposed"]
     for item in p.open_items():
+        if p.stage(item) == "building" and plan_waits(p, item):
+            out.append(f"{item}: plan and crew to approve (/chef:approve {item})")
         nxt = next_stage(p.stage(item))
         if nxt and nxt not in STARTED_BY and all(ok for ok, _ in move_checks(p, item, nxt)):
             out.append(f"{item}: ready to be {nxt} (/chef:approve {item})")
@@ -467,6 +579,9 @@ def cmd_log(args):
         raise SystemExit("--phase needs --item (mvp or a feature id)")
     if (args.agent or args.role) and not args.phase:
         raise SystemExit("--agent and --role need --phase (the build step the agent works in)")
+    if args.phase and args.phase != "PLAN" and p.stage(args.item) == "building" and not all(ok for ok, _ in plan_checks(p, args.item)):
+        raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet; nothing runs after PLAN until "
+                         f"the owner says yes (/chef:approve {args.item})")
     log_event(p, args.kind, args.text, item=args.item, phase=args.phase, slice=args.slice,
               round=args.round, tests=args.tests, command=args.command, agent=args.agent, role=args.role,
               model=args.model, status=args.status if args.agent else None)
@@ -1007,6 +1122,8 @@ def closer(item, target, text):
         return "/chef:design system"
     if text.startswith("the MVP is shipped"):
         return "/chef:build mvp"
+    if text.startswith("plan and crew approved"):
+        return f"/chef:approve {item}"
     if item == "mvp" and target == "discovering":
         return "/chef:vision"
     m = re.search(r"MVP topics covered \(not yet: ([a-z0-9-]+)", text)
@@ -1041,52 +1158,61 @@ def item_state(p, i, feats, adopted):
 
 
 def build_state(p, item, acts):
-    """The build of one item: the six steps, progress, and every role with its agent."""
+    """The build of one item: its plan and crew, the six steps, progress, and every role with its agent."""
     mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
     out = {"item": item, "title": "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}", "started": bool(mine)}
-    if not mine:
-        return out
-    cur = mine[0]
-    at = PHASES.index(cur["phase"])
-    start = {}                                      # each step's first event (mine is newest first)
-    for e in mine:
-        start[e["phase"]] = e.get("t", "")
-    out["steps"] = [{"key": ph, "name": PHASE_WORDS[ph], "info": PHASE_INFO[ph][0], "who": PHASE_INFO[ph][1],
-                     "state": "done" if i < at else "now" if i == at else "next", "start": start.get(ph, "")}
-                    for i, ph in enumerate(PHASES)]
-    m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
-    out["slice"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
-    out["round"], out["tests"] = cur.get("round"), cur.get("tests")
+    checks = plan_checks(p, item)
+    out["plan"] = {"approved": all(ok for ok, _ in checks), "waits": plan_waits(p, item),
+                   "checks": [{"ok": ok, "text": t, "command": "" if ok else closer(item, "shipped", t)} for ok, t in checks]}
+    cur = mine[0] if mine else None
+    if cur:
+        at = PHASES.index(cur["phase"])
+        start = {}                                  # each step's first event (mine is newest first)
+        for e in mine:
+            start[e["phase"]] = e.get("t", "")
+        out["steps"] = [{"key": ph, "name": PHASE_WORDS[ph], "info": PHASE_INFO[ph][0], "who": PHASE_INFO[ph][1],
+                         "state": "done" if i < at else "now" if i == at else "next", "start": start.get(ph, "")}
+                        for i, ph in enumerate(PHASES)]
+        m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
+        out["slice"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
+        out["round"], out["tests"] = cur.get("round"), cur.get("tests")
     latest = {}                                     # every agent's latest event, newest first
     for e in mine:
         if e.get("agent") and e["agent"] not in latest:
             latest[e["agent"]] = e
-    toolset = {}
-    try:
-        toolset = json.loads(p.read("toolset.json") or "{}")
-    except ValueError:
-        pass
-    reviewer = (toolset.get("ecc") or {}).get("reviewer") if isinstance(toolset.get("ecc"), dict) else None
+    reviewer = stack_reviewer(p)
+    planned = {}                                    # role -> its rows in the plan's crew
+    for r in plan_crew(p, item):
+        planned.setdefault(r["role"], []).append(r)
     by_role = {}
     for e in latest.values():
         by_role.setdefault(role_of(e), []).append(e)
 
-    def member(role, does, agent, e):
+    def member(role, does, agent, e, model=""):
         state = e.get("status", "working") if e else "not started"
         if e and state == "working" and e["phase"] != cur["phase"]:
             state = "done"
         since = min((x.get("t", "") for x in mine if e and x.get("agent") == agent and x.get("phase") == e["phase"]), default="")
-        return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model", ""), "state": state,
+        return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model") or model, "state": state,
                 "doing": e["text"] if e and state == "working" else "", "t": e["t"] if e and state == "working" else "",
                 "last": e["text"] if e else "", "since": since, "at": (e or {}).get("t", "")}
 
+    def clean(v):
+        return "" if v in ("", "-") else v
+
     team = []
-    for role, (default, does) in ROLES.items():
-        agents = by_role.get(role)
-        team += ([member(role, does, e["agent"], e) for e in agents] if agents else
-                 [member(role, does, reviewer if role == "Language reviewer" and reviewer else default, None)])
+    roles = crew_roles(p, item) + [r for r in planned if r not in ROLES]
+    for role in roles:
+        default, does = ROLES.get(role, ("", "called in by the planner"))
+        rows = planned.get(role) or [{"agent": reviewer if role == "Language reviewer" and reviewer else default, "model": ""}]
+        logged = by_role.get(role, [])
+        names = {e["agent"] for e in logged}
+        team += [member(role, does, e["agent"], e, next((clean(r["model"]) for r in rows if r["agent"] == e["agent"]), ""))
+                 for e in logged]
+        team += [member(role, does, r["agent"], None, clean(r["model"])) for r in rows
+                 if clean(r["agent"]) and r["agent"] not in names and (not logged or role in planned)]
     for role, agents in by_role.items():
-        if role not in ROLES and role not in ("Chef", "Reviewer"):
+        if role not in roles and role not in ("Chef", "Reviewer"):
             team += [member(role, "called in when needed", e["agent"], e) for e in agents]
     out["team"] = team
     out["trail"] = [{k: e.get(k, "") for k in ("t", "phase", "agent", "status", "text")} for e in mine[:60]]
@@ -1340,6 +1466,9 @@ def main(argv=None):
     s = sub.add_parser("stage")
     s.add_argument("item")
     s.add_argument("to", nargs="?", choices=STAGES)
+    s = sub.add_parser("plan")
+    s.add_argument("item")
+    s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
     for name in ("next", "status", "check"):
         sub.add_parser(name)
     s = sub.add_parser("dashboard")
@@ -1353,7 +1482,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)

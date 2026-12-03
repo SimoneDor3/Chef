@@ -167,10 +167,12 @@
     var cur = b && b.started ? b.steps.filter(function (x) { return x.state === "now"; })[0] : null;
     if (cur) {
       head = html`${name(sel)} is in <em>${cur.name}</em>`;
-      sub = crew.length ? plural(crew.length, "agent") + " working" : "no agent is working right now";
+      sub = crew.length ? plural(crew.length, "agent") + " working" : b.plan.waits ? "the plan and its crew wait for your yes"
+        : "no agent is working right now";
     } else if (b) {
       head = html`${name(sel)} is <em>building</em>`;
-      sub = "the steps appear as the agents log them";
+      sub = b.plan.waits ? "the plan and its crew wait for your yes" : !b.plan.approved ? "the planner is writing the plan and choosing the crew"
+        : "the steps appear as the agents log them";
     } else {
       head = html`${name(sel)} is at <em>${it.label}</em>`;
       sub = it.hint;
@@ -209,7 +211,8 @@
   function Crew(p) {
     var team = p.b.team.slice().sort(function (a, b) { return ORDER[a.state] - ORDER[b.state]; });
     var on = team.filter(function (m) { return m.state !== "not started"; }), off = team.filter(function (m) { return m.state === "not started"; });
-    return html`<section class="block" aria-labelledby="crew-h"><h2 id="crew-h">Crew <small>${plural(working(p.b).length, "agent")} working</small></h2>
+    var plan = p.b.plan, flag = plan.waits ? "waiting for your yes" : plan.approved ? "approved by you" : "being chosen by the planner";
+    return html`<section class="block" aria-labelledby="crew-h"><h2 id="crew-h">Crew <small>${flag}${p.b.started ? " · " + plural(working(p.b).length, "agent") + " working" : ""}</small></h2>
       <ul class="crew" role="list">${on.map(function (m, i) {
         return html`<li key=${m.agent + i} class=${m.state.replace(/ /g, "-")}>
           <span class="who"><span class="avatar" aria-hidden="true">${initials(m.role)}</span><span class="wn"><code>${m.agent}</code><span class="role">${m.role} · ${m.model}</span></span></span>
@@ -217,7 +220,7 @@
           <span class="when">${m.state === "working" ? "working for " + span(secs(m.since, p.now)) : m.state + " " + ago(m.at, p.now)}</span>
         </li>`;
       })}</ul>
-      ${off.length ? html`<p class="muted small">Not started yet: ${off.map(function (m) { return m.role + " (" + m.agent + ")"; }).join(", ")}.</p>` : null}
+      ${off.length ? html`<p class="muted small">Not started yet: ${off.map(function (m) { return m.role + " (" + m.agent + (m.model ? ", " + m.model : "") + ")"; }).join(", ")}.</p>` : null}
     </section>`;
   }
 
@@ -270,8 +273,9 @@
     return html`<div class="wrap livegrid">
       <div class="maincol">
         <${Problems} s=${s} />
-        ${b && b.started ? html`<${Crew} b=${b} now=${p.now} /><${Trail} b=${b} />`
-          : b ? html`<p class="empty block">The build has started. Its steps, crew and timeline appear as the agents log their work.</p>` : null}
+        ${b ? html`<${Crew} b=${b} now=${p.now} />` : null}
+        ${b && b.started ? html`<${Trail} b=${b} />`
+          : b ? html`<p class="empty block">Steps and the timeline appear as the agents log their work.</p>` : null}
         <${Gate} it=${it} />
         <${About} it=${it} />
       </div>

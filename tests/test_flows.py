@@ -38,6 +38,13 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(code, 0, f"{argv}: {out}")
         return out
 
+    def approve_plan(self, item):
+        """The planner writes the plan, fills a model for every role, and the owner says yes."""
+        self.assertEqual(self.cmd("plan", item)[0], 0)
+        path = self.root / "build" / item / "plan.md"
+        path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", path.read_text(), flags=re.M))
+        self.assertEqual(self.cmd("plan", item, "--approve")[0], 0)
+
     def detect(self):
         return self.cmd("detect", "--project", str(self.project))[1].splitlines()[0]
 
@@ -162,6 +169,7 @@ class FlowTest(unittest.TestCase):
         meta = json.loads((self.root / "product.json").read_text())
         meta["stages"][fid] = "building"
         (self.root / "product.json").write_text(json.dumps(meta))
+        self.approve_plan(fid)
         self.ok("log", "Reviewing slice 2", "--kind", "build", "--item", fid, "--phase", "REVIEW",
                 "--slice", "2/4", "--round", "2", "--tests", "9/9")
         s = chef.dashboard_state(chef.Product(self.dir))
@@ -190,6 +198,7 @@ class FlowTest(unittest.TestCase):
         (self.root / "toolset.json").write_text('{"ecc": {"reviewer": "python-reviewer"}}')
         b = ("--kind", "build", "--item", fid)
         self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done")
+        self.approve_plan(fid)
         self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
         self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
         self.assertEqual(self.cmd("log", "x", *b, "--agent", "planner")[0], 1)     # an agent needs a step
@@ -207,6 +216,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(team["silent-failure-hunter"]["doing"], "Second opinion")
         self.assertEqual(team["silent-failure-hunter"]["role"], "Extra reviewer")
         self.assertIn("python-reviewer", team)                                    # from toolset.json
+        self.assertEqual((team["builder"]["state"], team["builder"]["model"]), ("not started", "sonnet"))  # from the crew
         self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
         self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
         self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
@@ -273,12 +283,48 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # no build summary yet
         (self.root / "build" / "mvp").mkdir(parents=True)
         (self.root / "build" / "mvp" / "summary.md").write_text("# Build summary\n")
+        self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # the crew is not approved yet
+        self.approve_plan("mvp")
+        self.assertIn("UI reviewer", (self.root / "build" / "mvp" / "plan.md").read_text())  # the MVP has a screen
         self.ok("stage", "mvp", "shipped")
         fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], f"/chef:discover {fid}")
         self.assertEqual(self.cmd("check")[0], 0)
         self.assertEqual(self.detect(), "continue")
         self.ok("dashboard")
+
+    def test_crew_is_decided_in_the_plan_and_approved_by_the_owner(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"].update({"mvp": "shipped", fid: "building"})
+        (self.root / "product.json").write_text(json.dumps(meta))
+        fill_sections(self.root / "vision.md")
+        b = ("--kind", "build", "--item", fid)
+        self.ok("log", "Planning", *b, "--phase", "PLAN", "--agent", "planner")             # PLAN runs before the yes
+        self.assertEqual(self.cmd("log", "Tests", *b, "--phase", "TESTS", "--agent", "tdd-guide")[0], 1)
+        self.ok("plan", fid)
+        path = self.root / "build" / fid / "plan.md"
+        self.assertNotIn("UI reviewer", path.read_text())                                   # no screens, no UI reviewer
+        path.unlink()
+        (self.root / "design").mkdir(exist_ok=True)
+        (self.root / "design" / "export.md").write_text(f"# Export\n\n| Field | Value |\n|---|---|\n| Item | {fid} |\n| Status | approved |\n")
+        self.ok("plan", fid)
+        self.assertIn("| UI reviewer | a11y-architect | - |", path.read_text())            # the item has screens
+        self.assertEqual(self.cmd("plan", fid, "--approve")[0], 1)                          # no model chosen yet
+        path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", path.read_text(), flags=re.M))
+        p = chef.Product(self.dir)
+        self.assertEqual(chef.next_move(p), (f"/chef:approve {fid}", f"the plan and crew of {fid} wait for your yes"))
+        self.assertIn(f"{fid}: plan and crew to approve (/chef:approve {fid})", chef.waiting_on_owner(p))
+        build = chef.dashboard_state(p)["builds"][0]
+        self.assertTrue(build["plan"]["waits"])
+        self.assertIn("UI reviewer", [m["role"] for m in build["team"]])
+        self.ok("plan", fid, "--approve")
+        self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "tdd-guide")             # now the build runs
+        path.write_text(path.read_text().replace("| Builder | builder | sonnet |", "| Builder | builder | haiku |"))
+        self.assertEqual(self.cmd("log", "Code", *b, "--phase", "BUILD", "--agent", "builder")[0], 1)  # crew changed
+        self.assertIn("the crew changed since", self.ok("plan", fid))
+        self.assertEqual(chef.role_of({"agent": "a11y-architect"}), "UI reviewer")
 
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')
