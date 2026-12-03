@@ -145,31 +145,39 @@ the build summary in `build/<item>/summary.md`.
 
 ## The dashboard
 
-A small local app, readable by someone who has never heard of a software factory. It is a tool to
-act from: each fact appears once, in the place where the owner acts on it. A side rail holds the
-product name, the five screens and whether the page is live; on a phone it becomes a top bar.
+A small local web app that answers three questions at a glance: what is happening right now,
+where the work is in the pipeline, and what the owner has to do. Each fact appears once. A top
+bar holds the product name, three screens, whether the page is live and when it last changed,
+and the theme and colour switches.
 
-1. **Today** (the default): **your turn**, an ordered list: the next move first (the command, why,
-   a copy button), then everything else waiting on the owner, each with its command; **on the
-   line**, the build at a glance; the stage pipeline with counts; the latest activity.
-2. **Build** (for each item being built): the six steps (plan, tests first, build, verify, review,
-   done) drawn as stations on a line, with the agents at work sitting on their station; the current
-   step explained with who does it; slice, review round and tests passing; **the team**: one row per
-   role and agent, with its model, whether it is working, done, waiting or failed, and what it is
-   doing now (the stack's reviewer from `toolset.json`).
-3. **Board**: one row per stage in plain words, with its items and their goal. Opening an item
-   shows its stage, its goal, the MVP's features, and each check left before its next stage with
-   the command that closes it.
-4. **Decisions**: decisions waiting on the owner (with the questions they answer), open questions
-   by topic (blocking first), decided, topics with their progress.
-5. **Activity**: what Chef and its agents did, newest first.
+1. **Live** (the default):
+   - **Your move**, a dark band across the top: the next command with a copy button, why, and
+     how many other things wait on the owner.
+   - **Now**, one sentence of what is happening ("F-002 is in Review: 3 agents working"), with
+     slice, review round, tests passing, and how long ago the last thing happened.
+   - **The pipeline**: the seven stages as one track, every item placed in its stage. The
+     selected item (the one being built, else the focus) lights up its stage and the stages
+     behind it. Choosing an item selects it.
+   - **The stage detail** of the selected item. While building: the six steps (plan, tests
+     first, build, verify, review, done) as a track with how long each took and how long the
+     current one has been running; **the crew**, one tile per agent (working first) with its
+     role, model, what it is doing and for how long; the build's own timeline. In any other
+     stage: what the stage means, and each check left before the next stage with the command
+     that closes it (the MVP also lists its features).
+   - **The feed** beside it (below it on a phone): everything Chef and its agents log, newest
+     first; what arrives while the page is open is marked new.
+2. **Decisions**: decisions waiting on the owner, with the questions they answer and the command
+   to settle them; every topic with its progress and its open questions (blocking first, each
+   opens to its context); what was decided.
+3. **Log**: the full activity, by day, filtered by kind (build, decisions, questions, features,
+   notes).
 
-Look: a deep green rail, saffron only for what is the owner's turn, green for work in progress;
-status is a coloured word with a dot; no stat tiles, no small capital labels above headings, no
-cards inside cards, drawn icons. System fonts. Light and dark themes (auto follows the system),
-and four colours for the rail and work in progress: Herb (green, the default), Ocean, Plum and
-Slate. Saffron stays the owner's turn and red stays a problem in every colour. Both choices are
-remembered in the browser.
+Look: paper and ink, rules instead of boxes, large plain headings, numbers and ids in a
+monospace face. One colour means live and in progress; the owner's move is the dark band with
+saffron; red is a problem. While agents work, the live dot pulses and the browser tab shows the
+step (motion stops when the system asks for less). Light and dark themes (auto follows the
+system), and four colours for live and in progress: Herb (green, the default), Ocean, Plum and
+Slate. Both choices are remembered in the browser.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,

@@ -193,7 +193,14 @@ class FlowTest(unittest.TestCase):
         self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
         self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
         self.assertEqual(self.cmd("log", "x", *b, "--agent", "planner")[0], 1)     # an agent needs a step
-        team = {m["agent"]: m for m in chef.dashboard_state(chef.Product(self.dir))["builds"][0]["team"]}
+        build = chef.dashboard_state(chef.Product(self.dir))["builds"][0]
+        team = {m["agent"]: m for m in build["team"]}
+        steps = {st["key"]: st for st in build["steps"]}
+        self.assertTrue(steps["PLAN"]["start"] <= steps["TESTS"]["start"])       # when each step began, for durations
+        self.assertEqual(steps["VERIFY"]["start"], "")
+        self.assertEqual(team["planner"]["last"], "Plan ready")                  # done agents keep their last word
+        self.assertTrue(team["tdd-guide"]["since"])                              # how long it has been working
+        self.assertEqual([e["text"] for e in build["trail"]], ["Second opinion", "Writing tests", "Plan ready"])
         self.assertEqual((team["planner"]["model"], team["planner"]["state"], team["planner"]["doing"]), ("opus", "done", ""))
         self.assertEqual((team["tdd-guide"]["model"], team["tdd-guide"]["state"]), ("sonnet", "working"))
         self.assertEqual(team["tdd-guide"]["doing"], "Writing tests")             # what it is doing now
