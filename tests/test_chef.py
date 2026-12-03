@@ -314,17 +314,15 @@ class ChefTest(unittest.TestCase):
     def test_dashboard_has_a_theme_switch(self):
         self.cmd("dashboard")
         page = (self.root / "dashboard.html").read_text()
-        self.assertIn("cycleTheme", page)
-        self.assertIn('prefers-color-scheme: dark', page)
-        self.assertIn(':root[data-theme="dark"]', page)
-        self.assertIn("localStorage", page)
-        for accent in ("ocean", "plum", "slate"):           # colours: in the CSS, the app and the early script
-            self.assertIn(f':root[data-accent="{accent}"]', page)
-            self.assertIn(f"a==='{accent}'", page)
+        self.assertIn("toggleTheme", page)
+        self.assertIn(':root[data-theme="light"]', page)                   # dark by default, light on request
+        self.assertIn("localStorage.getItem('chef-theme')==='light'", page)  # restored before the first paint
+        self.assertNotIn("data-accent", page)                               # only light and dark
         css = (chef.DASH / "app.css").read_text()
-        dark = re.findall(r'data-theme="(?:light"\]\)|dark"\])\{(--ground:[^}]*)\}', css)
-        self.assertEqual(len(dark), 2)
-        self.assertEqual(dark[0], dark[1])                  # the two dark palettes stay identical
+        dark = re.search(r":root\{color-scheme:dark;([^}]*)\}", css).group(1)
+        light = re.search(r':root\[data-theme="light"\]\{color-scheme:light;([^}]*)\}', css).group(1)
+        names = lambda block: sorted(re.findall(r"(--[a-z-]+):", block))
+        self.assertEqual(names(dark), names(light))                         # every colour defined in both themes
 
     # -------------------------------------------------------------- deps and settings
     def test_deps_reports_missing(self):

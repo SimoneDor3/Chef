@@ -8,8 +8,10 @@
   var ICONS = {
     check: "M5 12.5l4.5 4.5L19 7",
     copy: "M9 9h10v10H9zM5 15V5h10",
-    theme: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
-    arrow: "M5 12h14M13 6l6 6-6 6"
+    moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+    sun: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8",
+    arrow: "M5 12h14M13 6l6 6-6 6",
+    cross: "M7 7l10 10M17 7L7 17"
   };
   var ORDER = { working: 0, failed: 1, waiting: 2, done: 3, "not started": 4 };
   var announce = function () {};
@@ -70,6 +72,8 @@
   function name(id) { return id === "mvp" ? "The MVP" : id; }
   function buildOf(s, id) { return s.builds.filter(function (b) { return b.item === id; })[0]; }
   function working(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "working"; }) : []; }
+  function failed(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "failed"; }) : []; }
+  function initials(role) { return role.split(" ").map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase(); }
   function Dot(p) { return html`<span class=${"dot " + (p.on ? "on" : "")} aria-hidden="true"></span>`; }
 
   function Problems(p) {
@@ -80,31 +84,90 @@
     return html`<p class="alert"><b>The product files need a fix:</b> ${s.problems[0]}${more}. <code>chef.py check</code> lists them all.</p>`;
   }
 
-  /* ---------------------------------------------------------------- your move */
-  function YourMove(p) {
+  /* ---------------------------------------------------------------- the flow: nodes on a line.
+     A node is reached (done) or current (here); the line fills up to the current node and a light
+     runs along it. On a phone the pipeline turns vertical. */
+  function Flow(p) {
+    var here = p.nodes.map(function (n) { return n.state; }).indexOf("here");
+    return html`<ol class=${"flow " + p.cls + (p.busy ? " busy" : "")} role="list" aria-label=${p.label} style=${"--n:" + p.nodes.length}>${p.nodes.map(function (n, i) {
+      var cls = n.state + (i > 0 && i <= here ? " in-on" : "") + (i < here ? " out-on" : "");
+      return html`<li key=${n.key} class=${cls} style=${"--i:" + i} aria-current=${n.state === "here" ? "step" : null}>
+        <span class="disc" aria-hidden="true">${n.disc}</span>
+        <span class="nbody"><span class="lbl">${n.label}</span>${n.meta ? html`<span class="meta">${n.meta}</span>` : null}${n.extra || null}</span>
+      </li>`;
+    })}</ol>`;
+  }
+
+  function PipelineFlow(p) {
+    var s = p.s, cur = s.items[p.sel].stage, at = s.board.map(function (st) { return st.stage; }).indexOf(cur);
+    var nodes = s.board.map(function (st, i) {
+      return {
+        key: st.stage, label: st.label, state: i < at ? "done" : i === at ? "here" : "ahead",
+        disc: html`<b>${st.items.length}</b>`,
+        extra: st.items.length ? html`<span class="chips">${st.items.map(function (id) {
+          var live = working(buildOf(s, id)).length, it = s.items[id];
+          return html`<a key=${id} href=${"#live/" + id} class=${"chip " + (id === p.sel ? "sel" : "")} aria-current=${id === p.sel ? "true" : null}
+            title=${it.title}>${live ? html`<${Dot} on=${true} />` : null}${id === "mvp" ? "MVP" : id}</a>`;
+        })}</span>` : null
+      };
+    });
+    return html`<${Flow} cls="pipeline" label="Pipeline stages" nodes=${nodes} busy=${p.busy} />`;
+  }
+
+  function BuildFlow(p) {
+    var b = p.b, st = b.steps, crew = working(b).concat(failed(b));
+    var nodes = st.map(function (x, i) {
+      var end = (st.slice(i + 1).filter(function (y) { return y.start; })[0] || {}).start, meta = "";
+      if (x.state === "done") meta = x.start && end ? "took " + span((Date.parse(end) - Date.parse(x.start)) / 1000) : "done";
+      if (x.state === "now") meta = x.start ? "running " + span(secs(x.start, p.now)) : "now";
+      return {
+        key: x.key, label: x.name, meta: meta, state: x.state === "now" ? "here" : x.state === "done" ? "done" : "ahead",
+        disc: x.state === "done" ? html`<${Icon} name="check" />` : html`<b>${i + 1}</b>`,
+        extra: x.state === "now" && crew.length ? html`<span class="agents">${crew.map(function (m, k) {
+          return html`<span key=${m.agent} class=${"agent " + m.state} style=${"--k:" + k} title=${m.agent + " (" + m.role + "): " + m.last}>
+            <span aria-hidden="true">${initials(m.role)}</span><span class="sr">${m.agent} ${m.state}</span></span>`;
+        })}</span>` : null
+      };
+    });
+    return html`<${Flow} cls="steps" label="Build steps" nodes=${nodes} busy=${working(b).length > 0} />`;
+  }
+
+  /* ---------------------------------------------------------------- the header */
+  function TopBar(p) {
+    var s = p.s, live = p.live, last = !s.fatal && s.activity[0];
+    var word = { snapshot: "Snapshot", connecting: "Connecting…", live: "Live", down: "Reconnecting…" }[live];
+    return html`<div class="bar">
+      <a class="brand" href="#live"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10M8 17h8v3H8zM8 17c-3-1-4.5-3.5-3.5-6S8 8 9 8.5C9.5 6 11 5 12 5s2.5 1 3 3.5c1-.5 3.5 0 4.5 2.5s-.5 5-3.5 6" /></svg><span>${s.name}</span></a>
+      <nav aria-label="Screens"><ul role="list">${VIEWS.map(function (v) {
+        var c = p.counts[v[0]];
+        return html`<li key=${v[0]}><a href=${"#" + v[0]} aria-current=${p.view === v[0] ? "page" : null}>${v[1]}${c ? html`<span class="n">${c}</span>` : null}</a></li>`;
+      })}</ul></nav>
+      <span class=${"live " + live} role="status" title=${live === "snapshot" ? "Written " + s.at + ". Run chef.py serve for a live page." : ""}><${Dot} on=${live === "live"} />${word}${live === "live" && last ? html`<span class="since">· ${ago(last.t, p.now)}</span>` : null}</span>
+      <button type="button" class="tool" onClick=${p.toggleTheme} aria-label=${p.theme === "light" ? "Switch to dark" : "Switch to light"}
+        title=${p.theme === "light" ? "Switch to dark" : "Switch to light"}><${Icon} name=${p.theme === "light" ? "moon" : "sun"} /></button>
+    </div>`;
+  }
+
+  function Move(p) {
     var s = p.s, rest = (s.todo || []).filter(function (t) { return t.command !== s.next.command; });
-    return html`<section class="band" aria-labelledby="move-h"><div class="wrap bandin">
-      <div class="move">
-        <h2 id="move-h">Your move</h2>
-        <${Command} text=${s.next.command} big=${true} />
-        <p>${s.next.why}</p>
-      </div>
+    return html`<section class="move" aria-labelledby="move-h">
+      <h2 id="move-h">Your move</h2>
+      <${Command} text=${s.next.command} big=${true} />
+      <p>${s.next.why}</p>
       ${rest.length ? html`<div class="waits"><h3>Also waiting on you</h3><ul role="list">${rest.slice(0, 3).map(function (t) {
         var ref = /^([DQ]-\d{3})/.exec(t.text);
         return html`<li key=${t.text}>${t.command ? html`<span>${t.text}</span><${Command} text=${t.command} />`
           : ref ? html`<a href=${"#decisions/" + ref[1]}>${t.text}</a>` : t.text}</li>`;
       })}</ul>${rest.length > 3 ? html`<a href="#decisions">${plural(rest.length - 3, "more")}</a>` : null}</div>` : null}
-    </div></section>`;
+    </section>`;
   }
 
-  /* ---------------------------------------------------------------- now: one sentence */
-  function Now(p) {
-    var s = p.s, sel = p.sel, it = s.items[sel], b = buildOf(s, sel), last = s.activity[0], crew = working(b), head, sub;
-    if (b && b.started) {
-      var cur = b.steps.filter(function (x) { return x.state === "now"; })[0];
+  function LiveHero(p) {
+    var s = p.s, sel = p.sel, it = s.items[sel], b = buildOf(s, sel), last = s.activity[0], crew = working(b), bad = failed(b), head, sub;
+    var cur = b && b.started ? b.steps.filter(function (x) { return x.state === "now"; })[0] : null;
+    if (cur) {
       head = html`${name(sel)} is in <em>${cur.name}</em>`;
-      var failed = b.team.filter(function (m) { return m.state === "failed"; }).length;
-      sub = html`${crew.length ? plural(crew.length, "agent") + " working" : "no agent is working right now"}${failed ? html`<span class="sep" aria-hidden="true">·</span><b class="bad">${plural(failed, "agent")} failed</b>` : null}`;
+      sub = crew.length ? plural(crew.length, "agent") + " working" : "no agent is working right now";
     } else if (b) {
       head = html`${name(sel)} is <em>building</em>`;
       sub = "the steps appear as the agents log them";
@@ -112,87 +175,50 @@
       head = html`${name(sel)} is at <em>${it.label}</em>`;
       sub = it.hint;
     }
-    return html`<header class="now">
-      <h1 tabindex="-1">${head}</h1>
-      <p class="nowsub">${crew.length ? html`<${Dot} on=${true} />` : null}${sub}${last ? html`<span class="sep" aria-hidden="true">·</span><span>last update <${Ago} t=${last.t} now=${p.now} /></span>` : null}</p>
-      ${b && b.started ? html`<${Facts} b=${b} />` : null}
-    </header>`;
+    return html`<div class="herobody">
+      <div class="headline">
+        <p class="kicker">${sel === "mvp" ? "The base of the product" : it.title}</p>
+        <h1 id="now-h" tabindex="-1">${head}</h1>
+        <p class="nowsub">${crew.length ? html`<${Dot} on=${true} />` : null}<span>${sub}</span>
+          ${bad.length ? html`<span class="sep" aria-hidden="true">·</span><b class="bad">${plural(bad.length, "agent")} failed</b>` : null}
+          ${last ? html`<span class="sep" aria-hidden="true">·</span><span>last update <${Ago} t=${last.t} now=${p.now} /></span>` : null}</p>
+        ${b && b.started ? html`<${Facts} b=${b} />` : null}
+      </div>
+      <${Move} s=${s} />
+      <div class="flows">
+        <h2 class="sr">Pipeline</h2>
+        <${PipelineFlow} s=${s} sel=${sel} busy=${crew.length > 0} />
+        ${cur ? html`<div class="buildflow"><h2 class="flowh">Build of ${name(sel)} <small>${cur.name}: ${cur.info}</small></h2>
+          <${BuildFlow} b=${b} now=${p.now} /></div>` : null}
+      </div>
+    </div>`;
   }
 
   function Facts(p) {
     var b = p.b;
     if (!b.slice && !b.round && !b.tests) return null;
     return html`<dl class="facts">
-      ${b.slice ? html`<div><dt>Slice</dt><dd><b>${b.slice[0]}</b> of ${b.slice[1]}<span class="bars" aria-hidden="true">${Array.from({ length: b.slice[1] }, function (_, k) {
+      ${b.slice ? html`<div><dt>Slice</dt><dd><b>${b.slice[0]}</b>/${b.slice[1]}<span class="bars" aria-hidden="true">${Array.from({ length: b.slice[1] }, function (_, k) {
         return html`<i key=${k} class=${k < b.slice[0] - 1 ? "done" : k === b.slice[0] - 1 ? "now" : ""}></i>`; })}</span></dd></div>` : null}
-      ${b.round ? html`<div><dt>Review round</dt><dd><b>${b.round}</b> of 3</dd></div>` : null}
+      ${b.round ? html`<div><dt>Review round</dt><dd><b>${b.round}</b>/3</dd></div>` : null}
       ${b.tests ? html`<div><dt>Tests passing</dt><dd><b>${b.tests}</b></dd></div>` : null}
     </dl>`;
   }
 
-  /* ---------------------------------------------------------------- the pipeline */
-  function Pipeline(p) {
-    var s = p.s, here = s.board.map(function (st) { return st.stage; }).indexOf(s.items[p.sel].stage);
-    return html`<section aria-labelledby="pipe-h" class="block">
-      <h2 id="pipe-h">Pipeline <small>${plural(s.summary.items, "item")}, ${s.summary.shipped} shipped${s.dropped ? ", " + s.dropped + " dropped" : ""}. Choose one to see its stage.</small></h2>
-      <ol class="pipe" role="list">${s.board.map(function (st, i) {
-        var cls = i < here ? "past" : i === here ? "here" : "ahead";
-        return html`<li key=${st.stage} class=${cls} aria-current=${i === here ? "step" : null}>
-          <span class="sname">${st.label}</span>
-          <span class="shint">${st.hint}</span>
-          <span class="chips">${st.items.map(function (id) {
-            var it = s.items[id], live = working(buildOf(s, id)).length;
-            return html`<a key=${id} href=${"#live/" + id} class=${"chip " + (id === p.sel ? "sel" : "")} aria-current=${id === p.sel ? "true" : null}
-              title=${it.title}>${live ? html`<${Dot} on=${true} />` : null}<b>${id === "mvp" ? "MVP" : id}</b>${id === "mvp" ? null : html`<span class="ct">${it.title}</span>`}</a>`;
-          })}</span>
-        </li>`;
-      })}</ol>
-    </section>`;
-  }
-
-  /* ---------------------------------------------------------------- stage detail */
-  function Detail(p) {
-    var s = p.s, it = s.items[p.sel], b = buildOf(s, p.sel);
-    return html`<section aria-labelledby="detail-h" class="block detail">
-      <h2 id="detail-h" tabindex="-1">${it.id === "mvp" ? "The MVP" : html`<code class="id">${it.id}</code> ${it.title}`}</h2>
-      <p class="goal"><span class="stage">${it.label}</span>${it.hint}.${it.id !== "mvp" && it.goal ? " " + it.goal : ""}</p>
-      ${it.features && it.features.length ? html`<p class="feats">Features: ${it.features.map(function (f, i) {
-        return html`${i ? ", " : ""}<a href=${"#live/" + f.id}><code class="id">${f.id}</code> ${f.title}</a>`; })}</p>` : null}
-      ${b && b.started ? html`<${Steps} b=${b} now=${p.now} /><${Crew} b=${b} now=${p.now} /><${Trail} b=${b} />`
-        : b ? html`<p class="empty">The build has started. Its steps, crew and timeline appear here as the agents log their work.</p>` : null}
-      <${Gate} it=${it} />
-    </section>`;
-  }
-
-  function Steps(p) {
-    var st = p.b.steps, cur = st.filter(function (x) { return x.state === "now"; })[0];
-    return html`<div class="sub"><h3>Build steps</h3>
-      <ol class="steps" role="list">${st.map(function (x, i) {
-        var end = (st.slice(i + 1).filter(function (y) { return y.start; })[0] || {}).start, meta = "";
-        if (x.state === "done") meta = x.start && end ? "took " + span((Date.parse(end) - Date.parse(x.start)) / 1000) : "done";
-        if (x.state === "now") meta = x.start ? "running " + span(secs(x.start, p.now)) : "now";
-        return html`<li key=${x.key} class=${x.state} aria-current=${x.state === "now" ? "step" : null}>
-          <span class="bar" aria-hidden="true"></span>
-          <b>${x.name}</b><span class="meta">${meta}</span>
-        </li>`;
-      })}</ol>
-      <p class="stepnote"><b>${cur.name}:</b> ${cur.info} <span class="muted">Who: ${cur.who}.</span></p></div>`;
-  }
-
+  /* ---------------------------------------------------------------- below the header */
   function Crew(p) {
     var team = p.b.team.slice().sort(function (a, b) { return ORDER[a.state] - ORDER[b.state]; });
     var on = team.filter(function (m) { return m.state !== "not started"; }), off = team.filter(function (m) { return m.state === "not started"; });
-    return html`<div class="sub"><h3>Crew <small>${plural(working(p.b).length, "agent")} working</small></h3>
+    return html`<section class="block" aria-labelledby="crew-h"><h2 id="crew-h">Crew <small>${plural(working(p.b).length, "agent")} working</small></h2>
       <ul class="crew" role="list">${on.map(function (m, i) {
         return html`<li key=${m.agent + i} class=${m.state.replace(/ /g, "-")}>
-          <span class="who"><${Dot} on=${m.state === "working"} /><code>${m.agent}</code><span class="model">${m.model}</span></span>
-          <span class="role">${m.role}</span>
+          <span class="who"><span class="avatar" aria-hidden="true">${initials(m.role)}</span><span class="wn"><code>${m.agent}</code><span class="role">${m.role} · ${m.model}</span></span></span>
           <span class="doing">${m.last}</span>
           <span class="when">${m.state === "working" ? "working for " + span(secs(m.since, p.now)) : m.state + " " + ago(m.at, p.now)}</span>
         </li>`;
       })}</ul>
       ${off.length ? html`<p class="muted small">Not started yet: ${off.map(function (m) { return m.role + " (" + m.agent + ")"; }).join(", ")}.</p>` : null}
-    </div>`;
+    </section>`;
   }
 
   function Trail(p) {
@@ -201,24 +227,32 @@
       return html`<li key=${e.t + i} class=${e.status}><time datetime=${e.t}>${clock(e.t)}</time><span class="tag">${e.phase.toLowerCase()}</span>
         <span class="tx">${e.text} <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span></span></li>`;
     }
-    return html`<div class="sub"><h3>Build timeline <small>newest first</small></h3>
+    return html`<section class="block" aria-labelledby="trail-h"><h2 id="trail-h">Build timeline <small>newest first</small></h2>
       <ol class="feed" role="list">${first.map(row)}</ol>
       ${more.length ? html`<details class="more"><summary>${more.length} earlier ${more.length === 1 ? "entry" : "entries"}</summary><ol class="feed" role="list">${more.map(row)}</ol></details>` : null}
-    </div>`;
+    </section>`;
   }
 
   function Gate(p) {
     var it = p.it;
-    if (!it.next) return html`<p class="muted">Shipped: nothing left.</p>`;
+    if (!it.next) return html`<section class="block"><h2>Shipped</h2><p class="muted">Nothing left.</p></section>`;
     var left = it.checks.filter(function (c) { return !c.ok; }).length;
-    return html`<div class="sub"><h3>${left ? "Before " + it.next : "Ready for " + it.next} <small>${it.checks.length - left} of ${it.checks.length} done</small></h3>
+    return html`<section class="block" aria-labelledby="gate-h"><h2 id="gate-h">${left ? "Before " + it.next : "Ready for " + it.next} <small>${it.checks.length - left} of ${it.checks.length} done</small></h2>
       <ul class="gate" role="list">${it.checks.map(function (c) {
         return html`<li key=${c.text} class=${c.ok ? "ok" : "todo"}><span class="tick" aria-hidden="true">${c.ok ? html`<${Icon} name="check" />` : null}</span>
           <span class="sr">${c.ok ? "Done: " : "To do: "}</span><span class="ct">${c.text}</span>${c.command ? html`<${Command} text=${c.command} />` : null}</li>`;
-      })}</ul></div>`;
+      })}</ul></section>`;
   }
 
-  /* ---------------------------------------------------------------- the feed */
+  function About(p) {
+    var it = p.it;
+    return html`<section class="block" aria-labelledby="about-h"><h2 id="about-h">About ${it.id === "mvp" ? "the MVP" : it.id}</h2>
+      <p class="goal"><span class="stage">${it.label}</span>${it.hint}.${it.id !== "mvp" && it.goal ? " " + it.goal : ""}</p>
+      ${it.features && it.features.length ? html`<p class="feats">Features: ${it.features.map(function (f, i) {
+        return html`${i ? ", " : ""}<a href=${"#live/" + f.id}><code class="id">${f.id}</code> ${f.title}</a>`; })}</p>` : null}
+    </section>`;
+  }
+
   function key(e) { return (e.t || "") + "|" + e.text; }
   function Feed(p) {
     if (!p.items.length) return html`<p class="empty">Nothing yet. What Chef and its agents do appears here as it happens.</p>`;
@@ -231,23 +265,21 @@
     })}</ol>`;
   }
 
-  function Live(p) {
-    var s = p.s, sel = p.sel;
-    return html`<div>
-      <${YourMove} s=${s} />
-      <div class="wrap livegrid">
-        <div class="maincol">
-          <${Problems} s=${s} />
-          <${Now} s=${s} sel=${sel} now=${p.now} />
-          <${Pipeline} s=${s} sel=${sel} />
-          <${Detail} s=${s} sel=${sel} now=${p.now} />
-        </div>
-        <aside class="feedcol" aria-labelledby="feed-h">
-          <h2 id="feed-h">Feed${s.served ? html` <small>as it happens</small>` : null}</h2>
-          <${Feed} items=${s.activity.slice(0, 40)} now=${p.now} fresh=${p.fresh} />
-          ${s.activity.length > 40 ? html`<a class="go" href="#log">Full log <${Icon} name="arrow" /></a>` : null}
-        </aside>
+  function LiveBody(p) {
+    var s = p.s, it = s.items[p.sel], b = buildOf(s, p.sel);
+    return html`<div class="wrap livegrid">
+      <div class="maincol">
+        <${Problems} s=${s} />
+        ${b && b.started ? html`<${Crew} b=${b} now=${p.now} /><${Trail} b=${b} />`
+          : b ? html`<p class="empty block">The build has started. Its steps, crew and timeline appear as the agents log their work.</p>` : null}
+        <${Gate} it=${it} />
+        <${About} it=${it} />
       </div>
+      <aside class="feedcol" aria-labelledby="feed-h">
+        <h2 id="feed-h">Feed${s.served ? html` <small>as it happens</small>` : null}</h2>
+        <${Feed} items=${s.activity.slice(0, 40)} now=${p.now} fresh=${p.fresh} />
+        ${s.activity.length > 40 ? html`<a class="go" href="#log">Full log <${Icon} name="arrow" /></a>` : null}
+      </aside>
     </div>`;
   }
 
@@ -263,9 +295,7 @@
         <p>${q.context || "No context written."}</p></details>`;
     }
     return html`<div class="wrap page">
-      <h1 tabindex="-1">Decisions</h1>
-      <p class="lede">${plural(s.proposed.length, "decision")} waiting on you · ${plural(s.summary.open, "open question")}${s.summary.blocking ? ", " + s.summary.blocking + " blocking" : ""} · ${s.accepted_total} decided</p>
-      <section aria-labelledby="w-h" class="block"><h2 id="w-h">Waiting on you</h2>
+      <section aria-labelledby="w-h" class="block first"><h2 id="w-h">Waiting on you</h2>
         ${s.proposed.length ? s.proposed.map(function (d) {
           var cmd = s.next.why.indexOf(d.id) === 0 ? s.next.command : "";
           return html`<article class="ask" key=${d.id} id=${d.id}>
@@ -297,22 +327,16 @@
   /* ---------------------------------------------------------------- log */
   var KINDS = [["all", "All"], ["build", "Build"], ["decision", "Decisions"], ["question", "Questions"], ["feature", "Features"], ["note", "Notes"]];
   function Log(p) {
-    var f = useState("all"), kind = f[0], setKind = f[1];
-    var rows = p.s.activity.filter(function (e) { return kind === "all" || (e.kind || "note") === kind; }), days = [];
+    var rows = p.s.activity.filter(function (e) { return p.kind === "all" || (e.kind || "note") === p.kind; }), days = [];
     rows.forEach(function (e) { var d = day(e.t); if (!days.length || days[days.length - 1][0] !== d) days.push([d, []]); days[days.length - 1][1].push(e); });
     return html`<div class="wrap page">
-      <h1 tabindex="-1">Log</h1>
-      <p class="lede">Everything Chef and its agents recorded, newest first.</p>
-      <div class="filters" role="group" aria-label="Show">${KINDS.map(function (k) {
-        return html`<button type="button" key=${k[0]} aria-pressed=${kind === k[0] ? "true" : "false"} onClick=${function () { setKind(k[0]); }}>${k[1]}</button>`;
-      })}</div>
-      ${days.length ? days.map(function (d) {
-        return html`<section key=${d[0]} class="block"><h2>${d[0]}</h2><ol class="feed" role="list">${d[1].map(function (e) {
+      ${days.length ? days.map(function (d, i) {
+        return html`<section key=${d[0]} class=${"block" + (i ? "" : " first")}><h2>${d[0]}</h2><ol class="feed" role="list">${d[1].map(function (e) {
           return html`<li key=${key(e)} class=${e.status || ""}><time datetime=${e.t}>${clock(e.t)}</time>
             <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
             <span class="tx">${e.item ? html`<a href=${"#live/" + e.item}>${e.item === "mvp" ? "MVP" : e.item}</a> ` : null}${e.text}${e.agent ? html` <span class="muted">· ${e.agent}${e.model ? ", " + e.model : ""}</span>` : null}</span></li>`;
         })}</ol></section>`;
-      }) : html`<p class="empty">Nothing of this kind yet.</p>`}
+      }) : html`<p class="empty block first">Nothing of this kind yet.</p>`}
     </div>`;
   }
 
@@ -329,8 +353,8 @@
     var l = useState(p.initial.served ? "connecting" : "snapshot"), live = l[0], setLive = l[1];
     var n = useState(Date.now()), now = n[0], setNow = n[1];
     var y = useState(""), say = y[0], setSay = y[1];
-    var th = useState(document.documentElement.dataset.theme || "auto"), theme = th[0], setTheme = th[1];
-    var ac = useState(document.documentElement.dataset.accent || "herb"), accent = ac[0], setAccent = ac[1];
+    var th = useState(document.documentElement.dataset.theme === "light" ? "light" : "dark"), theme = th[0], setTheme = th[1];
+    var f = useState("all"), kind = f[0], setKind = f[1];
     var first = useRef(true), lastCmd = useRef(s.next && s.next.command);
     var seen = useRef(new Set((p.initial.activity || []).map(key))), fresh = useRef(new Set());
     announce = setSay;
@@ -371,22 +395,18 @@
         var d = document.getElementById(rt.item);
         if (d) {
           var det = d.tagName === "DETAILS" ? d : d.querySelector("details"); if (det) det.open = true;
-          d.scrollIntoView({ block: "center" }); var f = d.querySelector("summary") || d; if (f.focus) f.focus(); return;
+          d.scrollIntoView({ block: "center" }); var fs = d.querySelector("summary") || d; if (fs.focus) fs.focus(); return;
         }
       }
-      var hd = document.getElementById(rt.view === "live" && rt.item ? "detail-h" : "") || document.querySelector("main h1");
-      if (hd) hd.focus();
+      var hd = document.querySelector("header h1"); if (hd) hd.focus();
     }, [rt.view, rt.item]);
 
-    // Cycle one setting kept on <html> and in storage; the first value is the default and removes the attribute.
-    function cycle(order, cur, k, attr, set, word) {
-      var t = order[(order.indexOf(cur) + 1) % order.length], root = document.documentElement;
-      if (t === order[0]) delete root.dataset[attr]; else root.dataset[attr] = t;
-      try { localStorage.setItem(k, t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
-      set(t); setSay(word + ": " + t);
+    function toggleTheme() {
+      var t = theme === "light" ? "dark" : "light", root = document.documentElement;
+      if (t === "light") root.dataset.theme = "light"; else delete root.dataset.theme;
+      try { localStorage.setItem("chef-theme", t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
+      setTheme(t); setSay("Theme: " + t);
     }
-    function cycleTheme() { cycle(["auto", "dark", "light"], theme, "chef-theme", "theme", setTheme, "Theme"); }
-    function cycleAccent() { cycle(["herb", "ocean", "plum", "slate"], accent, "chef-accent", "accent", setAccent, "Colour"); }
 
     var ok = !s.fatal;
     var sel = ok ? (s.items[rt.item] ? rt.item : (s.builds[0] && s.builds[0].item) || s.focus || Object.keys(s.items)[0]) : null;
@@ -395,30 +415,37 @@
     useEffect(function () {             // the browser tab says what is happening
       document.title = (step ? "● " + step.name + " · " + busy.item + " · " : "") + s.name + " · Chef";
     });
-    var last = ok && s.activity[0];
-    var liveWord = { snapshot: "Snapshot from " + s.at, connecting: "Connecting…", live: "Live", down: "Reconnecting…" }[live];
     var counts = ok ? { decisions: s.proposed.length + s.summary.open } : {};
 
-    var body = !ok ? html`<div class="wrap page"><h1 tabindex="-1">${s.name}</h1><${Problems} s=${s} /></div>`
-      : rt.view === "decisions" ? html`<${Decisions} s=${s} />`
-      : rt.view === "log" ? html`<${Log} s=${s} />`
-      : sel ? html`<${Live} s=${s} sel=${sel} now=${now} fresh=${fresh.current} />`
-      : html`<div class="wrap page"><h1 tabindex="-1">${s.name}</h1><p class="empty">No item yet. Capture one with /chef:idea.</p></div>`;
+    var heroBody, body;
+    if (!ok) {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">${s.name}</h1></div>`;
+      body = html`<div class="wrap page"><${Problems} s=${s} /></div>`;
+    } else if (rt.view === "decisions") {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">Decisions</h1>
+        <p class="nowsub">${plural(s.proposed.length, "decision")} waiting on you<span class="sep" aria-hidden="true">·</span>${plural(s.summary.open, "open question")}${s.summary.blocking ? ", " + s.summary.blocking + " blocking" : ""}<span class="sep" aria-hidden="true">·</span>${s.accepted_total} decided</p></div>`;
+      body = html`<${Decisions} s=${s} />`;
+    } else if (rt.view === "log") {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">Log</h1><p class="nowsub">Everything Chef and its agents recorded, newest first.</p>
+        <div class="filters" role="group" aria-label="Show">${KINDS.map(function (k) {
+          return html`<button type="button" key=${k[0]} aria-pressed=${kind === k[0] ? "true" : "false"} onClick=${function () { setKind(k[0]); }}>${k[1]}</button>`;
+        })}</div></div>`;
+      body = html`<${Log} s=${s} kind=${kind} />`;
+    } else if (sel) {
+      heroBody = html`<${LiveHero} s=${s} sel=${sel} now=${now} />`;
+      body = html`<${LiveBody} s=${s} sel=${sel} now=${now} fresh=${fresh.current} />`;
+    } else {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">${s.name}</h1><p class="nowsub">No item yet. Capture one with /chef:idea.</p></div>`;
+      body = null;
+    }
 
     return html`<div class="app">
-      <header class="top"><div class="wrap topin">
-        <a class="brand" href="#live"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10M8 17h8v3H8zM8 17c-3-1-4.5-3.5-3.5-6S8 8 9 8.5C9.5 6 11 5 12 5s2.5 1 3 3.5c1-.5 3.5 0 4.5 2.5s-.5 5-3.5 6" /></svg>${s.name}</a>
-        <nav aria-label="Screens"><ul role="list">${VIEWS.map(function (v) {
-          return html`<li key=${v[0]}><a href=${"#" + v[0]} aria-current=${rt.view === v[0] ? "page" : null}>${v[1]}${counts[v[0]] ? html`<span class="n">${counts[v[0]]}</span>` : null}</a></li>`;
-        })}</ul></nav>
-        <div class="tools">
-          <span class=${"livestate " + live} role="status"><${Dot} on=${live === "live"} />${liveWord}${live === "live" && last ? html`<span class="muted"> · ${ago(last.t, now)}</span>` : null}</span>
-          <button type="button" class="tool" onClick=${cycleTheme} aria-label=${"Theme: " + theme + ". Switch"} title=${"Theme: " + theme}><${Icon} name="theme" /></button>
-          <button type="button" class="tool" onClick=${cycleAccent} aria-label=${"Colour: " + accent + ". Switch"} title=${"Colour: " + accent}><span class="swatch"></span></button>
-        </div>
+      <header class="hero"><div class="wrap">
+        <${TopBar} s=${s} live=${live} now=${now} view=${rt.view} counts=${counts} theme=${theme} toggleTheme=${toggleTheme} />
+        ${heroBody}
       </div></header>
       <main id="main">${body}</main>
-      <footer class="wrap foot">Made by Chef from the product folder. Edit the files, not this page.${live === "snapshot" ? " Run chef.py serve for a live page." : ""}</footer>
+      <footer class="wrap foot">Made by Chef from the product folder. Edit the files, not this page.${live === "snapshot" ? " Snapshot written " + s.at + "; run chef.py serve for a live page." : ""}</footer>
       <p class="sr" role="status">${say}</p>
     </div>`;
   }

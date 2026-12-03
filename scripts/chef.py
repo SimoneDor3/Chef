@@ -1017,12 +1017,10 @@ def closer(item, target, text):
 
 DASH = KIT / "scripts" / "dashboard"
 VENDOR = ("preact.umd.js", "hooks.umd.js", "htm.umd.js")
-# Theme and colour chosen before the first paint, so a dark page never flashes light. Storage can be blocked
-# for file:// pages, so the access is guarded.
-THEME_EARLY_JS = ("try{var t=localStorage.getItem('chef-theme');"
-                  "if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;"
-                  "var a=localStorage.getItem('chef-accent');"
-                  "if(a==='ocean'||a==='plum'||a==='slate')document.documentElement.dataset.accent=a}catch(e){}")
+# Dark by default; light when the owner chose it, set before the first paint so it never flashes.
+# Storage can be blocked for file:// pages, so the access is guarded.
+THEME_EARLY_JS = ("try{if(localStorage.getItem('chef-theme')==='light')"
+                  "document.documentElement.dataset.theme='light'}catch(e){}")
 
 
 def item_state(p, i, feats, adopted):
