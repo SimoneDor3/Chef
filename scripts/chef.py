@@ -1096,7 +1096,7 @@ def esc(s):
 def first_para(text, limit=280):
     para = re.split(r"\n\s*\n", text.strip())[0] if text.strip() else ""
     para = re.sub(r"\s+", " ", para)
-    return para if len(para) <= limit else para[:limit].rsplit(" ", 1)[0] + "..."
+    return para if len(para) <= limit else para[:limit].rsplit(" ", 1)[0] + "\u2026"
 
 
 def events(p, n=40):

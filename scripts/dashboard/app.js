@@ -187,7 +187,7 @@
         var c = p.counts[v[0]];
         return html`<li key=${v[0]}><a href=${"#" + v[0]} aria-current=${p.view === v[0] ? "page" : null}>${v[1]}${c ? html`<span class="n">${c}</span>` : null}</a></li>`;
       })}</ul></nav>
-      <span class=${"live " + live} role="status" title=${live === "snapshot" ? "Written " + s.at + ". Run chef.py serve for a live page." : ""}><${Dot} on=${live === "live"} />${word}${live === "live" && last ? html`<span class="since">· ${ago(last.t, p.now)}</span>` : null}</span>
+      <span class=${"live " + live} title=${live === "snapshot" ? "Written " + s.at + ". Run chef.py serve for a live page." : ""}><${Dot} on=${live === "live"} />${word}${live === "live" && last ? html`<span class="since">· ${ago(last.t, p.now)}</span>` : null}</span>
       <button type="button" class="tool" onClick=${p.toggleTheme} aria-label=${p.theme === "light" ? "Switch to dark" : "Switch to light"}
         title=${p.theme === "light" ? "Switch to dark" : "Switch to light"}><${Icon} name=${p.theme === "light" ? "moon" : "sun"} /></button>
     </div>`;
@@ -312,7 +312,7 @@
       return html`<li key=${k} class=${(p.fresh && p.fresh.has(k) ? "new " : "") + (e.status || "")}>
         <time datetime=${e.t} title=${new Date(e.t).toLocaleString()}>${secs(e.t, p.now) < 3600 ? ago(e.t, p.now) : clock(e.t)}</time>
         <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
-        <span class="tx"><${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}</span>` : null}</span></li>`;
+        <span class="tx"><${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span>` : null}</span></li>`;
     })}</ol>`;
   }
 
@@ -438,7 +438,7 @@
         return html`<section key=${d[0]} class=${"block" + (i ? "" : " first")}><h2>${d[0]}</h2><ol class="feed" role="list">${d[1].map(function (e) {
           return html`<li key=${key(e)} class=${e.status || ""}><time datetime=${e.t}>${clock(e.t)}</time>
             <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
-            <span class="tx">${e.item ? html`<a href=${"#live/" + e.item}>${e.item === "mvp" ? "MVP" : e.item}</a> ` : null}<${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.model ? ", " + e.model : ""}</span>` : null}</span></li>`;
+            <span class="tx">${e.item ? html`<a href=${"#live/" + e.item}>${e.item === "mvp" ? "MVP" : e.item}</a> ` : null}<${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.model ? ", " + e.model : ""}${e.status && e.status !== "working" ? ", " + e.status : ""}</span>` : null}</span></li>`;
         })}</ol></section>`;
       }) : html`<p class="empty block first">Nothing of this kind yet.</p>`}
     </div>`;
@@ -507,6 +507,8 @@
 
     function toggleTheme() {
       var t = theme === "light" ? "dark" : "light", root = document.documentElement;
+      root.classList.add("theming");
+      requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove("theming"); }); });
       if (t === "light") root.dataset.theme = "light"; else delete root.dataset.theme;
       try { localStorage.setItem("chef-theme", t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
       setTheme(t); setSay("Theme: " + t);

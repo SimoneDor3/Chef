@@ -184,8 +184,8 @@ rules instead of boxes, large plain headings, numbers and ids in a monospace fac
 Teal marks only what is happening now (the current stage, step and slice); what is done is ink;
 saffron is the owner's move; red is a problem. Nothing glows. Cards are order tickets: a stamped
 id over a perforation, hung on a rail under each column. Motion only says something: cards glide
-to their new column and flush once, the live dot pulses while an agent works, new events slide
-in; nothing loops otherwise, and all of it stops when the system asks for less motion.
+to their new column and flush once, new events slide in; nothing loops (a still teal dot marks
+an agent at work), and all of it stops when the system asks for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
