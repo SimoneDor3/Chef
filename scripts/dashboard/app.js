@@ -111,8 +111,8 @@
         var dx = o.x - next[k].x, dy = o.y - next[k].y;
         if (dx || dy) el.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }],
           { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)" });
-        if (o.col !== next[k].col) el.animate([{ boxShadow: "0 0 0 3px var(--brand-hi), 0 0 28px var(--brand)" }, { boxShadow: "0 0 0 0 transparent" }],
-          { duration: 2600, easing: "ease-out" });
+        if (o.col !== next[k].col) el.animate([{ backgroundColor: "var(--brand-soft)" }, { backgroundColor: "var(--surface)" }],
+          { duration: 2400, easing: "cubic-bezier(.2,.8,.2,1)" });
       });
       last.current = next;
     });
@@ -162,7 +162,8 @@
     var b = p.b, st = b.steps, crew = working(b).concat(failed(b));
     var nodes = st.map(function (x, i) {
       var end = (st.slice(i + 1).filter(function (y) { return y.start; })[0] || {}).start, meta = "";
-      if (x.state === "done") meta = x.start && end ? "took " + span((Date.parse(end) - Date.parse(x.start)) / 1000) : "done";
+      var took = x.start && end ? (Date.parse(end) - Date.parse(x.start)) / 1000 : 0;
+      if (x.state === "done") meta = took >= 60 ? "took " + span(took) : "done";
       if (x.state === "now") meta = x.start ? "running " + span(secs(x.start, p.now)) : "now";
       return {
         key: x.key, label: x.name, meta: meta, state: x.state === "now" ? "here" : x.state === "done" ? "done" : "ahead",

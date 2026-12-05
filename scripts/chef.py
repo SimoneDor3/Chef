@@ -1153,7 +1153,8 @@ def item_state(p, i, feats, adopted):
                    adopted=adopted.get("date") if isinstance(adopted, dict) else bool(adopted))
     else:
         f = p.feature(i)
-        out.update(title=f["title"], goal=first_para(section(f["text"], "Goal"), 200))
+        goal = first_para(section(f["text"], "Goal"), 200)
+        out.update(title=f["title"], goal="" if goal.upper().startswith("TODO") else goal)   # never show a template's TODO
     return out
 
 

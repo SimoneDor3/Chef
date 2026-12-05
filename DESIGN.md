@@ -159,11 +159,11 @@ below it:
 - **Your move** beside it: the next command with a copy button, why, and what else waits.
 - **The pipeline** as a flow: the seven stages as nodes on one line, each with its item count
   and its items. The line fills up to the selected item's stage (the one being built, else the
-  focus) and a light runs along it towards that stage; the stage node spins while agents work.
+  focus). The current stage is the one teal node.
   Choosing an item selects it.
 - **The build** of the selected item, as a second flow: the six steps (plan, tests first, build,
   verify, review, done) with how long each took and how long the current one has run; the agents
-  at work sit on the current step, each with a pulse (red when one failed).
+  at work sit on the current step (red when one failed).
 
 Below the header, beside the **feed** (everything logged, newest first; what arrives while the
 page is open slides in): **the slices** of the build plan as a small Kanban (to do, doing, done;
@@ -173,17 +173,19 @@ stage with the command that closes it; and what the item is (its goal, the MVP's
 
 **Board**: a Kanban of every item, one column per stage. A card shows the item's id, title and
 goal, when it last moved, and either its build step, agents and slices, or how many checks are left
-before the next stage. When an item changes stage its card glides to the new column and glows.
+before the next stage. When an item changes stage its card glides to the new column and flushes once.
 
 **Decisions**: decisions waiting on the owner, with the questions they answer and the command to
 settle them; every topic with its progress and its open questions (blocking first, each opens to
 its context); what was decided. **Log**: the full activity, by day, filtered by kind.
 
 Look: dark by default, with a light theme one click away (remembered in the browser). Ink and
-rules instead of boxes, large plain headings, numbers and ids in a monospace face. Teal means live
-and in progress; saffron is the owner's move; red is a problem. Motion only says something: the
-flow runs towards the current stage, cards glide to their new column, the current node spins while agents work, agents pulse, new
-events slide in; all of it stops when the system asks for less motion.
+rules instead of boxes, large plain headings, numbers and ids in a monospace face, three weights.
+Teal marks only what is happening now (the current stage, step and slice); what is done is ink;
+saffron is the owner's move; red is a problem. Nothing glows. Cards are order tickets: a stamped
+id over a perforation, hung on a rail under each column. Motion only says something: cards glide
+to their new column and flush once, the live dot pulses while an agent works, new events slide
+in; nothing loops otherwise, and all of it stops when the system asks for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
