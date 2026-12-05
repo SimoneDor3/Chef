@@ -1,10 +1,11 @@
 /* Chef dashboard: renders the state chef.py writes into #chef-state, and when served, follows
    the live product folder (server-sent events, then /state.json). Preact and htm, no build step. */
 (function () {
-  var h = preact.h, useState = preactHooks.useState, useEffect = preactHooks.useEffect, useRef = preactHooks.useRef;
+  var h = preact.h, useState = preactHooks.useState, useEffect = preactHooks.useEffect, useRef = preactHooks.useRef,
+    useLayoutEffect = preactHooks.useLayoutEffect;
   var html = htm.bind(h);
-  var VIEWS = [["live", "Live"], ["decisions", "Decisions"], ["log", "Log"]];
-  var OLD = { today: "live", build: "live", board: "live", activity: "log" };   // links from earlier versions
+  var VIEWS = [["live", "Live"], ["board", "Board"], ["decisions", "Decisions"], ["log", "Log"]];
+  var OLD = { today: "live", build: "live", activity: "log" };   // links from earlier versions
   var ICONS = {
     check: "M5 12.5l4.5 4.5L19 7",
     copy: "M9 9h10v10H9zM5 15V5h10",
@@ -74,6 +75,49 @@
   function working(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "working"; }) : []; }
   function failed(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "failed"; }) : []; }
   function initials(role) { return role.split(" ").map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase(); }
+  /* ids in text get their title: "D-004 waits" reads "D-004 Pick a database waits" */
+  var titles = {};
+  function Txt(p) {
+    var known = Object.assign({}, titles, p.more || {}), ids = Object.keys(known);
+    var text = String(p.text || "");
+    if (!ids.length) return text;
+    var re = new RegExp("(^|[^\\w./-])(" + ids.map(function (i) { return i.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); })
+      .sort(function (a, b) { return b.length - a.length; }).join("|") + ")(?![\\w/-]|\\.\\d)", "g");
+    var out = [], at = 0, m;
+    while ((m = re.exec(text))) {
+      var id = m[2], start = m.index + m[1].length, t = known[id];
+      out.push(text.slice(at, start));
+      out.push(t && text.indexOf(t) < 0 ? html`<span class="ref"><code class="id">${id}</code> <span class="rt">${t}</span></span>` : id);
+      at = start + id.length;
+    }
+    out.push(text.slice(at));
+    return out;
+  }
+  function sliceTitles(b) {
+    var o = {}; (b && b.slices || []).forEach(function (x) { if (!/^\d+$/.test(x.id)) o[x.id] = x.title; }); return o;
+  }
+
+  /* cards that change column glide there (FLIP) and glow on arrival */
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function useFlip(ref) {
+    var last = useRef(null);
+    useLayoutEffect(function () {
+      var box = ref.current; if (!box) return;
+      var base = box.getBoundingClientRect(), prev = last.current, next = {};
+      box.querySelectorAll("[data-flip]").forEach(function (el) {
+        var r = el.getBoundingClientRect(), k = el.dataset.flip, o = prev && prev[k];
+        next[k] = { x: r.left - base.left, y: r.top - base.top, col: el.dataset.col };
+        if (!o || still || !el.animate) return;
+        var dx = o.x - next[k].x, dy = o.y - next[k].y;
+        if (dx || dy) el.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }],
+          { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)" });
+        if (o.col !== next[k].col) el.animate([{ backgroundColor: "var(--brand-soft)" }, { backgroundColor: "var(--surface)" }],
+          { duration: 2400, easing: "cubic-bezier(.2,.8,.2,1)" });
+      });
+      last.current = next;
+    });
+  }
+
   function Dot(p) { return html`<span class=${"dot " + (p.on ? "on" : "")} aria-hidden="true"></span>`; }
 
   function Problems(p) {
@@ -107,7 +151,7 @@
         extra: st.items.length ? html`<span class="chips">${st.items.map(function (id) {
           var live = working(buildOf(s, id)).length, it = s.items[id];
           return html`<a key=${id} href=${"#live/" + id} class=${"chip " + (id === p.sel ? "sel" : "")} aria-current=${id === p.sel ? "true" : null}
-            title=${it.title}>${live ? html`<${Dot} on=${true} />` : null}${id === "mvp" ? "MVP" : id}</a>`;
+            title=${it.title}>${live ? html`<${Dot} on=${true} />` : null}${id === "mvp" ? "MVP" : html`${id}<span class="ct">${it.title}</span>`}</a>`;
         })}</span>` : null
       };
     });
@@ -118,7 +162,8 @@
     var b = p.b, st = b.steps, crew = working(b).concat(failed(b));
     var nodes = st.map(function (x, i) {
       var end = (st.slice(i + 1).filter(function (y) { return y.start; })[0] || {}).start, meta = "";
-      if (x.state === "done") meta = x.start && end ? "took " + span((Date.parse(end) - Date.parse(x.start)) / 1000) : "done";
+      var took = x.start && end ? (Date.parse(end) - Date.parse(x.start)) / 1000 : 0;
+      if (x.state === "done") meta = took >= 60 ? "took " + span(took) : "done";
       if (x.state === "now") meta = x.start ? "running " + span(secs(x.start, p.now)) : "now";
       return {
         key: x.key, label: x.name, meta: meta, state: x.state === "now" ? "here" : x.state === "done" ? "done" : "ahead",
@@ -142,7 +187,7 @@
         var c = p.counts[v[0]];
         return html`<li key=${v[0]}><a href=${"#" + v[0]} aria-current=${p.view === v[0] ? "page" : null}>${v[1]}${c ? html`<span class="n">${c}</span>` : null}</a></li>`;
       })}</ul></nav>
-      <span class=${"live " + live} role="status" title=${live === "snapshot" ? "Written " + s.at + ". Run chef.py serve for a live page." : ""}><${Dot} on=${live === "live"} />${word}${live === "live" && last ? html`<span class="since">· ${ago(last.t, p.now)}</span>` : null}</span>
+      <span class=${"live " + live} title=${live === "snapshot" ? "Written " + s.at + ". Run chef.py serve for a live page." : ""}><${Dot} on=${live === "live"} />${word}${live === "live" && last ? html`<span class="since">· ${ago(last.t, p.now)}</span>` : null}</span>
       <button type="button" class="tool" onClick=${p.toggleTheme} aria-label=${p.theme === "light" ? "Switch to dark" : "Switch to light"}
         title=${p.theme === "light" ? "Switch to dark" : "Switch to light"}><${Icon} name=${p.theme === "light" ? "moon" : "sun"} /></button>
     </div>`;
@@ -153,11 +198,11 @@
     return html`<section class="move" aria-labelledby="move-h">
       <h2 id="move-h">Your move</h2>
       <${Command} text=${s.next.command} big=${true} />
-      <p>${s.next.why}</p>
+      <p><${Txt} text=${s.next.why} /></p>
       ${rest.length ? html`<div class="waits"><h3>Also waiting on you</h3><ul role="list">${rest.slice(0, 3).map(function (t) {
         var ref = /^([DQ]-\d{3})/.exec(t.text);
-        return html`<li key=${t.text}>${t.command ? html`<span>${t.text}</span><${Command} text=${t.command} />`
-          : ref ? html`<a href=${"#decisions/" + ref[1]}>${t.text}</a>` : t.text}</li>`;
+        return html`<li key=${t.text}>${t.command ? html`<span><${Txt} text=${t.text} /></span><${Command} text=${t.command} />`
+          : ref ? html`<a href=${"#decisions/" + ref[1]}><${Txt} text=${t.text} /></a>` : html`<${Txt} text=${t.text} />`}</li>`;
       })}</ul>${rest.length > 3 ? html`<a href="#decisions">${plural(rest.length - 3, "more")}</a>` : null}</div>` : null}
     </section>`;
   }
@@ -165,6 +210,7 @@
   function LiveHero(p) {
     var s = p.s, sel = p.sel, it = s.items[sel], b = buildOf(s, sel), last = s.activity[0], crew = working(b), bad = failed(b), head, sub;
     var cur = b && b.started ? b.steps.filter(function (x) { return x.state === "now"; })[0] : null;
+    var sl = b ? (b.slices || []).filter(function (x) { return x.state === "now"; })[0] : null;
     if (cur) {
       head = html`${name(sel)} is in <em>${cur.name}</em>`;
       sub = crew.length ? plural(crew.length, "agent") + " working" : b.plan.waits ? "the plan and its crew wait for your yes"
@@ -179,7 +225,7 @@
     }
     return html`<div class="herobody">
       <div class="headline">
-        <p class="kicker">${sel === "mvp" ? "The base of the product" : it.title}</p>
+        <p class="kicker">${sel === "mvp" ? "The base of the product" : it.title}${sl ? html`<span class="sep" aria-hidden="true">·</span>slice <code>${sl.id}</code> <b class="slt">${sl.title}</b>` : null}</p>
         <h1 id="now-h" tabindex="-1">${head}</h1>
         <p class="nowsub">${crew.length ? html`<${Dot} on=${true} />` : null}<span>${sub}</span>
           ${bad.length ? html`<span class="sep" aria-hidden="true">·</span><b class="bad">${plural(bad.length, "agent")} failed</b>` : null}
@@ -199,7 +245,9 @@
   function Facts(p) {
     var b = p.b;
     if (!b.slice && !b.round && !b.tests) return null;
+    var sl = b.slices || [], done = sl.filter(function (x) { return x.state === "done"; }).length;
     return html`<dl class="facts">
+      ${sl.length ? html`<div class="pct"><dt>Built</dt><dd><b>${Math.round(100 * done / sl.length)}%</b><span class="track" aria-hidden="true"><i style=${"width:" + (100 * done / sl.length) + "%"}></i></span></dd></div>` : null}
       ${b.slice ? html`<div><dt>Slice</dt><dd><b>${b.slice[0]}</b>/${b.slice[1]}<span class="bars" aria-hidden="true">${Array.from({ length: b.slice[1] }, function (_, k) {
         return html`<i key=${k} class=${k < b.slice[0] - 1 ? "done" : k === b.slice[0] - 1 ? "now" : ""}></i>`; })}</span></dd></div>` : null}
       ${b.round ? html`<div><dt>Review round</dt><dd><b>${b.round}</b>/3</dd></div>` : null}
@@ -216,7 +264,7 @@
       <ul class="crew" role="list">${on.map(function (m, i) {
         return html`<li key=${m.agent + i} class=${m.state.replace(/ /g, "-")}>
           <span class="who"><span class="avatar" aria-hidden="true">${initials(m.role)}</span><span class="wn"><code>${m.agent}</code><span class="role">${m.role} · ${m.model}</span></span></span>
-          <span class="doing">${m.last}</span>
+          <span class="doing"><${Txt} text=${m.last} more=${p.more} /></span>
           <span class="when">${m.state === "working" ? "working for " + span(secs(m.since, p.now)) : m.state + " " + ago(m.at, p.now)}</span>
         </li>`;
       })}</ul>
@@ -228,7 +276,7 @@
     var tr = p.b.trail, first = tr.slice(0, 8), more = tr.slice(8);
     function row(e, i) {
       return html`<li key=${e.t + i} class=${e.status}><time datetime=${e.t}>${clock(e.t)}</time><span class="tag">${e.phase.toLowerCase()}</span>
-        <span class="tx">${e.text} <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span></span></li>`;
+        <span class="tx"><${Txt} text=${e.text} more=${p.more} /> <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span></span></li>`;
     }
     return html`<section class="block" aria-labelledby="trail-h"><h2 id="trail-h">Build timeline <small>newest first</small></h2>
       <ol class="feed" role="list">${first.map(row)}</ol>
@@ -243,7 +291,7 @@
     return html`<section class="block" aria-labelledby="gate-h"><h2 id="gate-h">${left ? "Before " + it.next : "Ready for " + it.next} <small>${it.checks.length - left} of ${it.checks.length} done</small></h2>
       <ul class="gate" role="list">${it.checks.map(function (c) {
         return html`<li key=${c.text} class=${c.ok ? "ok" : "todo"}><span class="tick" aria-hidden="true">${c.ok ? html`<${Icon} name="check" />` : null}</span>
-          <span class="sr">${c.ok ? "Done: " : "To do: "}</span><span class="ct">${c.text}</span>${c.command ? html`<${Command} text=${c.command} />` : null}</li>`;
+          <span class="sr">${c.ok ? "Done: " : "To do: "}</span><span class="ct"><${Txt} text=${c.text} /></span>${c.command ? html`<${Command} text=${c.command} />` : null}</li>`;
       })}</ul></section>`;
   }
 
@@ -264,17 +312,18 @@
       return html`<li key=${k} class=${(p.fresh && p.fresh.has(k) ? "new " : "") + (e.status || "")}>
         <time datetime=${e.t} title=${new Date(e.t).toLocaleString()}>${secs(e.t, p.now) < 3600 ? ago(e.t, p.now) : clock(e.t)}</time>
         <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
-        <span class="tx">${e.text}${e.agent ? html` <span class="muted">· ${e.agent}</span>` : null}</span></li>`;
+        <span class="tx"><${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span>` : null}</span></li>`;
     })}</ol>`;
   }
 
   function LiveBody(p) {
-    var s = p.s, it = s.items[p.sel], b = buildOf(s, p.sel);
+    var s = p.s, it = s.items[p.sel], b = buildOf(s, p.sel), more = sliceTitles(b);
     return html`<div class="wrap livegrid">
       <div class="maincol">
         <${Problems} s=${s} />
-        ${b ? html`<${Crew} b=${b} now=${p.now} />` : null}
-        ${b && b.started ? html`<${Trail} b=${b} />`
+        ${b && b.slices && b.slices.length ? html`<${Slices} b=${b} />` : null}
+        ${b ? html`<${Crew} b=${b} now=${p.now} more=${more} />` : null}
+        ${b && b.started ? html`<${Trail} b=${b} more=${more} />`
           : b ? html`<p class="empty block">Steps and the timeline appear as the agents log their work.</p>` : null}
         <${Gate} it=${it} />
         <${About} it=${it} />
@@ -285,6 +334,57 @@
         ${s.activity.length > 40 ? html`<a class="go" href="#log">Full log <${Icon} name="arrow" /></a>` : null}
       </aside>
     </div>`;
+  }
+
+  /* ---------------------------------------------------------------- kanban */
+  function Kanban(p) {
+    var box = useRef(null);
+    useFlip(box);
+    return html`<div class=${"kanban " + (p.cls || "")} ref=${box} style=${"--cols:" + p.cols.length}>${p.cols.map(function (c) {
+      return html`<section key=${c.key} class=${"col " + (c.cls || "")} aria-label=${c.label + ", " + c.cards.length}>
+        <h3>${c.label}<span class="cn">${c.cards.length}</span></h3>${c.hint ? html`<p class="hint">${c.hint}</p>` : null}
+        <ul role="list">${c.cards.map(function (k) { return html`<li key=${k.key} data-flip=${k.key} data-col=${c.key} class=${"card " + (k.cls || "")}>${k.body}</li>`; })}</ul>
+      </section>`;
+    })}</div>`;
+  }
+
+  function Board(p) {
+    var s = p.s;
+    var cols = s.board.map(function (st) {
+      return { key: st.stage, label: st.label, hint: st.hint, cls: st.items.length ? "" : "nil", cards: st.items.map(function (id) {
+        var it = s.items[id], b = buildOf(s, id), crew = working(b), step = b && b.started ? b.steps.filter(function (x) { return x.state === "now"; })[0] : null;
+        var ok = it.checks.filter(function (c) { return c.ok; }).length, n = it.checks.length;
+        var sl = b && b.slices || [], sd = sl.filter(function (x) { return x.state === "done"; }).length;
+        return { key: id, cls: crew.length ? "busy" : "", body: html`<a href=${"#live/" + id}>
+          <span class="ctop"><code class="id">${id === "mvp" ? "MVP" : id}</code>${crew.length ? html`<${Dot} on=${true} />` : null}
+            ${it.moved ? html`<span class="muted small">moved <${Ago} t=${it.moved} now=${p.now} /></span>` : null}</span>
+          <b class="ctitle">${id === "mvp" ? "The MVP" : it.title}</b>
+          ${it.goal && id !== "mvp" ? html`<span class="cgoal">${it.goal}</span>` : id === "mvp" && it.features ? html`<span class="cgoal">${plural(it.features.length, "feature")}</span>` : null}
+          ${step ? html`<span class="cstep"><b>${step.name}</b>${crew.length ? " · " + plural(crew.length, "agent") : ""}${sl.length ? " · " + sd + "/" + sl.length + " slices" : ""}</span>`
+            : it.next && n ? html`<span class="cprog"><span class="track" aria-hidden="true"><i style=${"width:" + (100 * ok / n) + "%"}></i></span>${ok}/${n} to ${it.next}</span>` : null}
+        </a>` };
+      }) };
+    });
+    return html`<div class="wrap page"><${Problems} s=${s} /><${Kanban} cls="stages" cols=${cols} />
+      ${s.dropped ? html`<p class="muted small">${plural(s.dropped, "feature")} dropped.</p>` : null}</div>`;
+  }
+
+  function Slices(p) {
+    var b = p.b, crew = working(b), by = { next: [], now: [], done: [] };
+    b.slices.forEach(function (x) { by[x.state].push(x); });
+    function card(x) {
+      return { key: x.id, cls: x.state === "now" && crew.length ? "busy" : "", body: html`<div>
+        <span class="ctop"><code class="id">${x.id}</code>${x.state === "done" ? html`<${Icon} name="check" />` : null}</span>
+        <b class="ctitle">${x.title}</b>
+        ${x.state === "now" && crew.length ? html`<span class="agents">${crew.map(function (m, k) {
+          return html`<span key=${m.agent} class="agent working" style=${"--k:" + k} title=${m.agent + " (" + m.role + "): " + m.last}><span aria-hidden="true">${initials(m.role)}</span><span class="sr">${m.agent}</span></span>`; })}</span>` : null}
+      </div>` };
+    }
+    var cols = [["next", "To do"], ["now", "Doing"], ["done", "Done"]].map(function (c) {
+      return { key: c[0], label: c[1], cls: c[0], cards: (c[0] === "done" ? by.done.slice().reverse() : by[c[0]]).map(card) };
+    });
+    return html`<section class="block" aria-labelledby="sl-h"><h2 id="sl-h">Slices <small>${by.done.length} of ${b.slices.length} done</small></h2>
+      <${Kanban} cls="slices" cols=${cols} /></section>`;
   }
 
   /* ---------------------------------------------------------------- decisions */
@@ -304,7 +404,7 @@
           var cmd = s.next.why.indexOf(d.id) === 0 ? s.next.command : "";
           return html`<article class="ask" key=${d.id} id=${d.id}>
             <h3><code class="id">${d.id}</code> ${d.title}</h3><p>${d.text}</p>
-            ${d.answers.length ? html`<p class="muted">Answers ${d.answers.map(function (q, i) { return html`${i ? ", " : ""}<a href=${"#decisions/" + q}>${q}</a>`; })}</p>` : null}
+            ${d.answers.length ? html`<p class="muted">Answers ${d.answers.map(function (q, i) { return html`${i ? ", " : ""}<a href=${"#decisions/" + q}><${Txt} text=${q} /></a>`; })}</p>` : null}
             ${cmd ? html`<p class="settle">Settle it with <${Command} text=${cmd} /></p>` : null}
           </article>`;
         }) : html`<p class="empty">No decision waits on you.</p>`}
@@ -338,7 +438,7 @@
         return html`<section key=${d[0]} class=${"block" + (i ? "" : " first")}><h2>${d[0]}</h2><ol class="feed" role="list">${d[1].map(function (e) {
           return html`<li key=${key(e)} class=${e.status || ""}><time datetime=${e.t}>${clock(e.t)}</time>
             <span class="tag">${e.phase ? e.phase.toLowerCase() : e.kind || "note"}</span>
-            <span class="tx">${e.item ? html`<a href=${"#live/" + e.item}>${e.item === "mvp" ? "MVP" : e.item}</a> ` : null}${e.text}${e.agent ? html` <span class="muted">· ${e.agent}${e.model ? ", " + e.model : ""}</span>` : null}</span></li>`;
+            <span class="tx">${e.item ? html`<a href=${"#live/" + e.item}>${e.item === "mvp" ? "MVP" : e.item}</a> ` : null}<${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.model ? ", " + e.model : ""}${e.status && e.status !== "working" ? ", " + e.status : ""}</span>` : null}</span></li>`;
         })}</ol></section>`;
       }) : html`<p class="empty block first">Nothing of this kind yet.</p>`}
     </div>`;
@@ -407,12 +507,15 @@
 
     function toggleTheme() {
       var t = theme === "light" ? "dark" : "light", root = document.documentElement;
+      root.classList.add("theming");
+      requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove("theming"); }); });
       if (t === "light") root.dataset.theme = "light"; else delete root.dataset.theme;
       try { localStorage.setItem("chef-theme", t); } catch (e) { /* storage blocked: the choice lasts this visit */ }
       setTheme(t); setSay("Theme: " + t);
     }
 
     var ok = !s.fatal;
+    titles = s.titles || {};
     var sel = ok ? (s.items[rt.item] ? rt.item : (s.builds[0] && s.builds[0].item) || s.focus || Object.keys(s.items)[0]) : null;
     var busy = ok ? s.builds.filter(function (b) { return working(b).length; })[0] : null;
     var step = busy ? busy.steps.filter(function (x) { return x.state === "now"; })[0] : null;
@@ -429,6 +532,9 @@
       heroBody = html`<div class="herobody page"><h1 tabindex="-1">Decisions</h1>
         <p class="nowsub">${plural(s.proposed.length, "decision")} waiting on you<span class="sep" aria-hidden="true">·</span>${plural(s.summary.open, "open question")}${s.summary.blocking ? ", " + s.summary.blocking + " blocking" : ""}<span class="sep" aria-hidden="true">·</span>${s.accepted_total} decided</p></div>`;
       body = html`<${Decisions} s=${s} />`;
+    } else if (rt.view === "board") {
+      heroBody = html`<div class="herobody page"><h1 tabindex="-1">Board</h1><p class="nowsub">Every item by stage. Cards move as the work moves.</p></div>`;
+      body = html`<${Board} s=${s} now=${now} />`;
     } else if (rt.view === "log") {
       heroBody = html`<div class="herobody page"><h1 tabindex="-1">Log</h1><p class="nowsub">Everything Chef and its agents recorded, newest first.</p>
         <div class="filters" role="group" aria-label="Show">${KINDS.map(function (k) {

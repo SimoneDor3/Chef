@@ -1096,7 +1096,7 @@ def esc(s):
 def first_para(text, limit=280):
     para = re.split(r"\n\s*\n", text.strip())[0] if text.strip() else ""
     para = re.sub(r"\s+", " ", para)
-    return para if len(para) <= limit else para[:limit].rsplit(" ", 1)[0] + "..."
+    return para if len(para) <= limit else para[:limit].rsplit(" ", 1)[0] + "\u2026"
 
 
 def events(p, n=40):
@@ -1153,7 +1153,29 @@ def item_state(p, i, feats, adopted):
                    adopted=adopted.get("date") if isinstance(adopted, dict) else bool(adopted))
     else:
         f = p.feature(i)
-        out.update(title=f["title"], goal=first_para(section(f["text"], "Goal"), 200))
+        goal = first_para(section(f["text"], "Goal"), 200)
+        out.update(title=f["title"], goal="" if goal.upper().startswith("TODO") else goal)   # never show a template's TODO
+    return out
+
+
+SLICE_ID = re.compile(r"^([A-Za-z]{0,3}-?\d+(?:\.\d+)*)\b[\s:.)|*`\-\u2013\u2014]*(.*)$")
+
+
+def plan_slices(p, item):
+    """The slices of build/<item>/plan.md, in order: [{id, title}]. One per top-level list item,
+    ### heading or table row; the id is its leading code (S1, S0.3, 2) or else its position."""
+    path = plan_path(p, item)
+    out = []
+    for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Slices").splitlines():
+        if not re.match(r"^(?:[-*+]|\d+[.)]|#{3,}|\|)\s", line) or re.match(r"^\|[\s|:-]*$", line):
+            continue
+        text = re.sub(r"[*`_]", "", re.sub(r"^(?:[-*+]|\d+[.)]|#{3,}|\|)\s*", "", line)).strip(" |")
+        if not text or text.lower().startswith(("slice |", "id |", "todo")):
+            continue
+        m = SLICE_ID.match(text)
+        sid, rest = (m.group(1), m.group(2)) if m and m.group(2) else (str(len(out) + 1), text)
+        rest = re.split(r"\s+[\u2013\u2014]\s+|\s+-\s+|\s*\|\s*|:\s", rest.strip(), maxsplit=1)[0].strip()
+        out.append({"id": sid, "title": rest[:90] or sid})
     return out
 
 
@@ -1161,6 +1183,8 @@ def build_state(p, item, acts):
     """The build of one item: its plan and crew, the six steps, progress, and every role with its agent."""
     mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
     out = {"item": item, "title": "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}", "started": bool(mine)}
+    slices = [{**x, "state": "next"} for x in plan_slices(p, item)]
+    out["slices"] = slices
     checks = plan_checks(p, item)
     out["plan"] = {"approved": all(ok for ok, _ in checks), "waits": plan_waits(p, item),
                    "checks": [{"ok": ok, "text": t, "command": "" if ok else closer(item, "shipped", t)} for ok, t in checks]}
@@ -1173,8 +1197,18 @@ def build_state(p, item, acts):
         out["steps"] = [{"key": ph, "name": PHASE_WORDS[ph], "info": PHASE_INFO[ph][0], "who": PHASE_INFO[ph][1],
                          "state": "done" if i < at else "now" if i == at else "next", "start": start.get(ph, "")}
                         for i, ph in enumerate(PHASES)]
-        m = re.match(r"^(\d+)\s*/\s*(\d+)$", str(cur.get("slice", "")))
+        logged = next((str(e["slice"]) for e in mine if e.get("slice")), "")   # the newest slice an agent named
+        m = re.match(r"^(\d+)\s*/\s*(\d+)$", logged)
         out["slice"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
+        if slices:
+            at = next((k for k, x in enumerate(slices) if x["id"].lower() == logged.lower()),
+                      out["slice"][0] - 1 if out["slice"] else -1)
+            if cur["phase"] == "DONE":
+                at = len(slices)
+            for k, x in enumerate(slices):
+                x["state"] = "done" if k < at else "now" if k == at else "next"
+            if 0 <= at < len(slices):
+                out["slice"] = [at + 1, len(slices)]
         out["round"], out["tests"] = cur.get("round"), cur.get("tests")
     latest = {}                                     # every agent's latest event, newest first
     for e in mine:
@@ -1251,7 +1285,15 @@ def dashboard_state(p, served=False):
             questions.append({"topic": t["name"], "items": [
                 {"id": q["id"], "title": q["title"], "context": first_para(section(q["text"], "Context")),
                  "blocking": q.get("Blocking") == "yes", "proposal": q.get("Status") == "discussing"} for q in mine]})
+    moved = {}                                      # when each item last changed stage
+    for e in acts:
+        if e.get("kind") == "stage" and e.get("item") and e["item"] not in moved:
+            moved[e["item"]] = e.get("t", "")
+    states = {i: item_state(p, i, feats, adopted) for i in items}
+    for i, st in states.items():
+        st["moved"] = moved.get(i, "")
     return {**base,
+            "titles": {x["id"]: x["title"] for x in qs + ds + feats},
             "summary": {"shipped": sum(p.stage(i) == "shipped" for i in items), "items": len(items),
                         "open": len(open_qs), "blocking": sum(q.get("Blocking") == "yes" for q in open_qs),
                         "decided": len(accepted)},
@@ -1262,7 +1304,7 @@ def dashboard_state(p, served=False):
             "activity": acts[:150],
             "builds": [build_state(p, i, acts) for i in items if p.stage(i) == "building"],
             "focus": focus(p) or "mvp",
-            "items": {i: item_state(p, i, feats, adopted) for i in items},
+            "items": states,
             "board": [{"stage": s, "label": STAGE_WORDS[s][0], "hint": STAGE_WORDS[s][1],
                        "items": [i for i in items if p.stage(i) == s]} for s in STAGES],
             "dropped": len(p.meta.get("dropped", {})),
