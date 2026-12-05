@@ -1,2 +1,7 @@
 __pycache__/
 dashboard.html
+
+# skills installed locally with `npx skills add`; not part of Chef
+.agents/
+.claude/skills/
+skills-lock.json
