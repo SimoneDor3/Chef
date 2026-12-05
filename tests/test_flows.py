@@ -189,6 +189,25 @@ class FlowTest(unittest.TestCase):
         self.assertIn("<noscript>", page)
         self.assertEqual([u for u in re.findall(r"https?://[^\s\"'<>)]+", page) if not u.startswith("http://www.w3.org/")], [])
 
+    def test_dashboard_names_slices_and_titles_ids(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][fid] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.approve_plan(fid)
+        plan = self.root / "build" / fid / "plan.md"
+        slices = "1. **S0.1 Skeleton** - repo and CI\n2. S0.2: Login form\n   - nested note\n- `S0.3` Session cookie\n\n"
+        plan.write_text(re.sub(r"TODO: small slices.*?(?=## Risks)", slices, plan.read_text(), flags=re.S))
+        self.ok("log", "Building S0.2", "--kind", "build", "--item", fid, "--phase", "BUILD", "--slice", "S0.2")
+        s = chef.dashboard_state(chef.Product(self.dir))
+        build = s["builds"][0]
+        self.assertEqual([(x["id"], x["title"], x["state"]) for x in build["slices"]],
+                         [("S0.1", "Skeleton", "done"), ("S0.2", "Login form", "now"), ("S0.3", "Session cookie", "next")])
+        self.assertEqual(build["slice"], [2, 3])
+        self.assertEqual(s["titles"][fid], "Export")
+        self.assertTrue(s["items"][fid]["moved"] == "")                  # moved by hand here, so no stage event
+
     def test_dashboard_shows_which_agent_works_on_each_step(self):
         self.ok("init", "--name", "Sample App")
         fid = self.ok("add-feature", "--title", "Export", "--label", "later")

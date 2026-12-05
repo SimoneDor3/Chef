@@ -19,7 +19,8 @@ Load the `chef` skill first. Item: $ARGUMENTS.
 5. Missing ECC, Ponytail or Graphify: say so once and use the fallback from the `chef` rules.
 6. Keep the dashboard live: it shows the owner each step, and which agent is on it. Log every agent
    when it starts and when it ends, with the step, the slice and its model:
-   `chef.py log "<its task, in plain words>" --kind build --item <item> --phase PLAN|TESTS|BUILD|VERIFY|REVIEW|DONE --agent <agent> --model <model> --status working|done|waiting|failed --slice 2/5 --round 1 --tests 12/14`.
+   `chef.py log "<its task, in plain words>" --kind build --item <item> --phase PLAN|TESTS|BUILD|VERIFY|REVIEW|DONE --agent <agent> --model <model> --status working|done|waiting|failed --slice S2 --round 1 --tests 12/14`. `--slice` takes the slice's id from the plan (or `2/5`); the
+   dashboard shows its title and moves it across the slice board.
    Reviewers running in parallel each log their own line. `--role` is guessed from the agent's name
    (planner, tdd-guide, security-reviewer, ...); pass it for any other agent.
 
@@ -47,7 +48,7 @@ DONE    summary ▶ owner approves ▶ commit
 
 - **The crew gate.** Run `chef.py plan <item>`: it writes `build/<item>/plan.md` with a Crew table
   that already lists every required role and its default agent (the UI reviewer when the item has
-  screens). The planner fills the slices and risks, a model and a reason for every role, and may add
+  screens). The planner fills the slices (one line each: `- S1 Title - what it does`) and risks, a model and a reason for every role, and may add
   extra reviewers as rows. Log the planner with `--status waiting` and "Plan and crew waiting for
   your yes". Show the owner the slices, the risks and the Crew table, and ask yes or no. Only on yes:
   `chef.py plan <item> --approve` (refused while a role has no agent or model). Until then

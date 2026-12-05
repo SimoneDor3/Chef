@@ -149,11 +149,13 @@ A small local web app that answers three questions at a glance: what is happenin
 where the work is in the pipeline, and what the owner has to do. Each fact appears once.
 
 The **header** is the picture of the work. A bar on top holds the product name, the three
-screens, whether the page is live and when it last changed, and the light/dark switch. On Live,
+screens, whether the page is live and when it last changed, and the light/dark switch. Every id on the page (question, decision, feature, slice) shows its title
+beside it, so nothing has to be looked up. On Live,
 below it:
 
-- **Now**, one sentence of what is happening ("F-002 is in Review"), with agents working or
-  failed, slice, review round, tests passing, and how long ago the last thing happened.
+- **Now**, one sentence of what is happening ("F-002 is in Review"), the current slice by id and
+  title, with agents working or failed, how much is built, slice, review round, tests passing, and
+  how long ago the last thing happened.
 - **Your move** beside it: the next command with a copy button, why, and what else waits.
 - **The pipeline** as a flow: the seven stages as nodes on one line, each with its item count
   and its items. The line fills up to the selected item's stage (the one being built, else the
@@ -164,9 +166,14 @@ below it:
   at work sit on the current step, each with a pulse (red when one failed).
 
 Below the header, beside the **feed** (everything logged, newest first; what arrives while the
-page is open slides in): **the crew**, one tile per agent (working first) with its role, model,
+page is open slides in): **the slices** of the build plan as a small Kanban (to do, doing, done;
+the agents at work sit on the slice in progress), **the crew**, one tile per agent (working first) with its role, model,
 what it is doing and for how long; the build's own timeline; each check left before the next
 stage with the command that closes it; and what the item is (its goal, the MVP's features).
+
+**Board**: a Kanban of every item, one column per stage. A card shows the item's id, title and
+goal, when it last moved, and either its build step, agents and slices, or how many checks are left
+before the next stage. When an item changes stage its card glides to the new column and glows.
 
 **Decisions**: decisions waiting on the owner, with the questions they answer and the command to
 settle them; every topic with its progress and its open questions (blocking first, each opens to
@@ -175,7 +182,7 @@ its context); what was decided. **Log**: the full activity, by day, filtered by 
 Look: dark by default, with a light theme one click away (remembered in the browser). Ink and
 rules instead of boxes, large plain headings, numbers and ids in a monospace face. Teal means live
 and in progress; saffron is the owner's move; red is a problem. Motion only says something: the
-flow runs towards the current stage, the current node spins while agents work, agents pulse, new
+flow runs towards the current stage, cards glide to their new column, the current node spins while agents work, agents pulse, new
 events slide in; all of it stops when the system asks for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
@@ -252,7 +259,8 @@ DONE    summary, cost, shortcuts taken  ▶ owner approves  ▶ commit
 
 **The crew gate.** The owner decides who builds. `chef.py plan <item>` writes `build/<item>/plan.md`
 with a **Crew** table already listing every required role and its default agent (the UI reviewer
-when the item has screens); the planner fills the slices and risks, a model and a reason for each
+when the item has screens); the planner fills the slices (one line each, an id and a title: `- S1 Export button - what it does`)
+and risks, a model and a reason for each
 role, and adds extra reviewers. The owner sees the plan and the crew and says yes
 (`/chef:approve <item>`, which runs `chef.py plan <item> --approve`). Approval is refused while a
 required role has no agent or model. Until it is given, `chef.py log` refuses every step after

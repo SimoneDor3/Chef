@@ -2,7 +2,8 @@
 
 ## Slices
 
-TODO: small slices in order, each one checkable on its own.
+TODO: small slices in order, each one checkable on its own. One line each, an id then a title:
+`- S1 Export button - what it does`.
 
 ## Risks
 
