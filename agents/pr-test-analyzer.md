@@ -3,6 +3,7 @@ name: pr-test-analyzer
 description: Chef's extra reviewer for tests: whether a slice's tests cover the behaviour that matters and would catch real bugs. Called in by the planner.
 model: sonnet
 tools: Read, Write, Grep, Glob, Bash
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

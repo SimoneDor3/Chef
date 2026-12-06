@@ -5,7 +5,7 @@ These files come from ECC (https://github.com/affaan-m/ECC), release v2.2.3, com
 
 | File in Chef | Changed |
 |---|---|
-| `agents/planner.md`, `agents/architect.md`, `agents/security-reviewer.md`, `agents/code-reviewer.md`, `agents/a11y-architect.md`, `agents/build-error-resolver.md`, `agents/pr-test-analyzer.md`, `agents/silent-failure-hunter.md`, `agents/database-reviewer.md` | a Chef description, a note on handoff packets and reports, `Write` for the report, references to ECC skills marked optional |
+| `agents/planner.md`, `agents/architect.md`, `agents/security-reviewer.md`, `agents/code-reviewer.md`, `agents/a11y-architect.md`, `agents/build-error-resolver.md`, `agents/pr-test-analyzer.md`, `agents/silent-failure-hunter.md`, `agents/database-reviewer.md` | a Chef description, a note on handoff packets and reports, `Write` for the report, references to ECC skills marked optional; the reviewers and the build fixer preload `caveman:caveman` |
 | `skills/browser-qa/`, `skills/codebase-onboarding/` | `user-invocable: false` |
 
 To move to a newer ECC release: read its changes to these files, copy them again, keep the changes

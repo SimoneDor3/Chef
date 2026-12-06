@@ -415,7 +415,7 @@ The orchestrator refactor (v0.6), one commit per step:
 14. The orchestrator: `chef.py task`, handoff packets, Chef's `builder` agent. *(done)*
 15. Independent checks: Chef's `tester` and `qa`, `chef.py guard`. *(done)*
 16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off. *(done)*
-17. Tokens: `--tokens`, `chef.py cost`, caveman for workers.
+17. Tokens: `--tokens`, `chef.py cost`, caveman for workers. *(done)*
 18. Learning: `chef.py retro`, `chef.py lesson`, `lessons.md`.
 
 ## Not in the first version

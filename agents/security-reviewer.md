@@ -3,6 +3,7 @@ name: security-reviewer
 description: Chef's security reviewer. Checks every slice's changes for security defects: input handling, secrets, auth, injection, OWASP Top 10. Started by Chef's build loop from a handoff packet.
 tools: Read, Write, Grep, Glob, Bash
 model: sonnet
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

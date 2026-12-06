@@ -3,6 +3,7 @@ name: database-reviewer
 description: Chef's extra reviewer for data: queries, schema, migrations, indexes and data safety in a slice's changes. Called in by the planner.
 tools: Read, Write, Grep, Glob, Bash
 model: sonnet
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

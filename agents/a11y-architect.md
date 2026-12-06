@@ -3,6 +3,7 @@ name: a11y-architect
 description: Chef's UI reviewer. Checks built screens against the approved mockups, their states, and WCAG 2.2 accessibility. Started by Chef's build loop from a handoff packet.
 model: sonnet
 tools: Read, Write, Edit, Grep, Glob
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

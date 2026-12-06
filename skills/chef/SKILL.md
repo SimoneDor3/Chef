@@ -88,6 +88,7 @@ chef.py stage mvp scoped          # move it, or refuse with what is missing
 chef.py plan F-004 [--approve]     # the build plan and its crew; --approve on the owner's yes
 chef.py task F-004 --slice S1 --role Tester   # a handoff packet for one fresh agent
 chef.py guard F-004 --slice S1     # fail if the builder changed a test file
+chef.py cost F-004                 # tokens by role, slice, agent and model
 chef.py next | status | check
 chef.py dashboard [--open]        # a static snapshot
 chef.py serve [--open]            # the live dashboard on localhost; run it in the background

@@ -3,6 +3,7 @@ name: build-error-resolver
 description: Chef's build fixer. Gets a broken build or type errors green again with the smallest change, no redesign. Started by Chef's build loop from a handoff packet.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

@@ -23,6 +23,7 @@ Commands
   plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
   task ITEM --slice S1 --role R one task for one fresh agent: write its handoff packet, log its start
   guard ITEM --slice S1         fail if a test file changed since the slice's builder task started
+  cost ITEM                     the tokens the item's agents used, by role, slice and agent
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
@@ -716,6 +717,34 @@ def cmd_guard(args):
     print(f"PASS   no test file changed since the builder of {args.slice} started")
 
 
+def token_totals(events):
+    """Tokens by role, slice and agent, from the end events of agents that logged them."""
+    out = {"total": 0, "role": {}, "slice": {}, "agent": {}, "model": {}}
+    for e in events:
+        n = e.get("tokens")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+            continue
+        out["total"] += n
+        for key, value in (("role", role_of(e)), ("slice", str(e.get("slice") or "-")), ("agent", e.get("agent", "?")),
+                           ("model", e.get("model") or "?")):
+            out[key][value] = out[key].get(value, 0) + n
+    return out
+
+
+def cmd_cost(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    t = token_totals([e for e in events(p, 100000) if e.get("item") == args.item])
+    if not t["total"]:
+        print(f"{args.item}: no tokens logged yet (log each agent's end with --tokens)")
+        return
+    print(f"{args.item}: {t['total']:,} tokens")
+    for key in ("role", "slice", "agent", "model"):
+        print(f"by {key}")
+        for name, n in sorted(t[key].items(), key=lambda kv: -kv[1]):
+            print(f"  {name:<28} {n:>12,}  {100 * n // t['total']:>3}%")
+
+
 def cmd_task(args):
     """One task for one fresh agent: write its handoff packet and log its start."""
     p = Product(args.dir)
@@ -930,9 +959,11 @@ def cmd_log(args):
     if args.phase and args.phase != "PLAN" and p.stage(args.item) == "building" and not all(ok for ok, _ in plan_checks(p, args.item)):
         raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet; nothing runs after PLAN until "
                          f"the owner says yes (/chef:approve {args.item})")
+    if args.tokens is not None and (args.tokens < 0 or not args.agent):
+        raise SystemExit("--tokens is what one agent used: a count of 0 or more, with --agent")
     log_event(p, args.kind, args.text, item=args.item, phase=args.phase, slice=args.slice,
               round=args.round, tests=args.tests, command=args.command, agent=args.agent, role=args.role,
-              model=args.model, status=args.status if args.agent else None)
+              model=args.model, status=args.status if args.agent else None, tokens=args.tokens)
     print("logged")
 
 
@@ -1691,6 +1722,8 @@ def build_state(p, item, acts):
             team += [member(role, "called in when needed", e["agent"], e) for e in agents]
     out["team"] = team
     out["trail"] = [{k: e.get(k, "") for k in ("t", "phase", "agent", "status", "text")} for e in mine[:60]]
+    t = token_totals([e for e in events(p, 100000) if e.get("item") == item])     # the whole log, not the last page
+    out["tokens"] = {"total": t["total"], "roles": sorted(t["role"].items(), key=lambda kv: -kv[1])[:6]}
     return out
 
 
@@ -1943,6 +1976,7 @@ def main(argv=None):
     s.add_argument("--role", help="its role, e.g. Tester (guessed from the agent if left out)")
     s.add_argument("--model", help="the model it runs on")
     s.add_argument("--status", choices=AGENT_STATUSES, default="working", help="the agent's state (default: working)")
+    s.add_argument("--tokens", type=int, help="the tokens the agent used, from its result, when it ends")
     s = sub.add_parser("add-topic")
     s.add_argument("--id", required=True)
     s.add_argument("--name", required=True)
@@ -1995,6 +2029,8 @@ def main(argv=None):
     s.add_argument("--phase", choices=PHASES, help="the build step (default: the role's own, a tester's is TESTS)")
     s.add_argument("--round", type=int, default=1, choices=[1, 2, 3])
     s.add_argument("--input", action="append", help="a file this agent must read, e.g. the report it fixes")
+    s = sub.add_parser("cost")
+    s.add_argument("item")
     s = sub.add_parser("guard")
     s.add_argument("item")
     s.add_argument("--slice", required=True)
@@ -2014,7 +2050,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)

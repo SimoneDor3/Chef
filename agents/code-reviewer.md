@@ -3,6 +3,7 @@ name: code-reviewer
 description: Chef's code reviewer when Ponytail is missing, and its language reviewer when the stack has none: quality, correctness and maintainability defects in a slice's changes. Started by Chef's build loop from a handoff packet.
 tools: Read, Write, Grep, Glob, Bash
 model: sonnet
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

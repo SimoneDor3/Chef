@@ -3,6 +3,7 @@ name: silent-failure-hunter
 description: Chef's extra reviewer for errors: swallowed errors, bad fallbacks, missing error propagation in a slice's changes. Called in by the planner.
 model: sonnet
 tools: Read, Write, Grep, Glob, Bash
+skills: caveman:caveman
 ---
 
 > **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it

@@ -44,6 +44,9 @@ DONE    summary ▶ owner approves ▶ commit
 | UI | Chef `a11y-architect` with `browser-qa` and `/hallmark audit`: built screens against the approved mockups, states, accessibility. Required when the item has screens | planner's choice |
 | Extra | Chef `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | planner's choice |
 
+Worker agents (builder, tester, QA, reviewers, build fixer) load caveman and write terse; the
+session stays in plain words for the owner. Never switch caveman on for the session.
+
 ## Every task: a packet and a fresh agent
 
 For each task, in this order:
@@ -55,9 +58,10 @@ For each task, in this order:
    paused by a gap.
 2. Start that agent with that model and only the printed prompt. Never paste the conversation,
    other reports or your own opinion into it: the packet holds what it may read.
-3. When it ends, read the first line of its report (`Result: pass | fail | gap`) and log the end:
+3. When it ends, read the first line of its report (`Result: pass | fail | gap`) and log the end
+   with the tokens its result reports:
    `chef.py log "<what it found, in plain words>" --kind build --item <item> --phase <step>
-   --agent <agent> --model <model> --status done|failed --slice S1 --tests 12/14`.
+   --agent <agent> --model <model> --status done|failed --slice S1 --tests 12/14 --tokens 18400`.
 4. `fail`: the next builder task gets that report as `--input`, round + 1. After round 3 the owner
    decides. `gap`: see below.
 
@@ -99,6 +103,6 @@ Reviewers run in parallel: one task each, one log line each.
 ## Done
 
 1. Write `build/<item>/summary.md` from `templates/build-summary.md`: what was built, tests and
-   reviews, cost, shortcuts taken.
+   reviews, the tokens (`chef.py cost <item>`: the total and each role's share), shortcuts taken.
 2. Switch Ponytail off: `/ponytail off`.
 3. Next move: `/chef:approve <item>` to mark it shipped.

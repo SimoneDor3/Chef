@@ -455,6 +455,26 @@ class FlowTest(unittest.TestCase):
         self.assertFalse(chef.is_test_file("src/latest.py"))
         self.assertEqual(chef.role_of({"agent": "chef:qa"}), "QA")
 
+    def test_tokens_are_counted_by_role_and_slice(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.assertIn("no tokens logged yet", self.ok("cost", "mvp"))
+        b = ("--kind", "build", "--item", "mvp")
+        self.ok("log", "Plan done", *b, "--phase", "PLAN", "--agent", "chef:planner", "--status", "done", "--tokens", "30000")
+        self.assertEqual(self.cmd("log", "x", *b, "--tokens", "5")[0], 1)                     # tokens belong to an agent
+        self.assertEqual(self.cmd("log", "x", *b, "--phase", "PLAN", "--agent", "a", "--tokens", "-1")[0], 1)
+        self.approve_plan("mvp")
+        self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "done", "--slice", "S1", "--tokens", "10000")
+        out = self.ok("cost", "mvp")
+        self.assertIn("mvp: 40,000 tokens", out)
+        self.assertRegex(out, r"Planner\s+30,000\s+75%")
+        self.assertRegex(out, r"S1\s+10,000")
+        tokens = json.loads(json.dumps(chef.dashboard_state(chef.Product(self.dir))["builds"][0]["tokens"]))
+        self.assertEqual(tokens, {"total": 40000, "roles": [["Planner", 30000], ["Tester", 10000]]})
+
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')
         (self.project / "server.js").write_text("// existing app\n")
