@@ -310,10 +310,14 @@ class FlowTest(unittest.TestCase):
         self.ok("stage", "mvp", "discovering")
         fill_sections(self.root / "mvp.md")
         q = self.ok("add-question", "--topic", "stack", "--title", "Which language?", "--blocking")
-        self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q, "--accepted")
+        d = self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q, "--accepted")
         self.ok("topic", "stack", "covered")
         self.criteria(self.ok("add-feature", "--title", "Sign in", "--label", "MVP", "--goal", "Get in."))
         (self.root / "toolset.json").write_text('{"stack": ["python"]}')
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:discover mvp")   # no map yet
+        self.ok("map", "mvp")
+        with (self.root / "maps" / "mvp.md").open("a") as fh:
+            fh.write(f"- [x] Language ({d})\n- [-] Offline mode (later)\n")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:approve mvp")
         self.ok("stage", "mvp", "scoped")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
@@ -379,7 +383,8 @@ class FlowTest(unittest.TestCase):
         fill_sections(self.root / "vision.md")
         (self.root / "toolset.json").write_text(json.dumps({"stack": found["stack"], "tests": found["tests"]}))
         self.criteria(self.ok("add-feature", "--title", "List orders", "--label", "MVP", "--goal", "See orders."))
-        fid = self.ok("add-feature", "--title", "Refunds", "--label", "later", "--goal", "Give money back.")
+        fid = self.ok("add-feature", "--title", "Refunds", "--label", "later", "--goal", "Give money back.",
+                      "--size", "small")                                     # small: no discovery map
         self.assertIn("idea -> shipped (adopted)", self.ok("adopt", "--reason", "existing code"))
         p = chef.Product(self.dir)
         self.assertEqual(p.meta["adopted"]["reason"], "existing code")

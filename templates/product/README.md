@@ -11,7 +11,8 @@ to see where things stand and the next move.
 | `topics.md` | areas to discuss, labelled MVP or later, with status |
 | `questions/` | one open point each (`Q-001-...md`) |
 | `decisions/` | one answer each (`D-001-...md`) |
-| `features/` | goal, scope, acceptance criteria, label (`F-001-...md`) |
+| `features/` | goal, scope, acceptance criteria, label, size (`F-001-...md`) |
+| `maps/` | the discovery map of the MVP and of each complex feature |
 | `toolset.json` | the stack and the ECC agents and skills that fit it |
 | `journeys/`, `data-sources/` | user journeys and integration dossiers |
 | `design/` | `system.md` and one file per screen |

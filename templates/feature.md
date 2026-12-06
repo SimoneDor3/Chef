@@ -3,6 +3,7 @@
 | Field | Value |
 |---|---|
 | Label | {{LABEL}} |
+| Size | {{SIZE}} |
 | Journeys | - |
 | Decisions | - |
 

@@ -24,11 +24,15 @@ Each item (`mvp`, or a feature labelled later such as `F-004`) moves one stage a
 - A project already under way is adopted (`/chef:start adopt`): its code is the MVP, `shipped`.
 - A locked stage goes back one step only on the owner's word: `chef.py reopen <item> --reason "..."`.
 - **Hard stop before code:** no product code until the item is `designed` and moved to `building`.
+- **Discovery finishes before build.** The MVP and every complex feature have a map
+  (`maps/<item>.md`) with nothing open before scope locks. A point found undecided during build is a
+  gap (`chef.py gap`): the slice pauses until the owner settles it.
 
 ## The product folder (default `product/`)
 
 `product.json` (name, stages), `vision.md`, `mvp.md`, `topics.md` (labelled MVP or later),
-`questions/Q-*`, `decisions/D-*`, `features/F-*`, `toolset.json`, `design/` (`system.md` and one
+`questions/Q-*`, `decisions/D-*`, `features/F-*` (with a size: small or complex), `maps/<item>.md`
+(the discovery map), `toolset.json`, `design/` (`system.md` and one
 file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl` and
 `dashboard.html` (generated, not committed). Templates are in Chef's `templates/` folder.
 
@@ -72,7 +76,9 @@ chef.py add-topic --id sync --name "Sync" --label MVP|later --scope "..."
 chef.py add-question --topic sync --title "..." --context "..." [--blocking]
 chef.py add-decision --title "..." --decision "..." --why "..." --answers "Q-004" [--accepted]
 chef.py accept D-007
-chef.py add-feature --title "..." --label MVP|later --goal "..."
+chef.py add-feature --title "..." --label MVP|later --goal "..." [--size small]
+chef.py map F-004                  # the discovery map: write it, show what is open
+chef.py gap F-004 "..." --slice S2 # an undecided point found during build
 chef.py topic stack covered      # open | "in progress" | covered
 chef.py drop F-007 --reason "..."  # an idea the owner turned down; the file stays
 chef.py stage mvp                 # where it is, and the checks for the next move

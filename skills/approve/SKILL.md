@@ -17,7 +17,8 @@ Load the `chef` skill first. Item: $ARGUMENTS (default: the item `chef.py next` 
 2. If any check is OPEN, show each with what would close it and which command does that. Stop:
    never approve past a failing check, even if asked.
 3. Show a short recap of what is being locked:
-   - **scoped:** goal, features in and out with their acceptance criteria, the stack, what is later;
+   - **scoped:** goal, features in and out with their acceptance criteria, the stack, what is later,
+     and the map (`chef.py map <item>`): every point settled or out;
    - **designed:** the design system and every screen, with links to the mockups;
    - **shipped:** the build summary: what was built, tests and reviews, cost, shortcuts taken.
 4. Ask one plain yes or no. Only on yes: `chef.py stage <item> <next>`.

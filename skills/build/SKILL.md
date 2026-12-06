@@ -57,6 +57,10 @@ DONE    summary ▶ owner approves ▶ commit
   `/mattpocock-skills:to-tickets` to cut it. An item too big for one session gets a map first: ask
   the owner to run `/mattpocock-skills:wayfinder <item>`. Explain the plan in plain words.
 - Reviewers flag defects, not missing abstractions. The planner settles disagreements.
+- **Build never decides scope.** An agent that reaches a point nobody decided stops and says so.
+  Run `chef.py gap <item> "<the point, as a question>" --slice S2 --context "..."`: it records a
+  blocking question, puts it on the map and pauses that slice. Work on other slices that do not
+  depend on it; the owner settles it with `/chef:discover <item>`.
 - Commit after each green, reviewed slice. Keep test and review reports in `build/<item>/`.
 
 ## Done

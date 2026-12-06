@@ -15,6 +15,8 @@ Commands
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
   accept D-001                  accept a decision; questions it answers become decided
   add-feature ...               write a feature file; a later feature starts at stage idea
+  map ITEM                      the item's discovery map: write it if missing, show what is still open
+  gap ITEM TITLE [--slice S2]   an undecided point found during build: a blocking question, the slice paused
   topic ID STATUS               set a topic to open, in progress or covered
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
   stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
@@ -54,6 +56,9 @@ LABELS = ["MVP", "later"]
 Q_STATUSES = ["open", "discussing", "decided", "dropped"]
 D_STATUSES = ["proposed", "accepted", "superseded", "rejected"]
 TOPIC_STATUSES = ["open", "in progress", "covered"]
+SIZES = ["small", "complex"]                    # a small feature needs no discovery map
+MAP_MARKS = {" ": "open", "x": "settled", "-": "out"}
+GAP_TOPIC = "gaps"                              # where questions found during build are filed
 # plain words for every stage: (label, what it means), shown on the dashboard
 STAGE_WORDS = {
     "idea": ("Idea", "captured, not explored yet"),
@@ -306,6 +311,8 @@ def move_checks(p, item, target):
             live = {q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing")}
             still = [q for q in ids(section(f["text"], "Open points")) if q in live]
             out.append((not still, f"no open point left in {item}" + (f" ({', '.join(still)})" if still else "")))
+    if target == "scoped" and needs_map(p, item):
+        out += map_checks(p, item)
     if target == "scoped":
         blocking = [q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing") and q.get("Blocking") == "yes"]
         out.append((not blocking, "no blocking question open" + (f" ({', '.join(blocking)})" if blocking else "")))
@@ -322,7 +329,102 @@ def move_checks(p, item, target):
     elif target == "shipped":
         out += plan_checks(p, item)
         out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
+        gaps = [q["id"] for q in open_gaps(p, item)]
+        out.append((not gaps, "no gap found during build left open" + (f" ({', '.join(gaps)})" if gaps else "")))
     return out
+
+
+# ------------------------------------------------------------------ the discovery map and gaps
+def map_path(p, item):
+    return p.root / "maps" / f"{item}.md"
+
+
+def needs_map(p, item):
+    """The MVP and every complex feature are mapped before scope locks; a small feature is not."""
+    if item == "mvp":
+        return True
+    f = p.feature(item)
+    return not (f and f.get("Size") == "small")
+
+
+def map_points(p, item):
+    """The points of maps/<item>.md: [{state: open|settled|out, text, refs}]."""
+    path = map_path(p, item)
+    out = []
+    for line in (path.read_text(encoding="utf-8") if path.exists() else "").splitlines():
+        m = re.match(r"^\s*- \[([ xX-])\] (.+)$", line)
+        if m:
+            out.append({"state": MAP_MARKS[m.group(1).lower()], "text": m.group(2).strip(), "refs": ids(m.group(2))})
+    return out
+
+
+def map_checks(p, item):
+    """(passed, description): the map exists, nothing on it is open, every settled point names its decision."""
+    if not map_path(p, item).exists():
+        return [(False, f"maps/{item}.md written: every point the item needs settled (chef.py map {item})")]
+    points = map_points(p, item)
+    accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
+    left = [pt["text"] for pt in points if pt["state"] == "open"]
+    loose = [pt["text"] for pt in points if pt["state"] == "settled" and not set(pt["refs"]) & accepted]
+    return [(bool(points), f"maps/{item}.md lists the points to settle" + ("" if points else " (none yet)")),
+            (not left, "no open point on the map" + (f" ({'; '.join(left[:3])})" if left else "")),
+            (not loose, "every settled point names an accepted decision" + (f" ({'; '.join(loose[:3])})" if loose else ""))]
+
+
+def open_gaps(p, item):
+    """Questions found during the build of `item` that nobody has decided yet."""
+    return [q for q in p.items("Q") if q.get("Item") == item and q.get("Found in", "-") != "-"
+            and q.get("Status") in ("open", "discussing")]
+
+
+def cmd_map(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    path = map_path(p, args.item)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        name = "the MVP" if args.item == "mvp" else f"{args.item}: {p.feature(args.item)['title']}"
+        path.write_text(fill("map.md", ITEM=args.item, NAME=name), encoding="utf-8")
+        print(f"wrote {path}")
+    if not needs_map(p, args.item):
+        print(f"{args.item} is small: its map is optional")
+    points = map_points(p, args.item)
+    counts = {s: sum(pt["state"] == s for pt in points) for s in MAP_MARKS.values()}
+    print(f"{args.item}: {counts['open']} open, {counts['settled']} settled, {counts['out']} out")
+    decided = {q["id"]: q.get("Answered by") for q in p.items("Q") if q.get("Status") == "decided"}
+    for pt in points:
+        if pt["state"] == "open":
+            done = [f"{r} is decided by {decided[r]}" for r in pt["refs"] if r in decided]
+            print(f"OPEN   {pt['text']}" + (f"  ({'; '.join(done)}: mark it [x] with the decision)" if done else ""))
+    for ok, text in map_checks(p, args.item):
+        print(("PASS   " if ok else "OPEN   ") + text)
+
+
+def cmd_gap(args):
+    """An undecided point found during build: a blocking question tied to the item, on its map."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    if STAGES.index(p.stage(args.item)) < STAGES.index("scoped"):
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: still in discovery, add a question instead")
+    if any(c in args.title for c in "|\n\r[]"):
+        raise SystemExit("the gap's title cannot contain '|', '[', ']' or line breaks")
+    if GAP_TOPIC not in {t["id"] for t in p.topics()}:
+        row = f"| {GAP_TOPIC} | Gaps found during build | later | open | points nobody decided before the build |"
+        (p.root / "topics.md").write_text(p.read("topics.md").rstrip("\n") + "\n" + row + "\n", encoding="utf-8")
+    qid = p.next_id("Q")
+    found = f"build {args.slice}" if args.slice else f"{p.stage(args.item)}"
+    body = fill("question.md", ID=qid, TITLE=args.title, TOPIC=GAP_TOPIC, BLOCKING="yes", DATE=today(),
+                CONTEXT=args.context or "", OPTIONS=args.options or "-")
+    body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Item | {args.item} |\n| Found in | {found} |")
+    (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
+    path = map_path(p, args.item)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(fill("map.md", ITEM=args.item, NAME=args.item), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + f"\n- [ ] {args.title} ({qid})\n", encoding="utf-8")
+    log_event(p, "gap", f"{qid} found during {found}: {args.title}", item=args.item, slice=args.slice)
+    print(qid)
+    print(f"slice paused until it is settled: /chef:discover {args.item}")
 
 
 # ------------------------------------------------------------------ the build plan and its crew
@@ -498,6 +600,10 @@ def next_move(p):
         d = proposed[0]
         topics = [q.get("Topic") for q in p.items("Q") if q["id"] in ids(d.get("Answers"))]
         return f"/chef:discover {topics[0] if topics else item or 'mvp'}", f"{d['id']} ({d['title']}) waits for your yes or no"
+    for i in p.open_items():
+        gaps = open_gaps(p, i)
+        if gaps:
+            return f"/chef:discover {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it"
     if item is None:
         return "/chef:idea", "everything is shipped: capture the next idea"
     stage = p.stage(item)
@@ -523,6 +629,7 @@ def next_move(p):
 def waiting_on_owner(p):
     out = [f"{d['id']}: {d['title']} (decision)" for d in p.items("D") if d.get("Status") == "proposed"]
     for item in p.open_items():
+        out += [f"{q['id']}: {q['title']} (found during the build of {item}: /chef:discover {item})" for q in open_gaps(p, item)]
         if p.stage(item) == "building" and plan_waits(p, item):
             out.append(f"{item}: plan and crew to approve (/chef:approve {item})")
         nxt = next_stage(p.stage(item))
@@ -767,7 +874,7 @@ def cmd_accept(args):
 def cmd_add_feature(args):
     p = Product(args.dir)
     fid = p.next_id("F")
-    body = fill("feature.md", ID=fid, TITLE=args.title, LABEL=args.label, GOAL=args.goal or "TODO")
+    body = fill("feature.md", ID=fid, TITLE=args.title, LABEL=args.label, SIZE=args.size, GOAL=args.goal or "TODO")
     (p.root / "features" / f"{fid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
     if args.label == "later":
         p.meta["stages"][fid] = "idea"
@@ -857,6 +964,19 @@ def problems(p, separation=True):
             errs.append(f"product.json: {f['id']} is labelled MVP, so it has no stage of its own")
         elif f.get("Label") == "later" and f["id"] not in p.meta["stages"] and f["id"] not in p.meta.get("dropped", {}):
             errs.append(f"product.json: {f['id']} is labelled later but has no stage")
+        if f.get("Size", "complex") not in SIZES:
+            errs.append(f"{f['path'].name}: size {f.get('Size')!r} not in {SIZES}")
+    items = {"mvp"} | {f["id"] for f in fs}
+    for q in qs:
+        if q.get("Item", "-") not in items | {"-"}:
+            errs.append(f"{q['path'].name}: item {q.get('Item')!r} is not the MVP or a feature")
+    for path in sorted((p.root / "maps").glob("*.md")) if (p.root / "maps").exists() else []:
+        if path.stem != "README" and path.stem not in items:
+            errs.append(f"maps/{path.name}: no item called {path.stem}")
+        elif path.stem != "README":
+            for ref in ids(path.read_text(encoding="utf-8")):
+                if ref not in known:
+                    errs.append(f"maps/{path.name}: refers to unknown {ref}")
     for item in qs + ds + fs:
         for ref in ids(item["text"]):
             if ref not in known:
@@ -1573,6 +1693,16 @@ def main(argv=None):
     s.add_argument("--title", required=True)
     s.add_argument("--label", choices=LABELS, required=True)
     s.add_argument("--goal")
+    s.add_argument("--size", choices=SIZES, default="complex",
+                   help="small: no new screen, data change or outside service, one slice (no discovery map)")
+    s = sub.add_parser("map")
+    s.add_argument("item")
+    s = sub.add_parser("gap")
+    s.add_argument("item")
+    s.add_argument("title")
+    s.add_argument("--slice", help="the slice it was found in, e.g. S2")
+    s.add_argument("--context")
+    s.add_argument("--options")
     s = sub.add_parser("topic")
     s.add_argument("id")
     s.add_argument("status", choices=TOPIC_STATUSES)
@@ -1598,7 +1728,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)
