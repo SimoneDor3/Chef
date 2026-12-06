@@ -107,6 +107,23 @@ into `.claude/settings.json`, and never overwrites yours.
 
 ## How it works
 
+Every build step goes to a fresh agent that sees only its handoff packet. The checkers never see
+the builder's work, and the builder never edits a test.
+
+```mermaid
+flowchart LR
+  P["Planner<br/>slices, risks, crew"] --> A{{"You approve"}}
+  A --> T["Tester<br/>failing tests from the criteria"]
+  T --> B["Builder<br/>makes them pass"]
+  B --> V["Tester and QA<br/>blind to the code"]
+  V --> R["Reviewers, in parallel<br/>security, code, language, UI"]
+  V -. problems .-> B
+  R -. problems, up to 3 rounds .-> B
+  R --> D["Summary and retro"]
+  D --> S{{"You sign off"}}
+```
+
+
 [`DESIGN.md`](DESIGN.md) is the reference: the stages every item moves through, the checks between
 them, the build roles and the dashboard.
 

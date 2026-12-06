@@ -232,6 +232,28 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 
 .foot{padding-top:20px;padding-bottom:32px;border-top:1px solid var(--line);font-size:0.8125rem;color:var(--muted)}
 
+/* the crew and the flow between them */
+.flowbox{margin-top:36px}
+.flowbox h2{margin-bottom:12px}
+.crewflow{margin:0;display:grid;gap:12px}
+.cflow{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:24px}
+.cstep{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:border-color .3s,background .3s}
+.cstep + .cstep::before{content:"";position:absolute;left:-21px;top:22px;width:12px;height:2px;background:var(--muted)}
+.cstep + .cstep::after{content:"";position:absolute;left:-13px;top:18px;border:5px solid transparent;border-left:6px solid var(--muted);border-right:0}
+.cstep.here{border-color:color-mix(in oklab,var(--brand) 55%,var(--line));background:var(--brand-soft)}
+.chead{font-size:0.875rem}
+.cnode{padding:8px 10px;border-radius:8px;background:var(--sunk);display:grid;gap:2px;font-size:0.875rem;overflow-wrap:anywhere;transition:background .3s}
+.crole{display:flex;align-items:center}
+.crole .dot{margin-right:6px}
+.crole .dot:not(.on){display:none}
+.cagent code{font-size:0.75rem}
+.cnode.working{background:var(--surface);box-shadow:0 0 0 1px var(--brand)}
+.cnode.owner{background:var(--turn-soft)}
+.cnote{margin-top:-4px}
+.cgate{align-self:flex-start;margin-top:auto;font-size:0.75rem;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--turn-soft);color:var(--turn-ink)}
+.cloop{position:relative;display:flex;align-items:center;gap:10px;color:var(--muted)}
+.cloop .icon{flex:none;width:18px;height:18px;color:var(--turn-ink)}
+
 /* light motion: pages and cards rise in, live dots breathe */
 .page{animation:fadein .25s ease-out}
 .rise{animation:fadeup .35s ease-out both;animation-delay:calc(var(--i,0) * 60ms)}
@@ -250,6 +272,9 @@ section.next .lead{display:flex;align-items:center}
 
 @media (max-width: 860px){
   .buildgrid,.itemgrid{grid-template-columns:minmax(0,1fr)}
+  .cflow{grid-template-columns:minmax(0,1fr);gap:22px}
+  .cstep + .cstep::before{left:22px;top:-17px;width:2px;height:12px}
+  .cstep + .cstep::after{left:18px;top:-9px;border:5px solid transparent;border-top:6px solid var(--muted);border-bottom:0}
 }
 /* phone: the stages run down the page; the build keeps its line, smaller */
 @media (max-width: 760px){

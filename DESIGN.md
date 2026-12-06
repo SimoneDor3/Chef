@@ -218,6 +218,10 @@ badge counts only the cards.
 - problems and how they were resolved (a failure that a later event in the same slice fixed is
   no longer shown as failing);
 - tests passing and the review round;
+- the crew and the flow between them: one box per step with who does it (role, agent, model),
+  arrows from step to step, the way back to Build when a check fails, and the owner's two yeses
+  (the plan, the sign-off); the step under way and the agent at work are lit. The same diagram
+  shows the crew on the plan card in the Inbox;
 - the timeline of this item only, and the crew table, both folded.
 
 **Product**:

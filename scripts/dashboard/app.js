@@ -14,6 +14,7 @@
     sun: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8",
     arrow: "M5 12h14M13 6l6 6-6 6",
     chev: "M9 6l6 6-6 6",
+    back: "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
     alert: "M12 8v5M12 16.5v.5M10.3 4.3L2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"
   };
   var announce = function () {};
@@ -211,8 +212,7 @@
       ${c.slices.length ? html`<div><p class="lead">${plural(c.slices.length, "slice")}, in order</p>
         <ol class="plain">${c.slices.map(function (x) { return html`<li key=${x.id}><${Title} text=${x.title} id=${/^\d+$/.test(x.id) ? "" : x.id} /></li>`; })}</ol></div>` : null}
       ${c.risks.length ? html`<div><p class="lead">Risks</p><ul class="plain">${c.risks.map(function (r) { return html`<li key=${r}>${r}</li>`; })}</ul></div>` : null}
-      ${c.crew.length ? html`<div><p class="lead">Crew</p><table class="crewt"><tbody>${c.crew.map(function (r) {
-        return html`<tr key=${r.role + r.agent}><th scope="row">${r.role}</th><td><code>${r.agent}</code></td><td class="muted">${r.model}</td></tr>`; })}</tbody></table></div>` : null}
+      ${c.crew.length ? html`<div><p class="lead">The crew and how it works</p><${CrewFlow} team=${c.crew} /></div>` : null}
       <div class="act"><span>Approve or change it in Claude Code</span><${Command} text=${c.command} /></div>
     </article>`;
   }
@@ -261,6 +261,44 @@
   }
 
   /* ---------------------------------------------------------------- build */
+  /* the crew as a flow: each step with who does it, the hand-offs, the way back and the owner's two yeses */
+  var FLOW = [
+    { key: "PLAN", name: "Plan", roles: ["Planner"], note: "slices, risks and the crew", gate: "you approve" },
+    { key: "TESTS", name: "Tests first", roles: ["Tester"], note: "from the criteria, before any code" },
+    { key: "BUILD", name: "Build", roles: ["Builder"], note: "makes the tests pass; never edits one" },
+    { key: "VERIFY", name: "Verify", roles: ["Tester", "QA"], note: "blind to the code: tests and the running product" },
+    { key: "REVIEW", name: "Review", roles: null, note: "in parallel, each on its own" },
+    { key: "DONE", name: "Done", roles: [], note: "summary and retro", gate: "you sign off" }
+  ];
+  var FLOW_ROLES = ["Planner", "Tester", "Builder", "QA"];
+
+  function CrewFlow(p) {
+    var team = p.team || [], at = p.step || "";
+    var col = function (st) {
+      var mine = team.filter(function (m) { return st.roles ? st.roles.indexOf(m.role) >= 0 : FLOW_ROLES.indexOf(m.role) < 0; });
+      var here = st.key === at;
+      return html`<li class=${"cstep" + (here ? " here" : "")} key=${st.key} aria-current=${here ? "step" : null}>
+        <p class="chead"><b>${st.name}</b>${here ? html` <span class="sr">(now)</span>` : null}</p>
+        <p class="cnote small muted">${st.note}</p>
+        ${mine.map(function (m, i) {
+          var live = here && m.state === "working";
+          return html`<div key=${m.role + m.agent + i} class=${"cnode" + (live ? " working" : "")}>
+            <p class="crole"><${Dot} on=${live} /><b>${m.role}</b>${live ? html`<span class="sr"> (at work)</span>` : null}</p>
+            ${m.agent ? html`<p class="cagent"><code>${m.agent}</code></p>` : null}
+            ${m.model ? html`<p class="small muted">${m.model}</p>` : null}</div>`;
+        })}
+        ${st.key === "DONE" ? html`<div class="cnode owner"><p><b>You</b></p><p class="small muted">read the summary</p></div>` : null}
+        ${st.gate ? html`<p class="cgate">${st.gate}</p>` : null}
+      </li>`;
+    };
+    return html`<figure class="crewflow">
+      <ol class="cflow" role="list" aria-label="Who does each build step">${FLOW.map(col)}</ol>
+      <figcaption class="cloop small"><${Icon} name="back" />
+        Problems found in Verify or Review go back to Build, up to 3 rounds; then you decide.
+        Each step is a fresh agent that sees only its handoff packet.</figcaption>
+    </figure>`;
+  }
+
   function SliceRows(p) {
     return html`<ol class="slices" role="list">${p.rows.map(function (x) {
       var meta = x.state === "done" ? (x.start && x.end && Date.parse(x.end) - Date.parse(x.start) >= 60000 ? between(x.start, x.end) : "done") : "";
@@ -340,9 +378,11 @@
             })}</ul></section>` : null}
         </div>
       </div>
+      ${b.team.length ? html`<section class="flowbox" aria-labelledby="cf-h"><h2 id="cf-h">Crew and flow</h2>
+        <${CrewFlow} team=${b.team} step=${step ? step.key : ""} /></section>` : null}
       ${b.trail.length ? html`<details class="fold"><summary>Timeline of ${itemName(s, b.item)} <small>${plural(b.trail.length, "event")}</small></summary>
         <${Timeline} rows=${b.trail} more=${more} /><a class="go" href="#activity">All activity <${Icon} name="arrow" /></a></details>` : null}
-      ${b.team.length ? html`<details class="fold"><summary>Crew <small>${b.plan.approved ? "approved by you" : "not approved yet"}</small></summary>
+      ${b.team.length ? html`<details class="fold"><summary>Crew table <small>${b.plan.approved ? "approved by you" : "not approved yet"}</small></summary>
         <table class="crewt"><thead><tr><th scope="col">Role</th><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">State</th></tr></thead><tbody>${b.team.map(function (m, i) {
           return html`<tr key=${m.agent + i}><th scope="row">${m.role}</th><td><code>${m.agent}</code></td><td class="muted">${m.model}</td><td>${m.state}</td></tr>`;
         })}</tbody></table></details>` : null}
