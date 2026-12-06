@@ -143,7 +143,8 @@ class FlowTest(unittest.TestCase):
         (self.project / ".claude" / "skills" / "find-skills").mkdir(parents=True)
         (self.project / ".claude" / "skills" / "find-skills" / "SKILL.md").write_text("")
         (self.root / "toolset.json").write_text(json.dumps(
-            {"ecc": {"reviewer": "python-reviewer", "build_fix": "no-such-agent", "skills": ["python-patterns"]}}))
+            {"ecc": {"reviewer": "python-reviewer", "build_fix": "no-such-agent", "skills": ["python-patterns"]},
+             "catalogue": ["ecc", "codex", "no-such-tool"]}))
         with mock.patch.dict(os.environ, {"HOME": str(home)}):
             code, out = run("--dir", self.dir, "skills", "--project", str(self.project))
         self.assertEqual(code, 1)
@@ -151,7 +152,11 @@ class FlowTest(unittest.TestCase):
         self.assertIn("OK      find-skills", out)
         self.assertIn("MISSING grilling", out)
         self.assertIn("it comes with Chef", out)
-        self.assertIn("npx skills add mattpocock/skills@git-guardrails-claude-code -y", out)
+        self.assertIn("OK      ecc ", out)                                            # the catalogue, by category
+        self.assertIn("-       gstack ", out)
+        self.assertIn("(on trial)", out)
+        self.assertIn("MISSING codex\n          /plugin marketplace add openai/codex-plugin-cc", out)
+        self.assertIn("UNKNOWN no-such-tool: not in Chef's catalogue", out)
         self.assertIn("UNKNOWN ECC agent 'no-such-agent'", out)
         self.assertIn("2 of 3 found", out)
 
@@ -160,7 +165,8 @@ class FlowTest(unittest.TestCase):
         (home / ".claude").mkdir(parents=True)
         with mock.patch.dict(os.environ, {"HOME": str(home), "PATH": ""}):
             out = run("deps", "--project", str(self.project))[1]
-        self.assertIn("until then build agents search the code directly", out)
+        self.assertIn("MISSING plugin caveman: it comes with Chef", out)
+        self.assertIn("until then worker agents write plainly", out)
 
     # -------------------------------------------------------------- dashboard
     def test_dashboard_shows_board_build_phase_and_plain_words(self):
@@ -259,7 +265,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(team["silent-failure-hunter"]["doing"], "Second opinion")
         self.assertEqual(team["silent-failure-hunter"]["role"], "Extra reviewer")
         self.assertIn("python-reviewer", team)                                    # from toolset.json
-        self.assertEqual((team["builder"]["state"], team["builder"]["model"]), ("not started", "sonnet"))  # from the crew
+        self.assertEqual((team["chef:builder"]["state"], team["chef:builder"]["model"]), ("not started", "sonnet"))  # from the crew
         self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
         self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
         self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
@@ -310,10 +316,14 @@ class FlowTest(unittest.TestCase):
         self.ok("stage", "mvp", "discovering")
         fill_sections(self.root / "mvp.md")
         q = self.ok("add-question", "--topic", "stack", "--title", "Which language?", "--blocking")
-        self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q, "--accepted")
+        d = self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q, "--accepted")
         self.ok("topic", "stack", "covered")
         self.criteria(self.ok("add-feature", "--title", "Sign in", "--label", "MVP", "--goal", "Get in."))
         (self.root / "toolset.json").write_text('{"stack": ["python"]}')
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:discover mvp")   # no map yet
+        self.ok("map", "mvp")
+        with (self.root / "maps" / "mvp.md").open("a") as fh:
+            fh.write(f"- [x] Language ({d})\n- [-] Offline mode (later)\n")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:approve mvp")
         self.ok("stage", "mvp", "scoped")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
@@ -329,6 +339,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # the crew is not approved yet
         self.approve_plan("mvp")
         self.assertIn("UI reviewer", (self.root / "build" / "mvp" / "plan.md").read_text())  # the MVP has a screen
+        self.ok("retro", "mvp")
         self.ok("stage", "mvp", "shipped")
         fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], f"/chef:discover {fid}")
@@ -353,7 +364,7 @@ class FlowTest(unittest.TestCase):
         (self.root / "design").mkdir(exist_ok=True)
         (self.root / "design" / "export.md").write_text(f"# Export\n\n| Field | Value |\n|---|---|\n| Item | {fid} |\n| Status | approved |\n")
         self.ok("plan", fid)
-        self.assertIn("| UI reviewer | a11y-architect | - |", path.read_text())            # the item has screens
+        self.assertIn("| UI reviewer | chef:a11y-architect | - |", path.read_text())            # the item has screens
         self.assertEqual(self.cmd("plan", fid, "--approve")[0], 1)                          # no model chosen yet
         path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", path.read_text(), flags=re.M))
         p = chef.Product(self.dir)
@@ -364,10 +375,138 @@ class FlowTest(unittest.TestCase):
         self.assertIn("UI reviewer", [m["role"] for m in build["team"]])
         self.ok("plan", fid, "--approve")
         self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "tdd-guide")             # now the build runs
-        path.write_text(path.read_text().replace("| Builder | builder | sonnet |", "| Builder | builder | haiku |"))
-        self.assertEqual(self.cmd("log", "Code", *b, "--phase", "BUILD", "--agent", "builder")[0], 1)  # crew changed
+        path.write_text(path.read_text().replace("| Builder | chef:builder | sonnet |", "| Builder | chef:builder | haiku |"))
+        self.assertEqual(self.cmd("log", "Code", *b, "--phase", "BUILD", "--agent", "chef:builder")[0], 1)  # crew changed
         self.assertIn("the crew changed since", self.ok("plan", fid))
         self.assertEqual(chef.role_of({"agent": "a11y-architect"}), "UI reviewer")
+
+    def test_each_task_gets_a_packet_for_one_fresh_agent(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"].update({"mvp": "shipped", fid: "building"})
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.ok("plan", fid)
+        plan = self.root / "build" / fid / "plan.md"
+        plan.write_text(plan.read_text().replace("TODO: small slices", "- S1 Export button - adds export()\n- S2 CSV file - the file\n\nsmall slices"))
+        self.assertIn("not approved yet", self.cmd("task", fid, "--slice", "S1", "--role", "Tester")[1])
+        self.ok("task", fid, "--role", "Planner")                                   # the planner works before the yes
+        self.approve_plan(fid)
+        self.assertEqual(self.cmd("task", fid, "--slice", "S9", "--role", "Tester")[0], 1)    # no such slice
+        self.assertEqual(self.cmd("task", fid, "--slice", "S1", "--role", "Juggler")[0], 1)   # no such role
+        out = self.ok("task", fid, "--slice", "S1", "--role", "tester")
+        packet = self.root / "build" / fid / "tasks" / "S1-tester.md"
+        self.assertIn(f"prompt: Read product/build/{fid}/tasks/S1-tester.md", out)
+        text = packet.read_text()
+        self.assertIn("- S1 Export button - adds export()", text)
+        self.assertIn(f"product/features/{fid}-export.md", text)
+        self.assertIn("the builder's work", text)                                     # blind to the builder
+        self.assertIn(f"Write `product/build/{fid}/reports/S1-tester.md`", text)
+        e = self.events()[-1]
+        self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["slice"]), ("TESTS", "Tester", "chef:tester", "working", "S1"))
+        self.assertIn("S1", json.loads((self.root / "build" / fid / "slices.json").read_text()))
+        self.ok("task", fid, "--slice", "S1", "--role", "Builder", "--round", "2", "--input", "product/build/x.md")
+        text = (self.root / "build" / fid / "tasks" / "S1-builder-r2.md").read_text()
+        self.assertIn("Never edit, add or delete a test file", text)
+        self.assertIn("product/build/x.md (input for this round)", text)
+        self.ok("gap", fid, "Which columns?", "--slice", "S2")
+        self.assertIn("paused by", self.cmd("task", fid, "--slice", "S2", "--role", "Tester")[1])
+        self.assertEqual(self.cmd("check")[0], 0)
+
+    def test_the_builder_never_edits_a_test(self):
+        import subprocess
+        def git(*argv):
+            subprocess.run(["git", "-C", str(self.project), *argv], check=True, capture_output=True)
+        git("init", "-q")
+        git("config", "user.email", "t@example.com")
+        git("config", "user.name", "T")
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"].update({"mvp": "shipped", fid: "building"})
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.ok("plan", fid)
+        plan = self.root / "build" / fid / "plan.md"
+        plan.write_text(plan.read_text().replace("TODO: small slices", "- S1 Export - adds export()\n\nsmall slices"))
+        self.approve_plan(fid)
+        self.assertIn("| QA | chef:qa |", plan.read_text())                              # QA is in every crew
+        self.ok("task", fid, "--slice", "S1", "--role", "Tester")
+        (self.project / "tests").mkdir()
+        (self.project / "tests" / "test_export.py").write_text("def test_export(): assert False\n")
+        self.assertIn("commit the tests first", self.cmd("task", fid, "--slice", "S1", "--role", "Builder")[1])
+        git("add", "-A")
+        git("commit", "-qm", "S1 tests")
+        self.ok("task", fid, "--slice", "S1", "--role", "Builder")
+        (self.project / "export.py").write_text("def export(): return 1\n")
+        self.assertIn("PASS", self.ok("guard", fid, "--slice", "S1"))
+        (self.project / "tests" / "test_export.py").write_text("def test_export(): assert True\n")    # cheating
+        code, out = self.cmd("guard", fid, "--slice", "S1")
+        self.assertEqual(code, 1)
+        self.assertIn("CHANGED tests/test_export.py", out)
+        code, out = self.cmd("task", fid, "--slice", "S1", "--role", "Tester", "--phase", "VERIFY")
+        self.assertIn("refused: test files changed", out)
+        git("checkout", "--", "tests/test_export.py")
+        out = self.ok("task", fid, "--slice", "S1", "--role", "QA")
+        packet = (self.root / "build" / fid / "tasks" / "S1-qa.md").read_text()
+        self.assertIn("the source code, the diff, the tests", packet)                    # QA is blind
+        self.assertIn("step: VERIFY", out)
+        (self.project / "tests" / "test_edge.py").write_text("def test_empty(): pass\n")   # the tester's edge cases
+        self.ok("task", fid, "--slice", "S1", "--role", "Security reviewer")              # guard passed once: kept
+        self.assertTrue(chef.is_test_file("src/__tests__/a.ts") and chef.is_test_file("web/a.spec.tsx"))
+        self.assertFalse(chef.is_test_file("src/latest.py"))
+        self.assertEqual(chef.role_of({"agent": "chef:qa"}), "QA")
+
+    def test_tokens_are_counted_by_role_and_slice(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.assertIn("no tokens logged yet", self.ok("cost", "mvp"))
+        b = ("--kind", "build", "--item", "mvp")
+        self.ok("log", "Plan done", *b, "--phase", "PLAN", "--agent", "chef:planner", "--status", "done", "--tokens", "30000")
+        self.assertEqual(self.cmd("log", "x", *b, "--tokens", "5")[0], 1)                     # tokens belong to an agent
+        self.assertEqual(self.cmd("log", "x", *b, "--phase", "PLAN", "--agent", "a", "--tokens", "-1")[0], 1)
+        self.approve_plan("mvp")
+        self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "done", "--slice", "S1", "--tokens", "10000")
+        out = self.ok("cost", "mvp")
+        self.assertIn("mvp: 40,000 tokens", out)
+        self.assertRegex(out, r"Planner\s+30,000\s+75%")
+        self.assertRegex(out, r"S1\s+10,000")
+        tokens = json.loads(json.dumps(chef.dashboard_state(chef.Product(self.dir))["builds"][0]["tokens"]))
+        self.assertEqual(tokens, {"total": 40000, "roles": [["Planner", 30000], ["Tester", 10000]]})
+
+    def test_a_retro_holds_the_facts_and_lessons_feed_the_next_plan(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.approve_plan("mvp")
+        b = ("--kind", "build", "--item", "mvp", "--slice", "S1")
+        self.ok("log", "Tests written", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "done", "--tokens", "9000")
+        self.ok("log", "Empty name accepted", *b, "--phase", "VERIFY", "--agent", "chef:qa", "--status", "failed", "--tokens", "4000")
+        self.ok("log", "Fixed", *b, "--phase", "BUILD", "--agent", "chef:builder", "--status", "done", "--round", "2")
+        self.ok("log", "Clean", *b, "--phase", "REVIEW", "--agent", "chef:security-reviewer", "--status", "done")
+        self.ok("gap", "mvp", "What happens to a duplicate name?", "--slice", "S1")
+        self.ok("retro", "mvp")
+        retro = (self.root / "build" / "mvp" / "retro.md").read_text()
+        self.assertIn("- QA: 1 problem\n  - S1: Empty name accepted", retro)
+        self.assertIn("- Security reviewer: 0 problems", retro)
+        self.assertIn("What happens to a duplicate name? (build S1, open)", retro)
+        self.assertIn("- S1: 2", retro)
+        self.assertIn("Total 13,000.", retro)
+        self.assertIn("- caveman (", retro)
+        self.assertEqual(self.cmd("retro", "mvp")[0], 1)                         # written once
+        self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)               # the gap is still open
+        self.ok("lesson", "Ask about duplicates in discovery.", "--item", "mvp")
+        self.ok("lesson", "The map template should list duplicates.", "--item", "mvp", "--about", "chef")
+        lessons = (self.root / "lessons.md").read_text()
+        product, chef_part = lessons.split("## For Chef")
+        self.assertIn("mvp: Ask about duplicates in discovery.", product)
+        self.assertIn("mvp: The map template should list duplicates.", chef_part)
+        self.assertEqual(self.cmd("lesson", "x", "--item", "F-999")[0], 1)
+        self.assertEqual(self.cmd("check")[0], 0)
 
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')
@@ -379,7 +518,8 @@ class FlowTest(unittest.TestCase):
         fill_sections(self.root / "vision.md")
         (self.root / "toolset.json").write_text(json.dumps({"stack": found["stack"], "tests": found["tests"]}))
         self.criteria(self.ok("add-feature", "--title", "List orders", "--label", "MVP", "--goal", "See orders."))
-        fid = self.ok("add-feature", "--title", "Refunds", "--label", "later", "--goal", "Give money back.")
+        fid = self.ok("add-feature", "--title", "Refunds", "--label", "later", "--goal", "Give money back.",
+                      "--size", "small")                                     # small: no discovery map
         self.assertIn("idea -> shipped (adopted)", self.ok("adopt", "--reason", "existing code"))
         p = chef.Product(self.dir)
         self.assertEqual(p.meta["adopted"]["reason"], "existing code")

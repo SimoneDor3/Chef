@@ -15,17 +15,24 @@ Commands
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
   accept D-001                  accept a decision; questions it answers become decided
   add-feature ...               write a feature file; a later feature starts at stage idea
+  map ITEM                      the item's discovery map: write it if missing, show what is still open
+  gap ITEM TITLE [--slice S2]   an undecided point found during build: a blocking question, the slice paused
   topic ID STATUS               set a topic to open, in progress or covered
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
   stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
   plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
+  task ITEM --slice S1 --role R one task for one fresh agent: write its handoff packet, log its start
+  guard ITEM --slice S1         fail if a test file changed since the slice's builder task started
+  cost ITEM                     the tokens the item's agents used, by role, slice and agent
+  retro ITEM                    at the end of a build: build/ITEM/retro.md with the facts from the log
+  lesson TEXT --item ITEM [--about chef]  add a lesson to lessons.md, read by every plan
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
   dashboard [--out F] [--open]  write the dashboard as a static snapshot, and open it
   serve [--port N] [--open]     the live dashboard on localhost, updated as files change
   deps [--project DIR]          check the bundled plugins and the tools Chef needs, and the fallbacks
-  skills [--project DIR]        bundled and optional skills, toolset.json names: installed or not
+  skills [--project DIR]        bundled skills, the catalogue by category, toolset.json names: installed or not
   settings [--project DIR]      merge Chef's settings into the project's .claude/settings.json
 
 ITEM is `mvp` or a feature id (F-001). Standard library only, so it runs anywhere Python 3.9+
@@ -54,6 +61,9 @@ LABELS = ["MVP", "later"]
 Q_STATUSES = ["open", "discussing", "decided", "dropped"]
 D_STATUSES = ["proposed", "accepted", "superseded", "rejected"]
 TOPIC_STATUSES = ["open", "in progress", "covered"]
+SIZES = ["small", "complex"]                    # a small feature needs no discovery map
+MAP_MARKS = {" ": "open", "x": "settled", "-": "out"}
+GAP_TOPIC = "gaps"                              # where questions found during build are filed
 # plain words for every stage: (label, what it means), shown on the dashboard
 STAGE_WORDS = {
     "idea": ("Idea", "captured, not explored yet"),
@@ -72,19 +82,20 @@ PHASE_INFO = {
     "PLAN": ("Splits the work into small slices and picks who does what. You approve the plan.", "Planner"),
     "TESTS": ("Writes tests that fail until the feature works, before any code.", "Tester"),
     "BUILD": ("Writes the code that makes those tests pass, one slice at a time.", "Builder"),
-    "VERIFY": ("Runs every test and tries the awkward cases.", "Tester"),
+    "VERIFY": ("Runs every test and tries the awkward cases; QA uses the product as its user would.", "Tester and QA"),
     "REVIEW": ("Independent reviewers check security, the code and the language. Problems go back to Build.", "Reviewers"),
     "DONE": ("A summary of what was built, for your sign-off, then a commit.", "You"),
 }
 # the build team: role -> (default agent, what it does)
 ROLES = {
-    "Planner": ("planner", "plans the slices and settles disagreements"),
-    "Tester": ("tdd-guide", "writes and runs the tests"),
-    "Builder": ("builder", "writes the code"),
-    "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
+    "Planner": ("chef:planner", "plans the slices and settles disagreements"),
+    "Tester": ("chef:tester", "writes the tests from the acceptance criteria, never sees the code being built"),
+    "Builder": ("chef:builder", "writes the code, never edits a test"),
+    "QA": ("chef:qa", "uses the running product as its user would, never sees the code"),
+    "Security reviewer": ("chef:security-reviewer", "checks every slice for security problems"),
     "Code reviewer": ("ponytail-review", "checks the code stays simple"),
-    "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
-    "UI reviewer": ("a11y-architect", "checks the built screens against the approved mockups, states and accessibility"),
+    "Language reviewer": ("chef:code-reviewer", "checks the code fits the language and framework"),
+    "UI reviewer": ("chef:a11y-architect", "checks the built screens against the approved mockups, states and accessibility"),
 }
 UI_ROLE = "UI reviewer"                         # required only when the item has screens
 AGENT_STATUSES = ["working", "done", "waiting", "failed"]
@@ -95,9 +106,9 @@ def role_of(event):
     if event.get("role"):
         return event["role"]
     agent = str(event.get("agent", ""))
-    if agent in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
+    if agent.split(":")[-1] in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
         return "Extra reviewer"
-    for role, names in (("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
+    for role, names in (("QA", ("chef:qa", "qa-only")), ("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
                         ("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
                         ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review", "code-reviewer")),
                         ("Builder", ("builder", "build-error-resolver", "build-resolver"))):
@@ -108,27 +119,27 @@ def role_of(event):
     return {"PLAN": "Planner", "TESTS": "Tester", "BUILD": "Builder", "VERIFY": "Tester", "REVIEW": "Reviewer",
             "DONE": "Chef"}.get(event.get("phase"), "Chef")
 # skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
+# skills Chef uses from its bundled plugins: (name, plugin, used in)
 BUNDLED_SKILLS = [
-    ("wayfinder", "items too big for one session: a map of decisions (the owner starts it)"),
-    ("grilling", "discovery: hard questions, one at a time"),
-    ("domain-modeling", "discovery: the glossary and decision records"),
-    ("research", "facts from outside the repository"),
-    ("prototype", "a rough version to react to"),
-    ("diagnosing-bugs", "/chef:bug"),
-    ("to-tickets", "cutting a build plan into slices (the owner starts it)"),
-]
-# open skills Chef suggests on top: (name, source, used in)
-OPTIONAL_SKILLS = [
-    ("find-skills", "vercel-labs/skills", "finding skills for the stack"),
-    ("git-guardrails-claude-code", "mattpocock/skills", "safety: blocks dangerous git commands"),
+    ("wayfinder", "mattpocock-skills", "items too big for one session: a map of decisions (the owner starts it)"),
+    ("grilling", "mattpocock-skills", "discovery: hard questions, one at a time"),
+    ("domain-modeling", "mattpocock-skills", "discovery: the glossary and decision records"),
+    ("research", "mattpocock-skills", "facts from outside the repository"),
+    ("prototype", "mattpocock-skills", "a rough version to react to"),
+    ("diagnosing-bugs", "mattpocock-skills", "/chef:bug"),
+    ("to-tickets", "mattpocock-skills", "cutting a build plan into slices (the owner starts it)"),
+    ("ponytail-review", "ponytail", "the code reviewer in the build loop"),
+    ("caveman", "caveman", "terse output for worker agents (on trial)"),
+    ("ui-ux-pro-max", "ui-ux-pro-max", "the design system and screens: styles, palettes, type, UX rules"),
+    ("hallmark", "hallmark", "the check that a design does not look generated"),
 ]
 # what Chef does when a dependency is missing
 FALLBACKS = {
-    "plugin ecc": "the build roles run as general agents with the same instructions",
-    "plugin ponytail": "ECC code-reviewer reviews instead of Ponytail",
+    "plugin ponytail": "Chef's code-reviewer reviews instead of Ponytail",
     "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as discovery topics",
-    "uv": "only needed for Graphify",
-    "Graphify CLI": "build agents search the code directly",
+    "plugin caveman": "worker agents write plainly",
+    "plugin ui-ux-pro-max": "Chef proposes the design system from the vision and the stack itself",
+    "plugin hallmark": "the UI reviewer checks the look against the design system alone",
 }
 SKIP_DIRS = {".git", ".claude", ".agents", "node_modules", ".venv", "venv", "env", "dist", "build", "target",
              "__pycache__", ".next", ".idea", ".vscode", "vendor", "coverage"}
@@ -306,6 +317,8 @@ def move_checks(p, item, target):
             live = {q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing")}
             still = [q for q in ids(section(f["text"], "Open points")) if q in live]
             out.append((not still, f"no open point left in {item}" + (f" ({', '.join(still)})" if still else "")))
+    if target == "scoped" and needs_map(p, item):
+        out += map_checks(p, item)
     if target == "scoped":
         blocking = [q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing") and q.get("Blocking") == "yes"]
         out.append((not blocking, "no blocking question open" + (f" ({', '.join(blocking)})" if blocking else "")))
@@ -322,7 +335,103 @@ def move_checks(p, item, target):
     elif target == "shipped":
         out += plan_checks(p, item)
         out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
+        out.append(((p.root / "build" / item / "retro.md").exists(), f"build/{item}/retro.md written (chef.py retro {item})"))
+        gaps = [q["id"] for q in open_gaps(p, item)]
+        out.append((not gaps, "no gap found during build left open" + (f" ({', '.join(gaps)})" if gaps else "")))
     return out
+
+
+# ------------------------------------------------------------------ the discovery map and gaps
+def map_path(p, item):
+    return p.root / "maps" / f"{item}.md"
+
+
+def needs_map(p, item):
+    """The MVP and every complex feature are mapped before scope locks; a small feature is not."""
+    if item == "mvp":
+        return True
+    f = p.feature(item)
+    return not (f and f.get("Size") == "small")
+
+
+def map_points(p, item):
+    """The points of maps/<item>.md: [{state: open|settled|out, text, refs}]."""
+    path = map_path(p, item)
+    out = []
+    for line in (path.read_text(encoding="utf-8") if path.exists() else "").splitlines():
+        m = re.match(r"^\s*- \[([ xX-])\] (.+)$", line)
+        if m:
+            out.append({"state": MAP_MARKS[m.group(1).lower()], "text": m.group(2).strip(), "refs": ids(m.group(2))})
+    return out
+
+
+def map_checks(p, item):
+    """(passed, description): the map exists, nothing on it is open, every settled point names its decision."""
+    if not map_path(p, item).exists():
+        return [(False, f"maps/{item}.md written: every point the item needs settled (chef.py map {item})")]
+    points = map_points(p, item)
+    accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
+    left = [pt["text"] for pt in points if pt["state"] == "open"]
+    loose = [pt["text"] for pt in points if pt["state"] == "settled" and not set(pt["refs"]) & accepted]
+    return [(bool(points), f"maps/{item}.md lists the points to settle" + ("" if points else " (none yet)")),
+            (not left, "no open point on the map" + (f" ({'; '.join(left[:3])})" if left else "")),
+            (not loose, "every settled point names an accepted decision" + (f" ({'; '.join(loose[:3])})" if loose else ""))]
+
+
+def open_gaps(p, item):
+    """Questions found during the build of `item` that nobody has decided yet."""
+    return [q for q in p.items("Q") if q.get("Item") == item and q.get("Found in", "-") != "-"
+            and q.get("Status") in ("open", "discussing")]
+
+
+def cmd_map(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    path = map_path(p, args.item)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        name = "the MVP" if args.item == "mvp" else f"{args.item}: {p.feature(args.item)['title']}"
+        path.write_text(fill("map.md", ITEM=args.item, NAME=name), encoding="utf-8")
+        print(f"wrote {path}")
+    if not needs_map(p, args.item):
+        print(f"{args.item} is small: its map is optional")
+    points = map_points(p, args.item)
+    counts = {s: sum(pt["state"] == s for pt in points) for s in MAP_MARKS.values()}
+    print(f"{args.item}: {counts['open']} open, {counts['settled']} settled, {counts['out']} out")
+    decided = {q["id"]: q.get("Answered by") for q in p.items("Q") if q.get("Status") == "decided"}
+    for pt in points:
+        if pt["state"] == "open":
+            done = [f"{r} is decided by {decided[r]}" for r in pt["refs"] if r in decided]
+            print(f"OPEN   {pt['text']}" + (f"  ({'; '.join(done)}: mark it [x] with the decision)" if done else ""))
+    for ok, text in map_checks(p, args.item):
+        print(("PASS   " if ok else "OPEN   ") + text)
+
+
+def cmd_gap(args):
+    """An undecided point found during build: a blocking question tied to the item, on its map."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    if STAGES.index(p.stage(args.item)) < STAGES.index("scoped"):
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: still in discovery, add a question instead")
+    if any(c in args.title for c in "|\n\r[]"):
+        raise SystemExit("the gap's title cannot contain '|', '[', ']' or line breaks")
+    if GAP_TOPIC not in {t["id"] for t in p.topics()}:
+        row = f"| {GAP_TOPIC} | Gaps found during build | later | open | points nobody decided before the build |"
+        (p.root / "topics.md").write_text(p.read("topics.md").rstrip("\n") + "\n" + row + "\n", encoding="utf-8")
+    qid = p.next_id("Q")
+    found = f"build {args.slice}" if args.slice else f"{p.stage(args.item)}"
+    body = fill("question.md", ID=qid, TITLE=args.title, TOPIC=GAP_TOPIC, BLOCKING="yes", DATE=today(),
+                CONTEXT=args.context or "", OPTIONS=args.options or "-")
+    body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Item | {args.item} |\n| Found in | {found} |")
+    (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
+    path = map_path(p, args.item)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(fill("map.md", ITEM=args.item, NAME=args.item), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + f"\n- [ ] {args.title} ({qid})\n", encoding="utf-8")
+    log_event(p, "gap", f"{qid} found during {found}: {args.title}", item=args.item, slice=args.slice)
+    print(qid)
+    print(f"slice paused until it is settled: /chef:discover {args.item}")
 
 
 # ------------------------------------------------------------------ the build plan and its crew
@@ -427,6 +536,352 @@ def cmd_plan(args):
         print(("PASS   " if ok else "OPEN   ") + text)
 
 
+# ------------------------------------------------------------------ tasks and handoff packets
+# the build step each role works in (a tester also verifies: --phase VERIFY)
+ROLE_PHASE = {"Planner": "PLAN", "Tester": "TESTS", "Builder": "BUILD", "QA": "VERIFY"}
+ROLE_WORK = {
+    "Planner": ("Write the slices (`- S1 Title - what it does`, with the interface each one adds), the risks, "
+                "and a model and a reason for every role of the Crew table in the plan. Read the lessons first.",
+                "everything in the product folder and the code"),
+    "Tester": ("Write tests that fail until this slice works, from the acceptance criteria and the screens only: "
+               "at least one per criterion, named after its AC id, against the interface the plan names. Run them: "
+               "each must fail for the right reason. Use the stack's test tools.",
+               "the acceptance criteria, the screens, the plan, the existing tests and test helpers"),
+    "Builder": ("Make this slice's failing tests pass with the smallest change that works. Use the stack's pattern "
+                "skills; if the build breaks, its build fixer.",
+                "the slice, its failing tests (read only), the code"),
+    "QA": ("Run the product and check every acceptance criterion of this slice as its user would, start to end. "
+           "Screens: compare each state (default, empty, loading, error) with its approved mockup. For every "
+           "criterion give the steps, what you saw, and evidence (a screenshot path or the output).",
+           "the acceptance criteria, the approved screens and mockups, how to run the product"),
+    "Reviewer": ("Review the changes of this slice for defects in your field: what is wrong, where, why. Defects only, "
+                 "not missing abstractions.", "the changes of this slice, the acceptance criteria"),
+}
+ROLE_RULES = {
+    "Tester": ["Write no product code.", "Test what the criteria say, not how it might be built."],
+    "Builder": ["Never edit, add or delete a test file. A test you think is wrong: report `fail` and why.",
+                "No feature beyond what the failing tests need."],
+    "QA": ["Use the product only as its user would: no source code, no diff, no test code.",
+           "Change nothing; report only."],
+    "Reviewer": ["Change nothing; report only."],
+}
+ROLE_BLIND = {
+    "Tester": "the builder's work: code written for this slice, its diff, the builder's notes and reports",
+    "QA": "the source code, the diff, the tests, and every note or report from the builder and the tester",
+    "Reviewer": "the builder's notes and reports: judge the changes, not the story about them",
+}
+
+
+def work_kind(role):
+    """The packet a role gets: its own, or the reviewer's for every reviewer."""
+    return role if role in ROLE_WORK else "Reviewer"
+
+
+def git(project, *argv):
+    """A git command in the product's repository: its output, or '' when git or the repository is missing."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", str(project), *argv], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def slices_meta(p, item):
+    path = p.root / "build" / item / "slices.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except ValueError:
+        return {}
+
+
+def save_slices_meta(p, item, data):
+    path = p.root / "build" / item / "slices.json"
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def slice_line(p, item, sid):
+    """The full line of a slice in the plan, as the planner wrote it."""
+    for line in section(plan_path(p, item).read_text(encoding="utf-8"), "Slices").splitlines():
+        if re.match(r"^\s*(?:[-*+]|\d+[.)]|#{3,}|\|)\s*[*`_]*" + re.escape(sid) + r"\b", line):
+            return line.strip()
+    return sid
+
+
+def item_files(p, item):
+    """The product files that say what an item must do: its feature files, or the MVP and its features."""
+    rel = lambda path: str(path.relative_to(p.root.parent)) if p.root.parent in path.parents else str(path)
+    if item == "mvp":
+        docs = [p.root / "mvp.md"] + [f["path"] for f in p.items("F") if f.get("Label") == "MVP"]
+    else:
+        docs = [p.feature(item)["path"]]
+    screens = [s["path"] for s in p.screens() if s.get("Item") == item]
+    return [rel(x) for x in docs], [rel(x) for x in screens], rel
+
+
+def packet(p, item, sid, role, agent, model, phase, rnd, report, inputs):
+    kind = work_kind(role)
+    docs, screens, rel = item_files(p, item)
+    plan = rel(plan_path(p, item))
+    toolset = rel(p.root / "toolset.json")
+    reads = {
+        "Planner": [plan, rel(p.root / "lessons.md"), rel(p.root / "vision.md"), toolset] + docs + screens,
+        "Tester": [plan + f" (slice {sid})", toolset + " (the test tools)"] + docs + screens,
+        "Builder": [plan + f" (slice {sid})", toolset + " (pattern skills, build fixer)",
+                    "the failing tests of this slice (read only)"] + docs,
+        "QA": [toolset + " (how to run the product)"] + docs + [s + " (and the mockup it links)" for s in screens],
+        "Reviewer": [plan + f" (slice {sid})"] + docs + screens,
+    }[kind]
+    base = slices_meta(p, item).get(sid, {}).get("base")
+    if kind == "Reviewer":
+        reads.insert(0, f"the changes: `git diff {base}..HEAD`" if base else "the changes of this slice (its commits)")
+    if kind == "Tester" and phase == "VERIFY":
+        work = ("Run every test. Then add tests for the awkward cases the acceptance criteria allow: empty, wrong, "
+                "too much, twice, at once, without access. Report every failure.")
+    else:
+        work = ROLE_WORK[kind][0]
+    reads += [f"{x} (input for this round)" for x in inputs]
+    blind = ROLE_BLIND.get(kind)
+    rules = ROLE_RULES.get(kind, []) + ["Write the report terse: facts, file paths, exact errors."]
+    task = f"{role}, slice {sid}" + (f", round {rnd}" if rnd > 1 else "")
+    return fill("task.md", TASK=task, ITEM=item, SLICE=sid, ROLE=role, AGENT=agent, MODEL=model, PHASE=phase,
+                ROUND=str(rnd), REPORT=report, SLICE_LINE=slice_line(p, item, sid), DO=work,
+                READ="\n".join(f"- {x}" for x in reads),
+                NOT=f"- {blind}" if blind else "- nothing is off limits for this role",
+                RULES="\n".join(f"- {x}" for x in rules))
+
+
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|specs?|fixtures|__snapshots__|testdata)/|(^|/)test_[^/]*$|"
+                       r"_test\.[a-z]+$|_spec\.[a-z]+$|\.(test|spec)\.[a-z]+$|(^|/)conftest\.py$")
+
+
+def is_test_file(path, extra=()):
+    path = path.replace("\\", "/")
+    return bool(TEST_PATH.search(path)) or any(Path(path).match(g) for g in extra)
+
+
+def test_globs(p):
+    try:
+        return [g for g in json.loads(p.read("toolset.json") or "{}").get("test_paths", []) if isinstance(g, str)]
+    except (ValueError, AttributeError):
+        return []
+
+
+def changed_files(p, since):
+    """Files changed since a commit (committed or not), and new files: paths from the repository root."""
+    top = git(p.root, "rev-parse", "--show-toplevel")
+    if not top or not since:
+        return None
+    files = set(git(top, "diff", "--name-only", since).splitlines())
+    files |= set(git(top, "ls-files", "--others", "--exclude-standard").splitlines())
+    product = str(p.root.resolve().relative_to(Path(top).resolve())).replace("\\", "/")
+    return sorted(f for f in files if f and not (product != "." and f.startswith(product + "/")))
+
+
+def guard_problems(p, item, sid):
+    """Test files changed since the builder of this slice started, or None when there is nothing to check."""
+    lock = slices_meta(p, item).get(sid, {}).get("tests_locked")
+    if not lock:
+        return None
+    files = changed_files(p, lock)
+    if files is None:
+        return None
+    return [f for f in files if is_test_file(f, test_globs(p))]
+
+
+def guard_or_refuse(p, item, sid):
+    """Before any step after BUILD: the builder left the tests alone. Remembered once it passes."""
+    meta = slices_meta(p, item)
+    entry = meta.get(sid, {})
+    if not entry.get("tests_locked") or entry.get("guarded"):
+        return
+    bad = guard_problems(p, item, sid)
+    if bad:
+        log_event(p, "build", f"guard: test files changed during the build of {sid}: {', '.join(bad[:5])}",
+                  item=item, phase="BUILD", slice=sid)
+        raise SystemExit(f"refused: test files changed since the builder of {sid} started: {', '.join(bad)}\n"
+                         "the builder never edits a test: revert them, or hand the change to the tester")
+    entry["guarded"] = git(p.root, "rev-parse", "HEAD") or "yes"
+    save_slices_meta(p, item, meta)
+
+
+def cmd_guard(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    bad = guard_problems(p, args.item, args.slice)
+    if bad is None:
+        print(f"nothing to check: no builder task for {args.slice} yet, or no git repository")
+        return
+    for f in bad:
+        print(f"CHANGED {f}")
+    if bad:
+        print(f"FAIL   the builder of {args.slice} changed {len(bad)} test file(s)")
+        sys.exit(1)
+    print(f"PASS   no test file changed since the builder of {args.slice} started")
+
+
+def token_totals(events):
+    """Tokens by role, slice and agent, from the end events of agents that logged them."""
+    out = {"total": 0, "role": {}, "slice": {}, "agent": {}, "model": {}}
+    for e in events:
+        n = e.get("tokens")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+            continue
+        out["total"] += n
+        for key, value in (("role", role_of(e)), ("slice", str(e.get("slice") or "-")), ("agent", e.get("agent", "?")),
+                           ("model", e.get("model") or "?")):
+            out[key][value] = out[key].get(value, 0) + n
+    return out
+
+
+def cmd_cost(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    t = token_totals([e for e in events(p, 100000) if e.get("item") == args.item])
+    if not t["total"]:
+        print(f"{args.item}: no tokens logged yet (log each agent's end with --tokens)")
+        return
+    print(f"{args.item}: {t['total']:,} tokens")
+    for key in ("role", "slice", "agent", "model"):
+        print(f"by {key}")
+        for name, n in sorted(t[key].items(), key=lambda kv: -kv[1]):
+            print(f"  {name:<28} {n:>12,}  {100 * n // t['total']:>3}%")
+
+
+def trials(p):
+    """What is on trial: caveman, and the catalogue entries on trial that toolset.json chose."""
+    out = [("caveman", "terse output for worker agents")]
+    try:
+        chosen = set(json.loads(p.read("toolset.json") or "{}").get("catalogue", []))
+    except (ValueError, AttributeError):
+        chosen = set()
+    for _, entries in catalogue():
+        out += [(e["name"], e["why"].split(";")[0]) for e in entries if e.get("status") == "trial" and e["name"] in chosen]
+    return out
+
+
+def cmd_retro(args):
+    """The facts of a finished build, from the activity log: what the checkers caught, gaps, rounds, tokens."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    path = p.root / "build" / args.item / "retro.md"
+    if path.exists():
+        raise SystemExit(f"{path} is already written; edit its lessons, or delete it to write the facts again")
+    if p.stage(args.item) != "building":
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: a retro is written at the end of its build")
+    mine = [e for e in reversed(events(p, 100000)) if e.get("item") == args.item]
+    ends = [e for e in mine if e.get("agent") and e.get("status") in ("done", "failed")]
+    caught = {}
+    for e in ends:
+        if e["status"] == "failed":
+            caught.setdefault(role_of(e), []).append(f"{e.get('slice') or '-'}: {e['text']}")
+    checkers = sorted({role_of(e) for e in ends} - {"Planner", "Builder", "Chef"})
+    lines = []
+    for role in checkers:
+        found = caught.get(role, [])
+        lines.append(f"- {role}: {len(found)} " + ("problem" if len(found) == 1 else "problems")
+                     + "".join(f"\n  - {x}" for x in found))
+    gaps = [q for q in p.items("Q") if q.get("Item") == args.item and q.get("Found in", "-") != "-"]
+    rounds = {}
+    for e in mine:
+        if e.get("slice"):
+            rounds[e["slice"]] = max(rounds.get(e["slice"], 1), e.get("round") or 1)
+    t = token_totals(mine)
+    body = fill("retro.md", ITEM=args.item, DATE=today(),
+                CAUGHT="\n".join(lines) or "No checker logged an end.",
+                GAPS="\n".join(f"- {q['id']} {q['title']} ({q.get('Found in')}, {q.get('Status')})" for q in gaps) or "None.",
+                ROUNDS="\n".join(f"- {s}: {n}" for s, n in sorted(rounds.items())) or "No slice logged.",
+                TOKENS=(f"Total {t['total']:,}.\n" + "\n".join(f"- {r}: {n:,} ({100 * n // t['total']}%)"
+                        for r, n in sorted(t["role"].items(), key=lambda kv: -kv[1]))) if t["total"] else "None logged.",
+                TRIALS="\n".join(f"- {name} ({why}): keep | drop, because ..." for name, why in trials(p)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    log_event(p, "build", f"retro of {args.item} written", item=args.item, phase="DONE")
+    print(f"wrote {path}")
+
+
+LESSON_SECTIONS = {"product": "For the product", "chef": "For Chef"}
+
+
+def cmd_lesson(args):
+    """One lesson in lessons.md: about the product, or a proposal about Chef itself."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    text = " ".join(args.text.split())
+    if not text:
+        raise SystemExit("the lesson is empty")
+    path = p.root / "lessons.md"
+    if not path.exists():
+        path.write_text(fill("product/lessons.md", PRODUCT=p.meta.get("name", "")), encoding="utf-8")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    head = "## " + LESSON_SECTIONS[args.about]
+    if head not in lines:
+        lines += ["", head, ""]
+    start = lines.index(head)
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    entry = f"- {today()} {args.item}: {text}"
+    lines[end:end] = ([entry] if lines[end - 1].startswith("- ") else ["", entry]) + ([""] if end < len(lines) and lines[end].strip() else [])
+    path.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+    log_event(p, "note", f"lesson ({args.about}): {text}", item=args.item)
+    print(f"added to {path.name} ({LESSON_SECTIONS[args.about]})")
+
+
+def cmd_task(args):
+    """One task for one fresh agent: write its handoff packet and log its start."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    if p.stage(args.item) != "building":
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: tasks run once it is building (/chef:build {args.item})")
+    crew = plan_crew(p, args.item)
+    roles = {r["role"].lower(): r["role"] for r in crew} | {"planner": "Planner"}
+    role = roles.get(args.role.lower())
+    if not role:
+        raise SystemExit(f"no role {args.role!r} in the crew of {args.item}; roles: {', '.join(sorted(set(roles.values())))}")
+    if role != "Planner" and not all(ok for ok, _ in plan_checks(p, args.item)):
+        raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet (/chef:approve {args.item})")
+    slices = [x["id"] for x in plan_slices(p, args.item)]
+    if role != "Planner" and args.slice not in slices:
+        raise SystemExit(f"no slice {args.slice!r} in build/{args.item}/plan.md; slices: {', '.join(slices) or 'none yet'}")
+    rows = [r for r in crew if r["role"] == role and (not args.agent or r["agent"] == args.agent)]
+    agent, model = (rows[0]["agent"], rows[0]["model"]) if rows else (ROLES["Planner"][0], "the strongest")
+    phase = args.phase or ROLE_PHASE.get(role, "REVIEW")
+    gaps = [q["id"] for q in open_gaps(p, args.item) if q.get("Found in") == f"build {args.slice}"]
+    if gaps:
+        raise SystemExit(f"refused: slice {args.slice} is paused by {', '.join(gaps)} (/chef:discover {args.item})")
+    meta = slices_meta(p, args.item)
+    if role != "Planner" and args.slice not in meta:
+        meta[args.slice] = {"base": git(p.root, "rev-parse", "HEAD") or None, "started": today()}
+        save_slices_meta(p, args.item, meta)
+    if phase == "BUILD":
+        top = git(p.root, "rev-parse", "--show-toplevel")
+        dirty = [line[3:] for line in git(top, "status", "--porcelain").splitlines()] if top else []
+        dirty = [f for f in dirty if is_test_file(f, test_globs(p))]
+        if dirty:
+            raise SystemExit(f"refused: commit the tests first, so the builder starts from them: {', '.join(dirty)}")
+        meta[args.slice].update(tests_locked=git(p.root, "rev-parse", "HEAD") or None, guarded=None)
+        save_slices_meta(p, args.item, meta)
+    elif PHASES.index(phase) > PHASES.index("BUILD") and phase != "DONE":
+        guard_or_refuse(p, args.item, args.slice)
+    name = f"{args.slice or 'plan'}-{slug(role)}" + (f"-{slug(agent.split(':')[-1])}" if len(rows) > 1 or args.agent else "") \
+        + (f"-r{args.round}" if args.round > 1 else "")
+    folder = p.root / "build" / args.item
+    report = folder / "reports" / f"{name}.md"
+    rel = lambda path: str(path.relative_to(p.root.parent))
+    path = folder / "tasks" / f"{name}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    (folder / "reports").mkdir(exist_ok=True)
+    path.write_text(packet(p, args.item, args.slice or "-", role, agent, model, phase, args.round, rel(report),
+                           args.input or []), encoding="utf-8")
+    log_event(p, "build", f"{role}: {args.slice or 'the plan'}" + (f", round {args.round}" if args.round > 1 else ""),
+              item=args.item, phase=phase, slice=args.slice, round=args.round if args.round > 1 else None,
+              agent=agent, role=role, model=model, status="working")
+    print(rel(path))
+    print(f"agent: {agent}  model: {model}  step: {phase}")
+    print(f"prompt: Read {rel(path)} and do the task it describes.")
+
+
 def next_stage(stage):
     return STAGES[STAGES.index(stage) + 1] if stage in STAGES[:-1] else None
 
@@ -498,6 +953,10 @@ def next_move(p):
         d = proposed[0]
         topics = [q.get("Topic") for q in p.items("Q") if q["id"] in ids(d.get("Answers"))]
         return f"/chef:discover {topics[0] if topics else item or 'mvp'}", f"{d['id']} ({d['title']}) waits for your yes or no"
+    for i in p.open_items():
+        gaps = open_gaps(p, i)
+        if gaps:
+            return f"/chef:discover {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it"
     if item is None:
         return "/chef:idea", "everything is shipped: capture the next idea"
     stage = p.stage(item)
@@ -523,6 +982,7 @@ def next_move(p):
 def waiting_on_owner(p):
     out = [f"{d['id']}: {d['title']} (decision)" for d in p.items("D") if d.get("Status") == "proposed"]
     for item in p.open_items():
+        out += [f"{q['id']}: {q['title']} (found during the build of {item}: /chef:discover {item})" for q in open_gaps(p, item)]
         if p.stage(item) == "building" and plan_waits(p, item):
             out.append(f"{item}: plan and crew to approve (/chef:approve {item})")
         nxt = next_stage(p.stage(item))
@@ -582,9 +1042,11 @@ def cmd_log(args):
     if args.phase and args.phase != "PLAN" and p.stage(args.item) == "building" and not all(ok for ok, _ in plan_checks(p, args.item)):
         raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet; nothing runs after PLAN until "
                          f"the owner says yes (/chef:approve {args.item})")
+    if args.tokens is not None and (args.tokens < 0 or not args.agent):
+        raise SystemExit("--tokens is what one agent used: a count of 0 or more, with --agent")
     log_event(p, args.kind, args.text, item=args.item, phase=args.phase, slice=args.slice,
               round=args.round, tests=args.tests, command=args.command, agent=args.agent, role=args.role,
-              model=args.model, status=args.status if args.agent else None)
+              model=args.model, status=args.status if args.agent else None, tokens=args.tokens)
     print("logged")
 
 
@@ -767,7 +1229,7 @@ def cmd_accept(args):
 def cmd_add_feature(args):
     p = Product(args.dir)
     fid = p.next_id("F")
-    body = fill("feature.md", ID=fid, TITLE=args.title, LABEL=args.label, GOAL=args.goal or "TODO")
+    body = fill("feature.md", ID=fid, TITLE=args.title, LABEL=args.label, SIZE=args.size, GOAL=args.goal or "TODO")
     (p.root / "features" / f"{fid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
     if args.label == "later":
         p.meta["stages"][fid] = "idea"
@@ -857,6 +1319,19 @@ def problems(p, separation=True):
             errs.append(f"product.json: {f['id']} is labelled MVP, so it has no stage of its own")
         elif f.get("Label") == "later" and f["id"] not in p.meta["stages"] and f["id"] not in p.meta.get("dropped", {}):
             errs.append(f"product.json: {f['id']} is labelled later but has no stage")
+        if f.get("Size", "complex") not in SIZES:
+            errs.append(f"{f['path'].name}: size {f.get('Size')!r} not in {SIZES}")
+    items = {"mvp"} | {f["id"] for f in fs}
+    for q in qs:
+        if q.get("Item", "-") not in items | {"-"}:
+            errs.append(f"{q['path'].name}: item {q.get('Item')!r} is not the MVP or a feature")
+    for path in sorted((p.root / "maps").glob("*.md")) if (p.root / "maps").exists() else []:
+        if path.stem != "README" and path.stem not in items:
+            errs.append(f"maps/{path.name}: no item called {path.stem}")
+        elif path.stem != "README":
+            for ref in ids(path.read_text(encoding="utf-8")):
+                if ref not in known:
+                    errs.append(f"maps/{path.name}: refers to unknown {ref}")
     for item in qs + ds + fs:
         for ref in ids(item["text"]):
             if ref not in known:
@@ -925,17 +1400,30 @@ def plugin_found(name, project):
 
 
 def bundled():
-    """The plugins Chef's marketplace bundles with Chef, each pinned by commit."""
+    """The plugins installed with Chef: its dependencies, each pinned by commit in Chef's marketplace."""
     data = json.loads((KIT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    return [p for p in data["plugins"] if p["name"] != "chef"]
+    deps = set(json.loads((KIT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("dependencies", []))
+    return [p for p in data["plugins"] if p["name"] in deps]
+
+
+def catalogue():
+    """Chef's catalogue of optional tools: [(category, [entry])]."""
+    data = json.loads((KIT / "catalogue.json").read_text(encoding="utf-8"))
+    return [(c["name"], c["entries"]) for c in data["categories"]]
+
+
+def entry_installed(e, project, plugin_skills):
+    if e["kind"] == "plugin":
+        return plugin_found(e["detect"], project)
+    if e["kind"] == "tool":
+        return bool(shutil.which(e["detect"]))
+    return skill_installed(e["detect"], project, plugin_skills)
 
 
 def dep_checks(project):
     out = [(sys.version_info >= (3, 9), "Python 3.9+ for chef.py", "install Python 3.9 or newer")]
     for plugin in bundled():
         out.append((plugin_found(plugin["name"], project), f"plugin {plugin['name']}", BUNDLED_HINT))
-    out.append((bool(shutil.which("uv")), "uv", "install uv: https://docs.astral.sh/uv/"))
-    out.append((bool(shutil.which("graphify")), "Graphify CLI", "install Graphify with uv (needs Python 3.11+)"))
     return out
 
 
@@ -985,15 +1473,19 @@ def ecc_names(toolset):
 def cmd_skills(args):
     project = Path(args.project)
     found = installed_plugin_skills()
-    print("Bundled with Chef (from mattpocock-skills)")
-    for name, used in BUNDLED_SKILLS:
+    print("Bundled with Chef")
+    for name, plugin, used in BUNDLED_SKILLS:
         ok = skill_installed(name, project, found)
         print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}" + ("" if ok else f"\n          {BUNDLED_HINT}"))
-    print("Optional (install: copied into this repository, so updates never arrive unreviewed)")
-    for name, source, used in OPTIONAL_SKILLS:
-        ok = skill_installed(name, project, found)
-        print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}"
-              + ("" if ok else f"\n          npx skills add {source}@{name} -y"))
+    print("The catalogue: optional, installed only on the owner's yes (skills are copied into this repository)")
+    known = {}
+    for category, entries in catalogue():
+        print(f"  {category}")
+        for e in entries:
+            known[e["name"]] = e
+            ok = entry_installed(e, project, found)
+            trial = " (on trial)" if e.get("status") == "trial" else ""
+            print(f"    {'OK     ' if ok else '-      '} {e['name']:<26} {e['why'].split(';')[0]}{trial}")
     path = Path(args.dir) / "toolset.json"
     if not path.exists():
         print("toolset.json: not written yet (the stack decision writes it)")
@@ -1003,6 +1495,18 @@ def cmd_skills(args):
     except ValueError as exc:
         raise SystemExit(f"toolset.json is not valid JSON ({exc})")
     bad = 0
+    chosen = [c for c in toolset.get("catalogue", []) if isinstance(c, str)]
+    if chosen:
+        print("Chosen from the catalogue in toolset.json")
+        for name in chosen:
+            e = known.get(name)
+            if not e:
+                print(f"  UNKNOWN {name}: not in Chef's catalogue")
+                bad += 1
+            elif entry_installed(e, project, found):
+                print(f"  OK      {name}")
+            else:
+                print(f"  MISSING {name}\n          " + "\n          ".join(e["install"]))
     extra = toolset.get("extra_skills", [])
     if extra:
         print("Extra skills in toolset.json")
@@ -1014,15 +1518,17 @@ def cmd_skills(args):
     agents, skills = ecc_names(toolset)
     ecc = plugin_dir("ecc")
     if not ecc:
-        print("ECC names in toolset.json: not verified (ECC plugin not found)")
-        return
+        print("ECC names in toolset.json: not verified (ECC plugin not found)" if agents or skills else "")
+        sys.exit(1 if bad else 0)
+    unknown = 0
     for kind, names, test in (("agent", agents, lambda n: (ecc / "agents" / f"{n}.md").exists()),
                               ("skill", skills, lambda n: (ecc / "skills" / n / "SKILL.md").exists())):
         for n in names:
             if not test(n):
                 print(f"UNKNOWN ECC {kind} {n!r} in toolset.json")
-                bad += 1
-    print(f"ECC names in toolset.json: {len(agents) + len(skills) - bad} of {len(agents) + len(skills)} found")
+                unknown += 1
+    bad += unknown
+    print(f"ECC names in toolset.json: {len(agents) + len(skills) - unknown} of {len(agents) + len(skills)} found")
     sys.exit(1 if bad else 0)
 
 
@@ -1046,9 +1552,12 @@ def merge_settings(project, product_dir):
         raise SystemExit(f"the product folder must be inside the project, below its root (got {rel})")
     changed = []
     env = data.setdefault("env", {})
-    if "PONYTAIL_DEFAULT_MODE" not in env:
-        env["PONYTAIL_DEFAULT_MODE"] = "off"
-        changed.append("Ponytail off by default")
+    for key, value, what in (("PONYTAIL_DEFAULT_MODE", "off", "Ponytail off by default (on during Build)"),
+                             ("CAVEMAN_DEFAULT_MODE", "off", "caveman off for the session (worker agents load it)"),
+                             ("ECC_HOOKS_ENABLED", "false", "ECC's hooks off, if ECC is installed")):
+        if key not in env:
+            env[key] = value
+            changed.append(what)
     glob = f"{rel}/**"
     globs = [g.strip() for g in env.get("GATEGUARD_EXEMPT_GLOBS", "").split(",") if g.strip()]
     if glob not in globs:
@@ -1296,6 +1805,8 @@ def build_state(p, item, acts):
             team += [member(role, "called in when needed", e["agent"], e) for e in agents]
     out["team"] = team
     out["trail"] = [{k: e.get(k, "") for k in ("t", "phase", "agent", "status", "text")} for e in mine[:60]]
+    t = token_totals([e for e in events(p, 100000) if e.get("item") == item])     # the whole log, not the last page
+    out["tokens"] = {"total": t["total"], "roles": sorted(t["role"].items(), key=lambda kv: -kv[1])[:6]}
     return out
 
 
@@ -1544,10 +2055,11 @@ def main(argv=None):
     s.add_argument("--round", type=int, choices=[1, 2, 3])
     s.add_argument("--tests", help="e.g. 12/14")
     s.add_argument("--command", help="the /chef command running")
-    s.add_argument("--agent", help="the agent doing this step, e.g. tdd-guide")
+    s.add_argument("--agent", help="the agent doing this step, e.g. chef:tester")
     s.add_argument("--role", help="its role, e.g. Tester (guessed from the agent if left out)")
     s.add_argument("--model", help="the model it runs on")
     s.add_argument("--status", choices=AGENT_STATUSES, default="working", help="the agent's state (default: working)")
+    s.add_argument("--tokens", type=int, help="the tokens the agent used, from its result, when it ends")
     s = sub.add_parser("add-topic")
     s.add_argument("--id", required=True)
     s.add_argument("--name", required=True)
@@ -1573,6 +2085,16 @@ def main(argv=None):
     s.add_argument("--title", required=True)
     s.add_argument("--label", choices=LABELS, required=True)
     s.add_argument("--goal")
+    s.add_argument("--size", choices=SIZES, default="complex",
+                   help="small: no new screen, data change or outside service, one slice (no discovery map)")
+    s = sub.add_parser("map")
+    s.add_argument("item")
+    s = sub.add_parser("gap")
+    s.add_argument("item")
+    s.add_argument("title")
+    s.add_argument("--slice", help="the slice it was found in, e.g. S2")
+    s.add_argument("--context")
+    s.add_argument("--options")
     s = sub.add_parser("topic")
     s.add_argument("id")
     s.add_argument("status", choices=TOPIC_STATUSES)
@@ -1582,6 +2104,25 @@ def main(argv=None):
     s = sub.add_parser("stage")
     s.add_argument("item")
     s.add_argument("to", nargs="?", choices=STAGES)
+    s = sub.add_parser("task")
+    s.add_argument("item")
+    s.add_argument("--slice", help="the slice's id from the plan, e.g. S1")
+    s.add_argument("--role", required=True, help="a role of the crew, e.g. Tester, Builder, QA, Security reviewer")
+    s.add_argument("--agent", help="which agent, when the crew has more than one for the role")
+    s.add_argument("--phase", choices=PHASES, help="the build step (default: the role's own, a tester's is TESTS)")
+    s.add_argument("--round", type=int, default=1, choices=[1, 2, 3])
+    s.add_argument("--input", action="append", help="a file this agent must read, e.g. the report it fixes")
+    s = sub.add_parser("cost")
+    s.add_argument("item")
+    s = sub.add_parser("retro")
+    s.add_argument("item")
+    s = sub.add_parser("lesson")
+    s.add_argument("text")
+    s.add_argument("--item", required=True)
+    s.add_argument("--about", choices=list(LESSON_SECTIONS), default="product", help="chef: a proposal for Chef itself")
+    s = sub.add_parser("guard")
+    s.add_argument("item")
+    s.add_argument("--slice", required=True)
     s = sub.add_parser("plan")
     s.add_argument("item")
     s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
@@ -1598,7 +2139,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)

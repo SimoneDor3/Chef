@@ -24,11 +24,15 @@ Each item (`mvp`, or a feature labelled later such as `F-004`) moves one stage a
 - A project already under way is adopted (`/chef:start adopt`): its code is the MVP, `shipped`.
 - A locked stage goes back one step only on the owner's word: `chef.py reopen <item> --reason "..."`.
 - **Hard stop before code:** no product code until the item is `designed` and moved to `building`.
+- **Discovery finishes before build.** The MVP and every complex feature have a map
+  (`maps/<item>.md`) with nothing open before scope locks. A point found undecided during build is a
+  gap (`chef.py gap`): the slice pauses until the owner settles it.
 
 ## The product folder (default `product/`)
 
 `product.json` (name, stages), `vision.md`, `mvp.md`, `topics.md` (labelled MVP or later),
-`questions/Q-*`, `decisions/D-*`, `features/F-*`, `toolset.json`, `design/` (`system.md` and one
+`questions/Q-*`, `decisions/D-*`, `features/F-*` (with a size: small or complex), `maps/<item>.md`
+(the discovery map), `toolset.json`, `design/` (`system.md` and one
 file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl` and
 `dashboard.html` (generated, not committed). Templates are in Chef's `templates/` folder.
 
@@ -42,20 +46,22 @@ file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl`
 5. Chef never mentions a product; `check` fails if it does.
 6. **Keep the dashboard live.** Stage moves, decisions and features log themselves. Log the rest as
    it happens: `chef.py log "what you are doing" --kind discovery|design|build|review|test --command "/chef:..."`;
-   during a build every agent logs when it starts and ends: `--item --phase --agent --model --status`
-   (and `--slice --round --tests`), so the owner sees which agent works on which step.
+   during a build `chef.py task` logs each agent's start, and you log its end: `--item --phase
+   --agent --model --status` (and `--slice --round --tests`), so the owner sees who works on what.
 7. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
    next move (`chef.py next`).
-8. **ECC, Ponytail and `mattpocock-skills` come with Chef**, pinned. Their skills are namespaced:
+8. **Chef's agents, Ponytail, caveman, `mattpocock-skills`, ui-ux-pro-max and hallmark come with
+   Chef**, pinned; the full ECC and other tools are in the catalogue (`chef.py skills`), installed
+   only on the owner's yes. Plugin skills are namespaced:
    `mattpocock-skills:grilling`, `mattpocock-skills:domain-modeling`, `mattpocock-skills:research`,
    `mattpocock-skills:prototype`, `mattpocock-skills:diagnosing-bugs` you can call;
    `wayfinder`, `to-tickets` and `setup-matt-pocock-skills` only the owner can start: give them the
    exact command (`/mattpocock-skills:wayfinder ...`) and say why.
 9. **A missing dependency is never a dead end.** Say what is missing (`chef.py deps`), then use the
-   fallback: no ECC, run each role as a general agent with the same instructions; no Ponytail, ECC
-   `code-reviewer` reviews; no mattpocock-skills, ask the questions yourself and plan large items as
-   discovery topics; no Graphify, search the code directly; no browser, show mockups as file paths
-   or screenshots in the conversation.
+   fallback: no Ponytail, Chef's `code-reviewer` reviews; no mattpocock-skills, ask the questions
+   yourself and plan large items as discovery topics; no caveman, workers write plainly; no
+   ui-ux-pro-max or hallmark, design from the vision and the stack and check against the design
+   system; no browser, show mockups as file paths or screenshots in the conversation.
 
 ## Commands
 
@@ -72,11 +78,19 @@ chef.py add-topic --id sync --name "Sync" --label MVP|later --scope "..."
 chef.py add-question --topic sync --title "..." --context "..." [--blocking]
 chef.py add-decision --title "..." --decision "..." --why "..." --answers "Q-004" [--accepted]
 chef.py accept D-007
-chef.py add-feature --title "..." --label MVP|later --goal "..."
+chef.py add-feature --title "..." --label MVP|later --goal "..." [--size small]
+chef.py map F-004                  # the discovery map: write it, show what is open
+chef.py gap F-004 "..." --slice S2 # an undecided point found during build
 chef.py topic stack covered      # open | "in progress" | covered
 chef.py drop F-007 --reason "..."  # an idea the owner turned down; the file stays
 chef.py stage mvp                 # where it is, and the checks for the next move
 chef.py stage mvp scoped          # move it, or refuse with what is missing
+chef.py plan F-004 [--approve]     # the build plan and its crew; --approve on the owner's yes
+chef.py task F-004 --slice S1 --role Tester   # a handoff packet for one fresh agent
+chef.py guard F-004 --slice S1     # fail if the builder changed a test file
+chef.py cost F-004                 # tokens by role, slice, agent and model
+chef.py retro F-004                # at DONE: build/F-004/retro.md with the facts from the log
+chef.py lesson "..." --item F-004 [--about chef]   # a lesson for lessons.md; about Chef: a proposal
 chef.py next | status | check
 chef.py dashboard [--open]        # a static snapshot
 chef.py serve [--open]            # the live dashboard on localhost; run it in the background

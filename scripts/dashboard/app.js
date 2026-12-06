@@ -284,6 +284,8 @@
           ${b.tests || b.round ? html`<section class="block small-block"><h2>Checks</h2><dl class="kv">
             ${b.tests ? html`<div><dt>Tests passing</dt><dd>${b.tests}</dd></div>` : null}
             ${b.round ? html`<div><dt>Review round</dt><dd>${b.round} of 3</dd></div>` : null}</dl></section>` : null}
+          ${b.tokens && b.tokens.total ? html`<section class="block small-block"><h2>Tokens <small>${b.tokens.total.toLocaleString()} so far</small></h2><dl class="kv">
+            ${b.tokens.roles.map(function (r) { return html`<div key=${r[0]}><dt>${r[0]}</dt><dd>${r[1].toLocaleString()}</dd></div>`; })}</dl></section>` : null}
           ${b.problems.length ? html`<section class="block small-block" aria-labelledby="pb-h"><h2 id="pb-h">Problems <small>${open.length ? open.length + " open" : "all resolved"}</small></h2>
             <ul class="probs" role="list">${b.problems.map(function (x, i) {
               return html`<li key=${x.t + i} class=${x.fixed ? "fixed" : "open"}><${Icon} name=${x.fixed ? "check" : "alert"} />

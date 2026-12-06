@@ -1,13 +1,15 @@
 # Chef: design
 
-Status: **approved by the owner on 2026-11-17.** Being built; see the roadmap at the end.
+Status: **approved by the owner on 2026-11-17**; the orchestrator refactor approved on 2026-12-06.
+Being built; see the roadmap at the end.
 
 ## What Chef is
 
 Chef guides one person, working with Claude Code, from a product idea to a shipped and
 maintained product. Think of a home cook following a recipe book: you prepare the base first
-(the MVP), then add the sides one at a time (features), at your own pace. ECC is the drawer of
-kitchen tools. Chef is the recipe book and the cook beside you.
+(the MVP), then add the sides one at a time (features), at your own pace. The bundled plugins and
+the catalogue are the drawer of kitchen tools. Chef is the recipe book and the head cook: it hands
+each task to the right cook and has the dish tasted by someone who did not cook it.
 
 ## Principles
 
@@ -21,8 +23,15 @@ kitchen tools. Chef is the recipe book and the cook beside you.
 4. **MVP first, then feature by feature.** Incremental work only starts once a base exists.
 5. **Hard stop before code.** No product code until the MVP's scope and design are approved.
    Every other step can warn instead of block.
-6. **Cost matters.** The strongest model only where judgement matters; everything else is chosen
-   per task. Ponytail during Build, Graphify for reading code.
+6. **Precise.** Each agent gets one task and only the files and facts it needs (a handoff packet),
+   never the whole conversation.
+7. **Token-efficient.** The strongest model only where judgement matters; everything else is chosen
+   per task. Workers write terse (caveman), code stays simple (Ponytail). Tokens are logged per
+   agent, so a tool that does not save stays on trial or goes.
+8. **Independent checks.** Whoever checks the work never sees how it was built: tests come from the
+   acceptance criteria before any code, QA tests the running product, the builder never edits a test.
+9. **Self-improving.** Every build ends with a short retro. Its lessons feed the next plan, and
+   lessons about Chef itself become proposals for the owner.
 
 ## Starting a session
 
@@ -41,7 +50,7 @@ manifest outside it mean `adopt`; otherwise `new`.
 
 The existing code is the MVP, already shipped. Chef reads it, drafts, and the owner corrects:
 
-1. Map the code (Graphify, or ECC `codebase-onboarding` without it). `chef.py scan` lists the stack
+1. Map the code (`codebase-onboarding`, or codegraph when installed). `chef.py scan` lists the stack
    it can see from manifest files.
 2. Draft `vision.md` from the README, docs and code, section by section, owner correcting.
 3. Write `toolset.json` from the stack, and propose missing skills (see Skills).
@@ -67,6 +76,7 @@ older notes is initialised with `init --keep`: Chef adds only the files that are
                                       └─▶ shipped. From here, feature by feature:
 /chef:idea <text> ─▶ /chef:discover <feature> ─▶ approve ─▶ design ─▶ approve ─▶ build ─▶ shipped
 /chef:bug <text>  ─▶ build (unless the fix changes a decided behaviour: then it becomes an idea)
+during a build, an undecided point ─▶ chef.py gap ─▶ /chef:discover <item> ─▶ the slice resumes
 ```
 
 Each item (the MVP or a feature) moves through these stages, one step per approval:
@@ -118,10 +128,12 @@ Plain markdown, small files, versioned in the product's own repository.
 | `topics.md` | areas to discuss, each labelled MVP or later, with status |
 | `questions/Q-001-*.md` | one open point each |
 | `decisions/D-001-*.md` | one answer each; accepted decisions are never edited, only superseded |
-| `features/F-001-*.md` | goal, scope, acceptance criteria, label, stage |
-| `toolset.json` | the stack and the ECC agents and skills that fit it; approved with the MVP |
+| `features/F-001-*.md` | goal, scope, acceptance criteria, label, size (`small` or `complex`), stage |
+| `maps/<item>.md` | the discovery map: every point the item needs settled, open or settled |
+| `toolset.json` | the stack, its test and run commands, and the catalogue entries chosen for it |
+| `lessons.md` | what past builds taught, read by every plan |
 | `design/` | the design system and one file per screen, linked to its mockup |
-| `build/F-001/` | the plan (slices, risks, the crew), test and review reports, per feature |
+| `build/F-001/` | the plan (slices, risks, the crew), one handoff packet per task, reports, summary, retro |
 | `sessions/` | a few lines per working session, so the next one can resume |
 | `activity.jsonl` | what Chef is doing, one line per event; feeds the live dashboard; not committed |
 | `dashboard.html` | generated; never edited; not committed |
@@ -133,15 +145,42 @@ IDs (`Q-`, `D-`, `F-` plus three digits) never change and are never reused.
 `/chef:discover mvp` always comes first after the vision. It settles the MVP's goal, its
 must-have features, what is out, and how success is measured. Every topic it surfaces is labelled
 MVP or later; MVP topics are then discussed one by one. **The tech stack is a required MVP
-topic**: its decision produces `toolset.json`, which the Build loop uses.
+topic**: its decision produces `toolset.json`, which the Build loop uses. At that point Chef tells the
+owner, in plain words, what the catalogue can add for this stack (ECC's reviewers, pattern and test
+skills for the language and framework, and the rest below), and installs only on their yes.
+
+`/chef:discover mvp` opens with a few forcing questions before any feature talk: who exactly has the
+problem, what they do today, the narrowest version they would use, how we will know it works, and
+what would make it fail.
+
+**The discovery map.** Discovery finishes before build. Before going question by question, Chef maps
+the whole item in `maps/<item>.md`: every point it needs settled (people and journeys, data, screens,
+rules, outside services, the stack, failure cases, migration), one line each:
+
+```
+- [ ] Payment provider (Q-004)        open: a question
+- [x] Sign-in method (D-002)          settled: an accepted decision
+- [-] Offline mode (later: F-009)     out of this item, with where it went
+```
+
+A map is required for the MVP and for every **complex** feature. A feature is **small** when it adds
+no screen, no data change, no outside service and fits one slice (a button colour, a label); the
+owner agrees the size, and anything unclear is complex. For an item too big for one session, the
+owner runs `/mattpocock-skills:wayfinder` to chart it and the map links its decisions.
+
+**Gaps found during build.** If a build reaches a point nobody decided, the agent stops and reports
+it; `chef.py gap <item> "..." --slice S2` records a blocking question tied to the item, adds it to the
+map and pauses that slice. `/chef:discover <item>` settles it (the item stays `building`); then the
+slice resumes. Build never decides scope.
 
 `/chef:approve mvp` passes when the vision and `mvp.md` are filled in, every MVP topic is
 settled, no blocking question is open, every MVP feature has acceptance criteria, `toolset.json`
-exists, and no proposal is waiting for the owner.
+exists, the map has no open point, and no proposal is waiting for the owner. A complex feature needs
+the same map check to be `scoped`.
 
 The other checks: `designed` needs an approved design system and every screen of the item
 approved; `building` needs the item designed, and for a feature the MVP shipped; `shipped` needs
-the build summary in `build/<item>/summary.md`.
+the build summary and the retro in `build/<item>/`, and no open gap.
 
 ## The dashboard
 
@@ -213,66 +252,97 @@ stage moves, decisions and features log themselves. During a build every agent l
 starts and when it ends (`--agent --role --model --status`); the role is guessed from the agent's
 name when left out.
 
-## Skills
+## The bundle and the catalogue
 
-Three plugins **come with Chef**: ECC (agents and skills for every build role), Ponytail, and
-Matt Pocock's skills (`mattpocock-skills`). Chef's marketplace lists each one pinned to a reviewed
-release by commit, and Chef's `plugin.json` declares them as dependencies, so installing Chef
-installs them and an update only arrives when Chef moves its pin. From `mattpocock-skills` Chef uses:
+**Bundled** (installed with Chef): what every product needs.
 
-| Skill | Used in |
+| Part | What Chef uses it for |
 |---|---|
-| `wayfinder` | items too big for one session: a map of decisions on the issue tracker. The owner starts it (`/mattpocock-skills:wayfinder`); Chef says when |
-| `grilling`, `domain-modeling` | discovery and vision: hard questions one at a time, a glossary, decision records |
-| `research`, `prototype` | facts from outside the repository; a rough version to react to |
-| `diagnosing-bugs` | `/chef:bug` |
-| `to-tickets` | cutting a large build plan into slices; the owner starts it |
+| Chef's own agents | `builder`, `tester`, `qa`: written for Chef's build loop |
+| Agents and skills copied from ECC (MIT, pinned release, `NOTICE-ECC.md`) | `planner`, `architect`, `security-reviewer`, `code-reviewer`, `a11y-architect`, `build-error-resolver`, `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`; the skills `browser-qa`, `codebase-onboarding` |
+| `mattpocock-skills` | discovery and vision: `grilling`, `domain-modeling`, `research`, `prototype`; `diagnosing-bugs` in `/chef:bug`; `wayfinder` and `to-tickets`, which the owner starts |
+| Ponytail | the simplest code that works, during Build |
+| caveman | terse output for worker agents only, on trial (see Tokens) |
+| ui-ux-pro-max | the design system and screens: styles, palettes, type, UX rules |
+| hallmark | the check that a design does not look generated (`/hallmark audit`) |
 
-`setup-matt-pocock-skills` runs once per product (from `/chef:start`) to tell these skills where
-issues live. Two optional skills are suggested on top, installed only on the owner's yes:
-`find-skills` (vercel-labs/skills) and `git-guardrails-claude-code` (mattpocock/skills).
-`chef.py skills` shows all of them, whether each is installed, and how to install it.
+Each bundled plugin is pinned by commit in Chef's marketplace and declared in `plugin.json`, so an
+update only arrives when Chef moves its pin. Chef copies only from MIT or Apache sources.
 
-Missing skills for the stack are found with `npx skills find <keywords>` (the skills.sh registry,
-the way `find-skills` does): prefer official sources and well-used skills, show name, source,
-installs and what it does, install only on the owner's yes, **copied into the product's repository**
-(`npx skills add <owner/repo@skill> -y`, never global) so updates never arrive unreviewed. Each one is
-recorded under `extra_skills` in `toolset.json`. `chef.py skills` also checks that every ECC name in
-`toolset.json` exists in the installed plugin.
+**The catalogue** (`catalogue.json` in Chef): optional tools by category, each with its source, licence,
+install command and why. Chef offers them when they fit (the stack decision, a need the owner names),
+installs only on the owner's yes, and records the choice in `toolset.json`. `chef.py skills` lists them
+by category and shows which are installed.
+
+| Category | Entries |
+|---|---|
+| Stack agents and skills | ECC (language reviewers, pattern and test skills, build fixers, `plan-canvas`; pinned in Chef's marketplace: `/plugin install ecc@chef`), addyosmani/agent-skills |
+| QA | gstack (`/qa-only`: a browser QA report with evidence) |
+| A second opinion | the Codex plugin (`/codex:adversarial-review`): a checker on another model |
+| Test discipline | tdd-guard (blocks code written before a failing test) |
+| Tokens (on trial) | context-mode (tool output kept out of the context; Elastic licence), codegraph (a code map, for large codebases; telemetry off) |
+| Product | Product-Manager-Skills |
+| Finding skills and safety | `find-skills`, `git-guardrails-claude-code` |
+
+A need nothing covers is searched on skills.sh (`npx skills find <keywords>`): prefer official and
+well-used sources, show name, source, installs and what it does, install only on the owner's yes,
+**copied into the product's repository** (`npx skills add <owner/repo@skill> -y`, never global), and
+record it under `extra_skills` in `toolset.json`.
 
 ## Design
 
 `/chef:design system` sets the shared look (colours, type, components, motion) before any feature
-is designed, so the first feature does not set the style by accident. Screens follow the
-journeys. The owner approves in the browser (ECC `plan-canvas`), using the `design:*` skills.
+is designed, so the first feature does not set the style by accident: `ui-ux-pro-max` proposes the
+style, palette and type for the product and its stack. Screens follow the journeys, each with its
+states (default, empty, loading, error), plain words and accessibility checked by Chef. Mockups are
+plain HTML files next to their screen file. Before the owner sees one, `/hallmark audit` flags what
+looks generated. The owner reviews them in the browser (with ECC installed, `plan-canvas` lets them
+annotate); in a cloud session Chef shows screenshots and paths instead.
 
 ## The build loop
+
+Chef's session is the **orchestrator**: it plans with the planner, hands each task to a fresh agent,
+runs the checks, commits and talks to the owner. It never writes product code or tests itself.
 
 ```
 PLAN    planner: slices, order, risks, and the crew (agent and model per role)  ▶ owner approves
 TESTS   tester writes failing tests from the acceptance criteria, before any code
-BUILD   builder makes them pass, one slice at a time
-VERIFY  tester runs everything and adds edge cases           ─┐ problems go back to BUILD;
-REVIEW  reviewers in parallel, independent of the builder     ─┘ after 3 rounds the owner decides
-DONE    summary, cost, shortcuts taken  ▶ owner approves  ▶ commit
+BUILD   builder makes them pass, one slice at a time; never edits a test
+VERIFY  tester runs everything and adds edge cases; QA tests the running product ─┐ problems go back
+REVIEW  reviewers in parallel, independent of the builder                          ─┘ to BUILD; after 3
+DONE    summary, tokens, shortcuts taken, retro  ▶ owner approves  ▶ commit          rounds the owner decides
 ```
 
-| Role | Default agent | Model |
-|---|---|---|
-| Planner | ECC `planner` (+ `architect` for structural changes) | always the strongest |
-| Tester | ECC `tdd-guide` with the stack's test skills from `toolset.json` | chosen by the planner |
-| Builder | a builder agent with the stack's pattern skills; build-fix agents when builds break | chosen by the planner |
-| Security reviewer | ECC `security-reviewer`, on every slice | always strong |
-| Code reviewer | Ponytail `ponytail-review` | chosen by the planner |
-| Language reviewer | the ECC reviewer for the stack | chosen by the planner |
-| UI reviewer | ECC `a11y-architect` with `design:design-critique`, `design:accessibility-review` and ECC `browser-qa`: the built screens against the approved mockups, their states and accessibility. Required when the item has screens | chosen by the planner |
-| Extra reviewers | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | chosen by the planner |
+| Role | Default agent | Sees | Model |
+|---|---|---|---|
+| Planner | `planner` (+ `architect` for structural changes) | everything, and `lessons.md` | always the strongest |
+| Tester | Chef `tester` with the stack's test skills | the acceptance criteria, the screens, the slice and its interface, existing tests; never the builder's work | chosen by the planner |
+| Builder | Chef `builder` with the stack's pattern skills; `build-error-resolver` (or the stack's build fixer) when builds break | the slice, its failing tests (read only), the code | chosen by the planner |
+| QA | Chef `qa` | the acceptance criteria, the approved screens, how to run the product; never the code, the diff or the builder's notes | chosen by the planner |
+| Security reviewer | `security-reviewer`, every slice | the diff | always strong |
+| Code reviewer | Ponytail `ponytail-review` | the diff | chosen by the planner |
+| Language reviewer | the stack's reviewer from `toolset.json` (ECC), else `code-reviewer` | the diff | chosen by the planner |
+| UI reviewer | `a11y-architect` with `browser-qa` and `/hallmark audit`: the built screens against the approved mockups, states, accessibility. Required when the item has screens | the screens and mockups | chosen by the planner |
+| Extra reviewers | `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | the diff | chosen by the planner |
 
-- **Ponytail** is loaded by every Build agent and is off in every other phase: products set
+**Tasks and handoff packets.** For every task the orchestrator runs `chef.py task <item> --slice S1
+--role Tester`. It writes `build/<item>/tasks/S1-tester.md`: the task, the agent and model from the
+crew, what to read, what not to read, where to write the report, and when it is done. It logs the
+start, so the dashboard shows who works on what. The orchestrator starts a fresh agent with just the
+packet; the agent writes its report to `build/<item>/reports/` with a `Result: pass` or `fail` line.
+Then the orchestrator logs the end with the tokens the agent used. Each round a failing check
+becomes a new builder task with the report as its input.
+
+**Independence, enforced.** The tests of a slice are committed before its builder task can start;
+`chef.py task` records that commit. `chef.py guard <item> --slice S1` fails if any test file changed
+since then, and every task after BUILD refuses to start until the guard passes. Checkers run in a
+fresh context by default; the planner can put a checker on another model (the Codex plugin) for a
+second opinion.
+
+- **Ponytail** is on for every Build agent and off in every other phase: products set
   `PONYTAIL_DEFAULT_MODE=off`, `/chef:build` switches it on (`/ponytail full`) and off again at DONE.
-- **Graphify** maps the codebase when Build starts and refreshes on each commit; Build agents query
-  it instead of reading files. Code only: no document mapping, no strict mode.
 - Reviewers flag defects, not missing abstractions; the planner settles disagreements.
+- An agent that hits an undecided point stops and reports it; the orchestrator runs `chef.py gap`.
 
 **The crew gate.** The owner decides who builds. `chef.py plan <item>` writes `build/<item>/plan.md`
 with a **Crew** table already listing every required role and its default agent (the UI reviewer
@@ -284,22 +354,41 @@ required role has no agent or model. Until it is given, `chef.py log` refuses ev
 PLAN for that item, the item cannot ship, and the next move is the approval. Changing the crew
 after approval takes it back: the owner approves the new crew.
 
+## Tokens
+
+Worker agents (builder, tester, QA, reviewers) write terse: they load the caveman skill, while
+everything the owner reads stays in plain words (`CAVEMAN_DEFAULT_MODE=off` for the session). Every
+agent's end is logged with its tokens (`chef.py log ... --tokens N`); `chef.py cost <item>` and the
+dashboard show them by role and by slice, and the build summary carries the totals. Tools marked
+"on trial" (caveman, context-mode, codegraph) stay only if the numbers show they save: each retro
+says keep or drop, with the numbers.
+
+## Learning
+
+At DONE, `chef.py retro <item>` writes `build/<item>/retro.md` with the facts from the build: what
+each checker caught, the gaps that reached build, the rounds, the tokens by role, and the trials.
+Chef adds a few lessons in plain words: `chef.py lesson "..." --item F-004` adds one to `lessons.md`,
+which every plan reads. A lesson about Chef itself (`--about chef`) is a proposal for the owner to
+take to Chef's repository; Chef never changes its own rules on its own.
+
 ## Dependencies and settings
 
-- **Bundled plugins:** ECC v2.2.3, Ponytail v5.3.3, mattpocock-skills v1.3.2, each pinned by commit in
-  `.claude-plugin/marketplace.json` and declared in `plugin.json` `dependencies`. Needs Claude Code
-  v2.1.324 or later. To move one to a newer release: read its changes, update its `ref`, `sha` and
-  `version`. **Required tools:** Graphify (Python 3.11+, `uv`), Python 3.9+ for Chef's own script.
-  `/chef:start` checks them and says what is missing.
+- **Bundled plugins:** mattpocock-skills, Ponytail, caveman, ui-ux-pro-max and hallmark, each pinned by
+  commit in `.claude-plugin/marketplace.json` and declared in `plugin.json` `dependencies`. Needs
+  Claude Code v2.1.324 or later. To move one to a newer release: read its changes, update its `ref`,
+  `sha` and `version`. The ECC parts are copied into Chef from a pinned release (see
+  `NOTICE-ECC.md`); the full ECC is a catalogue entry. **Required:** Python 3.9+ for Chef's script.
+  `/chef:start` checks what is missing.
 - **If a bundled plugin did not install** (an older Claude Code, a refused download), Chef still works
-  and says what it does instead: no ECC, the roles run as general agents with the same instructions;
-  no Ponytail, ECC `code-reviewer` reviews; no mattpocock-skills, Chef asks its questions itself and
-  plans large items as discovery topics; no Graphify, agents search the code directly; no browser (a
-  cloud session), mockups are HTML files whose path or screenshot is shown in the conversation.
+  and says what it does instead: no Ponytail, `code-reviewer` reviews; no mattpocock-skills, Chef asks
+  its questions itself and plans large items as discovery topics; no caveman, workers write plainly;
+  no ui-ux-pro-max or hallmark, Chef designs and checks with its own skills; no browser (a cloud
+  session), mockups are HTML files whose path or screenshot is shown in the conversation.
 - **Project settings** written by `/chef:start` into the product's `.claude/settings.json`
-  (merged, never overwritten): Ponytail off by default (`PONYTAIL_DEFAULT_MODE=off`); ECC GateGuard
-  skips the product folder (`GATEGUARD_EXEMPT_GLOBS=product/**`; it stays on for code). A separate
-  Ponytail declaration written by an earlier Chef is removed, so Ponytail never loads twice.
+  (merged, never overwritten): Ponytail and caveman off for the session (`PONYTAIL_DEFAULT_MODE=off`,
+  `CAVEMAN_DEFAULT_MODE=off`); ECC's hooks off if it is installed (`ECC_HOOKS_ENABLED=false`), and its
+  GateGuard skips the product folder should the owner turn them back on. A
+  separate Ponytail declaration written by an earlier Chef is removed, so Ponytail never loads twice.
 
 ## Repository and roadmap
 
@@ -319,7 +408,16 @@ touch a product. Products install Chef as a plugin. The first product built with
 10. In the first product's repository: install Chef, `/chef:start adopt`, convert its notes.
 11. Run `/chef:discover` on its next feature.
 
+The orchestrator refactor (v0.6), one commit per step:
+
+12. This design: principles, the cast, the bundle and the catalogue. *(done)*
+13. Discovery finishes before build: forcing questions, the discovery map, `chef.py gap`. *(done)*
+14. The orchestrator: `chef.py task`, handoff packets, Chef's `builder` agent. *(done)*
+15. Independent checks: Chef's `tester` and `qa`, `chef.py guard`. *(done)*
+16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off. *(done)*
+17. Tokens: `--tokens`, `chef.py cost`, caveman for workers. *(done)*
+18. Learning: `chef.py retro`, `chef.py lesson`, `lessons.md`. *(done)*
+
 ## Not in the first version
 
 - The issue-driven factory, as an optional appliance for running projects with a backlog of small jobs.
-- Build cost per feature on the dashboard (from Ponytail's local board).

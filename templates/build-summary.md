@@ -9,6 +9,8 @@
 
 ## Tests and reviews
 
-## Cost
+## Tokens
+
+From `chef.py cost {{ITEM}}`: the total, and the share of each role.
 
 ## Shortcuts taken

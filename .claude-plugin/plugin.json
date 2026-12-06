@@ -1,7 +1,7 @@
 {
   "name": "chef",
-  "version": "0.5.0",
-  "description": "Chef guides one person from a product idea to a shipped and maintained product: vision, MVP discovery, design, then a build loop with separate planner, tester, builder and reviewers. Comes with ECC, Ponytail and Matt Pocock's skills (wayfinder included), each pinned to a reviewed release. Starts new products or adopts ones already under way. Everything lives in small files in the product's repository, with a live local dashboard.",
+  "version": "0.6.0",
+  "description": "Chef guides one person from a product idea to a shipped and maintained product: vision, MVP discovery with a map of every open point, design, then a build loop where Chef orchestrates fresh agents: a planner, a tester and QA who never see the code being built, a builder who never edits a test, and independent reviewers. Comes with its own agents, Ponytail, caveman, Matt Pocock's skills, ui-ux-pro-max and hallmark, each pinned to a reviewed release, plus a catalogue of optional tools. Everything lives in small files in the product's repository, with a live local dashboard.",
   "author": {
     "name": "SimoneDor3",
     "url": "https://github.com/SimoneDor3"
@@ -21,8 +21,10 @@
     "./skills/"
   ],
   "dependencies": [
-    "ecc",
+    "mattpocock-skills",
     "ponytail",
-    "mattpocock-skills"
+    "caveman",
+    "ui-ux-pro-max",
+    "hallmark"
   ]
 }

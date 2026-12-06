@@ -32,7 +32,7 @@ The existing code is the MVP, already shipped. Read first, draft, and let the ow
 1. `deps`, `settings`, `skills` and the one-time `setup-matt-pocock-skills`, as in `new`; then
    `chef.py init --name "..."` (add `--keep` if `product/` already holds older notes: Chef adds only
    what is missing).
-2. **Map the code.** Graphify (code only), or ECC `codebase-onboarding` without it. `chef.py scan`
+2. **Map the code.** Chef's `codebase-onboarding` skill (or codegraph, if the owner installed it from the catalogue). `chef.py scan`
    lists the stack from the manifest files. Read the README and docs.
 3. **Vision.** Draft each section of `vision.md` from what the code and docs show; the owner corrects
    each one. Anything you cannot tell from the code becomes a question, not a guess.
