@@ -50,16 +50,18 @@ file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl`
    --agent --model --status` (and `--slice --round --tests`), so the owner sees who works on what.
 7. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
    next move (`chef.py next`).
-8. **ECC, Ponytail and `mattpocock-skills` come with Chef**, pinned. Their skills are namespaced:
+8. **Chef's agents, Ponytail, caveman, `mattpocock-skills`, ui-ux-pro-max and hallmark come with
+   Chef**, pinned; the full ECC and other tools are in the catalogue (`chef.py skills`), installed
+   only on the owner's yes. Plugin skills are namespaced:
    `mattpocock-skills:grilling`, `mattpocock-skills:domain-modeling`, `mattpocock-skills:research`,
    `mattpocock-skills:prototype`, `mattpocock-skills:diagnosing-bugs` you can call;
    `wayfinder`, `to-tickets` and `setup-matt-pocock-skills` only the owner can start: give them the
    exact command (`/mattpocock-skills:wayfinder ...`) and say why.
 9. **A missing dependency is never a dead end.** Say what is missing (`chef.py deps`), then use the
-   fallback: no ECC, run each role as a general agent with the same instructions; no Ponytail, ECC
-   `code-reviewer` reviews; no mattpocock-skills, ask the questions yourself and plan large items as
-   discovery topics; no Graphify, search the code directly; no browser, show mockups as file paths
-   or screenshots in the conversation.
+   fallback: no Ponytail, Chef's `code-reviewer` reviews; no mattpocock-skills, ask the questions
+   yourself and plan large items as discovery topics; no caveman, workers write plainly; no
+   ui-ux-pro-max or hallmark, design from the vision and the stack and check against the design
+   system; no browser, show mockups as file paths or screenshots in the conversation.
 
 ## Commands
 

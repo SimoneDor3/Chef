@@ -259,7 +259,7 @@ name when left out.
 | Part | What Chef uses it for |
 |---|---|
 | Chef's own agents | `builder`, `tester`, `qa`: written for Chef's build loop |
-| Agents and skills copied from ECC (MIT, pinned release, notice kept) | `planner`, `architect`, `security-reviewer`, `code-reviewer`, `a11y-architect`, `build-error-resolver`, `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`; the skills `browser-qa`, `frontend-design-direction`, `plan-canvas`, `codebase-onboarding` |
+| Agents and skills copied from ECC (MIT, pinned release, `NOTICE-ECC.md`) | `planner`, `architect`, `security-reviewer`, `code-reviewer`, `a11y-architect`, `build-error-resolver`, `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`; the skills `browser-qa`, `codebase-onboarding` |
 | `mattpocock-skills` | discovery and vision: `grilling`, `domain-modeling`, `research`, `prototype`; `diagnosing-bugs` in `/chef:bug`; `wayfinder` and `to-tickets`, which the owner starts |
 | Ponytail | the simplest code that works, during Build |
 | caveman | terse output for worker agents only, on trial (see Tokens) |
@@ -276,7 +276,7 @@ by category and shows which are installed.
 
 | Category | Entries |
 |---|---|
-| Stack agents and skills | ECC (language reviewers, pattern and test skills, build fixers), addyosmani/agent-skills |
+| Stack agents and skills | ECC (language reviewers, pattern and test skills, build fixers, `plan-canvas`; pinned in Chef's marketplace: `/plugin install ecc@chef`), addyosmani/agent-skills |
 | QA | gstack (`/qa-only`: a browser QA report with evidence) |
 | A second opinion | the Codex plugin (`/codex:adversarial-review`): a checker on another model |
 | Test discipline | tdd-guard (blocks code written before a failing test) |
@@ -293,10 +293,11 @@ record it under `extra_skills` in `toolset.json`.
 
 `/chef:design system` sets the shared look (colours, type, components, motion) before any feature
 is designed, so the first feature does not set the style by accident: `ui-ux-pro-max` proposes the
-style, palette and type for the product and its stack, `frontend-design-direction` writes the
-direction. Screens follow the journeys, each with its states (default, empty, loading, error),
-plain words and accessibility checked by Chef. Before the owner sees a screen, `/hallmark audit`
-flags what looks generated. The owner approves in the browser (`plan-canvas`).
+style, palette and type for the product and its stack. Screens follow the journeys, each with its
+states (default, empty, loading, error), plain words and accessibility checked by Chef. Mockups are
+plain HTML files next to their screen file. Before the owner sees one, `/hallmark audit` flags what
+looks generated. The owner reviews them in the browser (with ECC installed, `plan-canvas` lets them
+annotate); in a cloud session Chef shows screenshots and paths instead.
 
 ## The build loop
 
@@ -376,7 +377,7 @@ take to Chef's repository; Chef never changes its own rules on its own.
   commit in `.claude-plugin/marketplace.json` and declared in `plugin.json` `dependencies`. Needs
   Claude Code v2.1.324 or later. To move one to a newer release: read its changes, update its `ref`,
   `sha` and `version`. The ECC parts are copied into Chef from a pinned release (see
-  `agents/NOTICE.md`); the full ECC is a catalogue entry. **Required:** Python 3.9+ for Chef's script.
+  `NOTICE-ECC.md`); the full ECC is a catalogue entry. **Required:** Python 3.9+ for Chef's script.
   `/chef:start` checks what is missing.
 - **If a bundled plugin did not install** (an older Claude Code, a refused download), Chef still works
   and says what it does instead: no Ponytail, `code-reviewer` reviews; no mattpocock-skills, Chef asks
@@ -385,7 +386,8 @@ take to Chef's repository; Chef never changes its own rules on its own.
   session), mockups are HTML files whose path or screenshot is shown in the conversation.
 - **Project settings** written by `/chef:start` into the product's `.claude/settings.json`
   (merged, never overwritten): Ponytail and caveman off for the session (`PONYTAIL_DEFAULT_MODE=off`,
-  `CAVEMAN_DEFAULT_MODE=off`); ECC's hooks off if it is installed (`ECC_HOOKS_ENABLED=false`). A
+  `CAVEMAN_DEFAULT_MODE=off`); ECC's hooks off if it is installed (`ECC_HOOKS_ENABLED=false`), and its
+  GateGuard skips the product folder should the owner turn them back on. A
   separate Ponytail declaration written by an earlier Chef is removed, so Ponytail never loads twice.
 
 ## Repository and roadmap
@@ -412,7 +414,7 @@ The orchestrator refactor (v0.6), one commit per step:
 13. Discovery finishes before build: forcing questions, the discovery map, `chef.py gap`. *(done)*
 14. The orchestrator: `chef.py task`, handoff packets, Chef's `builder` agent. *(done)*
 15. Independent checks: Chef's `tester` and `qa`, `chef.py guard`. *(done)*
-16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off.
+16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off. *(done)*
 17. Tokens: `--tokens`, `chef.py cost`, caveman for workers.
 18. Learning: `chef.py retro`, `chef.py lesson`, `lessons.md`.
 

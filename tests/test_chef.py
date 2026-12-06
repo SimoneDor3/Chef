@@ -402,14 +402,15 @@ class ChefTest(unittest.TestCase):
     def test_deps_reports_missing(self):
         home = self.tmp / "home"
         (home / ".claude").mkdir(parents=True)
-        (home / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"ecc@ecc": True}}))
+        (home / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"caveman@chef": True}}))
         with mock.patch.dict(os.environ, {"HOME": str(home), "PATH": ""}):
             code, out = run("deps", "--project", str(self.tmp))
         self.assertEqual(code, 1)
-        self.assertIn("OK      plugin ecc", out)
+        self.assertIn("OK      plugin caveman", out)
         self.assertIn("MISSING plugin ponytail: it comes with Chef", out)
         self.assertIn("MISSING plugin mattpocock-skills", out)
-        self.assertIn("MISSING uv", out)
+        self.assertNotIn("plugin ecc", out)                                      # ECC is in the catalogue
+        self.assertNotIn("Graphify", out)
 
     def test_settings_merge_keeps_owner_choices(self):
         (self.tmp / ".claude").mkdir()
@@ -460,13 +461,34 @@ class ChefTest(unittest.TestCase):
         plugin = json.loads((chef.KIT / ".claude-plugin" / "plugin.json").read_text())
         market = json.loads((chef.KIT / ".claude-plugin" / "marketplace.json").read_text())
         names = [p["name"] for p in chef.bundled()]
-        self.assertEqual(names, ["ecc", "ponytail", "mattpocock-skills"])
-        self.assertEqual(plugin["dependencies"], names)
+        self.assertEqual(names, ["ponytail", "mattpocock-skills", "caveman", "ui-ux-pro-max", "hallmark"])
+        self.assertEqual(sorted(plugin["dependencies"]), sorted(names))
         self.assertEqual(market["plugins"][0]["version"], plugin["version"])
-        for p in chef.bundled():
+        for p in market["plugins"][1:]:                       # every plugin but Chef: pinned by commit
             self.assertEqual(p["source"]["source"], "github")
             self.assertRegex(p["source"]["sha"], r"^[0-9a-f]{40}$")
-            self.assertEqual(p["source"]["ref"], "v" + p["version"])
+            self.assertIn(p["source"]["ref"], ("v" + p["version"], p["source"]["sha"]))  # a release, or the commit
+        self.assertNotIn("ecc", plugin["dependencies"])
+        self.assertIn("ecc", [e["name"] for _, entries in chef.catalogue() for e in entries])
+
+    def test_the_catalogue_is_complete(self):
+        for category, entries in chef.catalogue():
+            for e in entries:
+                self.assertEqual(set(e) >= {"name", "kind", "detect", "source", "licence", "status", "install", "why"}, True, e)
+                self.assertIn(e["kind"], ("plugin", "skill", "tool"))
+                self.assertIn(e["status"], ("optional", "trial"))
+                self.assertTrue(e["install"])
+
+    def test_copied_ecc_parts_carry_the_notice(self):
+        notice = (chef.KIT / "NOTICE-ECC.md").read_text()
+        self.assertIn("c05b2d6614f62f6db0047669aa4eefb223d478f9", notice)
+        for agent in ("planner", "architect", "security-reviewer", "code-reviewer", "a11y-architect", "build-error-resolver",
+                      "pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
+            text = (chef.KIT / "agents" / f"{agent}.md").read_text()
+            self.assertIn(f"agents/{agent}.md", notice)
+            self.assertIn(f"name: {agent}\n", text)
+            self.assertIn("Write", re.search(r"^tools: (.*)$", text, re.M).group(1))      # it writes its report
+            self.assertNotIn("PROACTIVELY", text.split("---")[1])
 
     def test_settings_refuses_a_comma_in_the_product_path(self):
         odd = self.tmp / "a,b"
@@ -486,6 +508,7 @@ class ChefTest(unittest.TestCase):
         data = json.loads((self.tmp / ".claude" / "settings.json").read_text())
         self.assertEqual(data["env"]["PONYTAIL_DEFAULT_MODE"], "off")
         self.assertEqual(data["env"]["GATEGUARD_EXEMPT_GLOBS"], "product/**")
+        self.assertEqual((data["env"]["CAVEMAN_DEFAULT_MODE"], data["env"]["ECC_HOOKS_ENABLED"]), ("off", "false"))
 
     # -------------------------------------------------------------- separation
     def test_separation_flags_product_name_in_kit(self):
@@ -502,8 +525,8 @@ class ChefTest(unittest.TestCase):
 class SkillsTest(unittest.TestCase):
     def test_ten_commands_plus_the_shared_rules_skill(self):
         skills = sorted(d.name for d in (chef.KIT / "skills").iterdir() if (d / "SKILL.md").exists())
-        self.assertEqual(skills, ["approve", "bug", "build", "chef", "design", "discover", "idea", "skills",
-                                  "start", "status", "vision"])
+        self.assertEqual(skills, ["approve", "browser-qa", "bug", "build", "chef", "codebase-onboarding", "design",
+                                  "discover", "idea", "skills", "start", "status", "vision"])
         for name in skills:
             head = (chef.KIT / "skills" / name / "SKILL.md").read_text().split("---")[1]
             self.assertIn(f"name: {name}\n", head)

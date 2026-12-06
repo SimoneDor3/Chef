@@ -72,7 +72,7 @@ stack still lacks. Example:
 
 ```json
 {"stack": ["python", "fastapi"], "tests": ["pytest"], "run": "uvicorn app.main:app",
- "test_paths": ["tests/**"],
+ "test_paths": ["tests/**"], "catalogue": ["ecc"],
  "ecc": {"reviewer": "python-reviewer", "build_fix": "build-error-resolver",
          "skills": ["python-patterns", "python-testing", "fastapi-patterns"]},
  "extra_skills": [{"name": "...", "source": "owner/repo@skill", "why": "..."}]}

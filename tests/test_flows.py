@@ -143,7 +143,8 @@ class FlowTest(unittest.TestCase):
         (self.project / ".claude" / "skills" / "find-skills").mkdir(parents=True)
         (self.project / ".claude" / "skills" / "find-skills" / "SKILL.md").write_text("")
         (self.root / "toolset.json").write_text(json.dumps(
-            {"ecc": {"reviewer": "python-reviewer", "build_fix": "no-such-agent", "skills": ["python-patterns"]}}))
+            {"ecc": {"reviewer": "python-reviewer", "build_fix": "no-such-agent", "skills": ["python-patterns"]},
+             "catalogue": ["ecc", "codex", "no-such-tool"]}))
         with mock.patch.dict(os.environ, {"HOME": str(home)}):
             code, out = run("--dir", self.dir, "skills", "--project", str(self.project))
         self.assertEqual(code, 1)
@@ -151,7 +152,11 @@ class FlowTest(unittest.TestCase):
         self.assertIn("OK      find-skills", out)
         self.assertIn("MISSING grilling", out)
         self.assertIn("it comes with Chef", out)
-        self.assertIn("npx skills add mattpocock/skills@git-guardrails-claude-code -y", out)
+        self.assertIn("OK      ecc ", out)                                            # the catalogue, by category
+        self.assertIn("-       gstack ", out)
+        self.assertIn("(on trial)", out)
+        self.assertIn("MISSING codex\n          /plugin marketplace add openai/codex-plugin-cc", out)
+        self.assertIn("UNKNOWN no-such-tool: not in Chef's catalogue", out)
         self.assertIn("UNKNOWN ECC agent 'no-such-agent'", out)
         self.assertIn("2 of 3 found", out)
 
@@ -160,7 +165,8 @@ class FlowTest(unittest.TestCase):
         (home / ".claude").mkdir(parents=True)
         with mock.patch.dict(os.environ, {"HOME": str(home), "PATH": ""}):
             out = run("deps", "--project", str(self.project))[1]
-        self.assertIn("until then build agents search the code directly", out)
+        self.assertIn("MISSING plugin caveman: it comes with Chef", out)
+        self.assertIn("until then worker agents write plainly", out)
 
     # -------------------------------------------------------------- dashboard
     def test_dashboard_shows_board_build_phase_and_plain_words(self):
@@ -357,7 +363,7 @@ class FlowTest(unittest.TestCase):
         (self.root / "design").mkdir(exist_ok=True)
         (self.root / "design" / "export.md").write_text(f"# Export\n\n| Field | Value |\n|---|---|\n| Item | {fid} |\n| Status | approved |\n")
         self.ok("plan", fid)
-        self.assertIn("| UI reviewer | a11y-architect | - |", path.read_text())            # the item has screens
+        self.assertIn("| UI reviewer | chef:a11y-architect | - |", path.read_text())            # the item has screens
         self.assertEqual(self.cmd("plan", fid, "--approve")[0], 1)                          # no model chosen yet
         path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", path.read_text(), flags=re.M))
         p = chef.Product(self.dir)

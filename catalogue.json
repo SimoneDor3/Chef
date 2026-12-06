@@ -1,0 +1,70 @@
+{
+  "about": "Optional tools Chef offers by category. Chef installs one only on the owner's yes and records it in toolset.json under catalogue. status: optional, or trial (kept only if a retro shows it saves).",
+  "categories": [
+    {
+      "name": "Stack agents and skills",
+      "entries": [
+        {"name": "ecc", "kind": "plugin", "detect": "ecc", "source": "affaan-m/ECC v2.2.3, pinned in Chef's marketplace", "licence": "MIT", "status": "optional",
+         "install": ["/plugin install ecc@chef"],
+         "why": "reviewers, pattern and test skills and build fixers for most languages and frameworks; plan-canvas for browser reviews. Its hooks are off in Chef products (ECC_HOOKS_ENABLED=false)"},
+        {"name": "agent-skills", "kind": "skill", "detect": "spec-driven-development", "source": "addyosmani/agent-skills", "licence": "MIT", "status": "optional",
+         "install": ["npx skills add addyosmani/agent-skills -y"],
+         "why": "engineering skills by lifecycle step, including a test-engineer and a multi-axis code review"}
+      ]
+    },
+    {
+      "name": "QA",
+      "entries": [
+        {"name": "gstack", "kind": "plugin", "detect": "gstack", "source": "garrytan/gstack", "licence": "MIT", "status": "optional",
+         "install": ["/plugin marketplace add garrytan/gstack", "/plugin install gstack@gstack", "/gstack:gstack-setup"],
+         "why": "/qa-only: a browser QA report with risk-scored test plans and before/after evidence; heavy (its own browser daemon)"}
+      ]
+    },
+    {
+      "name": "A second opinion",
+      "entries": [
+        {"name": "codex", "kind": "plugin", "detect": "codex", "source": "openai/codex-plugin-cc", "licence": "Apache-2.0", "status": "optional",
+         "install": ["/plugin marketplace add openai/codex-plugin-cc", "/plugin install codex@openai-codex", "/codex:setup"],
+         "why": "/codex:adversarial-review: a checker on another model; needs a Codex login"}
+      ]
+    },
+    {
+      "name": "Test discipline",
+      "entries": [
+        {"name": "tdd-guard", "kind": "plugin", "detect": "tdd-guard", "source": "nizos/tdd-guard", "licence": "MIT", "status": "optional",
+         "install": ["/plugin marketplace add nizos/tdd-guard", "/plugin install tdd-guard@tdd-guard", "/tdd-guard:setup"],
+         "why": "blocks code written before a failing test, with a hook; chef.py guard already keeps the builder off the tests"}
+      ]
+    },
+    {
+      "name": "Tokens",
+      "entries": [
+        {"name": "context-mode", "kind": "plugin", "detect": "context-mode", "source": "mksglu/context-mode", "licence": "Elastic-2.0 (source-available, not open source)", "status": "trial",
+         "install": ["/plugin marketplace add mksglu/context-mode", "/plugin install context-mode@context-mode"],
+         "why": "keeps large tool output out of the context window"},
+        {"name": "codegraph", "kind": "tool", "detect": "codegraph", "source": "colbymchenry/codegraph", "licence": "MIT", "status": "trial",
+         "install": ["npm i -g @colbymchenry/codegraph", "codegraph install"],
+         "why": "a code map agents query instead of reading files; worth it from a few hundred files. Set CODEGRAPH_TELEMETRY=0"}
+      ]
+    },
+    {
+      "name": "Product",
+      "entries": [
+        {"name": "Product-Manager-Skills", "kind": "skill", "detect": "lean-ux-canvas", "source": "deanpeters/Product-Manager-Skills", "licence": "no standard licence: read it before installing", "status": "optional",
+         "install": ["npx skills add deanpeters/Product-Manager-Skills -y"],
+         "why": "product management methods: discovery, PRDs, prioritisation"}
+      ]
+    },
+    {
+      "name": "Finding skills and safety",
+      "entries": [
+        {"name": "find-skills", "kind": "skill", "detect": "find-skills", "source": "vercel-labs/skills", "licence": "MIT", "status": "optional",
+         "install": ["npx skills add vercel-labs/skills@find-skills -y"],
+         "why": "finding skills for the stack on skills.sh"},
+        {"name": "git-guardrails-claude-code", "kind": "skill", "detect": "git-guardrails-claude-code", "source": "mattpocock/skills", "licence": "MIT", "status": "optional",
+         "install": ["npx skills add mattpocock/skills@git-guardrails-claude-code -y"],
+         "why": "safety: blocks dangerous git commands"}
+      ]
+    }
+  ]
+}

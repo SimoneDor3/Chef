@@ -15,16 +15,21 @@ a live dashboard shows where things stand and which agent is working on what.
 - **Starts new products or adopts ones already under way.** On an existing codebase, Chef reads
   the code, drafts the vision, the stack and the features that already work, and records the code
   as the shipped MVP once you agree.
-- **Discovery before code.** Chef works through one question at a time, each with options and a
-  recommendation, and records every decision. Nothing is built until scope and design are approved.
-- **A build loop with separate roles.** A planner splits the work into slices and proposes the crew
-  (agent and model per role, a UI reviewer when there are screens), which you approve. A tester writes
-  failing tests first, a builder makes them pass, and independent reviewers check security, the code
-  and the language. You sign off at the end.
+- **Discovery finishes before code.** Chef maps every point an item needs settled, then works
+  through them one question at a time, each with options and a recommendation, and records every
+  decision. Nothing is built until scope and design are approved; a point found undecided during the
+  build pauses that slice until you settle it.
+- **An orchestrated build with independent checks.** Chef hands every task to a fresh agent with a
+  small handoff packet. A planner splits the work into slices and proposes the crew, which you
+  approve. A tester writes failing tests from the acceptance criteria without ever seeing the code,
+  a builder makes them pass without ever touching a test, QA uses the running product as its user
+  would, and independent reviewers check security, the code and the language. You sign off at the end.
 - **A live dashboard on your machine.** An Inbox with only what waits on you, each with what you
   need to decide; the build, slice by slice; every item by stage; and the decisions with their why.
-- **Pinned tools.** ECC, Ponytail and Matt Pocock's skills (wayfinder included) come with Chef, each
-  pinned to a reviewed release.
+- **Pinned tools and a catalogue.** Chef's own agents, Ponytail, caveman, Matt Pocock's skills,
+  ui-ux-pro-max and hallmark come with Chef, each pinned to a reviewed release. A catalogue of
+  optional tools by category (the full ECC, gstack QA, a Codex second opinion, and more) is offered
+  when it fits, and installed only on your yes.
 
 ## Install
 
@@ -39,12 +44,15 @@ Installing Chef also installs the plugins it bundles:
 
 | Plugin | Release | What Chef uses it for |
 |---|---|---|
-| [ECC](https://github.com/affaan-m/ECC) | v2.2.3 | the agents and skills for planning, tests, reviews and build fixes |
 | [Ponytail](https://github.com/DietrichGebert/ponytail) | v5.3.3 | the simplest solution that works, during the build |
 | [mattpocock-skills](https://github.com/mattpocock/skills) | v1.3.2 | wayfinder, grilling, domain modelling, research, diagnosing bugs |
+| [caveman](https://github.com/JuliusBrussee/caveman) | v5.1.0 | terse output for the worker agents (off for you), on trial |
+| [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | v2.15.0 | styles, palettes, type and UX rules for the design |
+| [hallmark](https://github.com/Nutlope/hallmark) | commit `04977e1` | the check that a design does not look generated |
 
-Optional: the Graphify CLI for mapping code (Python 3.11+, `uv`).
-Chef works without it.
+Chef's build agents (planner, reviewers, build fixer) are copied from
+[ECC](https://github.com/affaan-m/ECC) v2.2.3 (see [`NOTICE-ECC.md`](NOTICE-ECC.md)); the full ECC is
+in the catalogue: `/plugin install ecc@chef`. `/chef:skills` lists the catalogue.
 
 ## Use
 
@@ -112,7 +120,9 @@ Issues and pull requests are welcome.
 
 | Path | What it is |
 |---|---|
-| `skills/` | the commands, and `chef`, the shared rules they load |
+| `skills/` | the commands, `chef` (the shared rules they load), and two skills copied from ECC |
+| `agents/` | the build agents: Chef's builder, tester and QA, and the ones copied from ECC |
+| `catalogue.json` | the optional tools Chef offers, by category |
 | `scripts/chef.py` | the product folder tool and the dashboard data |
 | `scripts/dashboard/` | the dashboard page, with Preact and htm vendored (MIT, no build step) |
 | `templates/` | the product folder skeleton and one template per file type |
@@ -122,4 +132,5 @@ Issues and pull requests are welcome.
 ## Licence
 
 [MIT](LICENSE). The bundled plugins are installed from their own repositories, under their own
-licences (all MIT at the pinned releases).
+licences (MIT, and Apache-2.0 for caveman, at the pinned releases). The parts copied from ECC keep
+its MIT notice in [`NOTICE-ECC.md`](NOTICE-ECC.md).

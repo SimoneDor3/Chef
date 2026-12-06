@@ -17,7 +17,7 @@ Load the `chef` skill first. The bug: $ARGUMENTS
    - a fresh Chef `tester` reproduces it as a failing test from the bug report alone; commit it;
    - a fresh Chef `builder` fixes it with the smallest change and never edits the test; the build
      fixer from `toolset.json` if the build breaks;
-   - run all tests; ECC `security-reviewer` and the language reviewer check the diff;
+   - run all tests; Chef's `security-reviewer` and the language reviewer check the diff;
    - `/ponytail off`.
 4. Show the owner the test and the fix. Commit on their yes, with a message naming the bug.
 5. Session note, `dashboard`, next move.

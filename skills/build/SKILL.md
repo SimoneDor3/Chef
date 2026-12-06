@@ -34,15 +34,15 @@ DONE    summary ▶ owner approves ▶ commit
 
 | Role | Agent | Model |
 |---|---|---|
-| Planner | `planner` (+ `architect` for structural changes) | the strongest |
+| Planner | Chef `planner` (+ `architect` for structural changes) | the strongest |
 | Tester | Chef `tester` with the test skills from `toolset.json`; never sees the builder's work | planner's choice |
 | Builder | Chef `builder` with the pattern skills; the build fixer when builds break; never edits a test | planner's choice |
 | QA | Chef `qa`: the running product against every criterion and mockup; never sees the code | planner's choice |
-| Security | ECC `security-reviewer`, every slice | strong |
+| Security | Chef `security-reviewer`, every slice | strong |
 | Code | Ponytail `ponytail-review` | planner's choice |
-| Language | the reviewer named in `toolset.json` | planner's choice |
-| UI | ECC `a11y-architect` with `browser-qa`: built screens against the approved mockups, states, accessibility. Required when the item has screens | planner's choice |
-| Extra | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | planner's choice |
+| Language | the stack's reviewer named in `toolset.json` (ECC), else Chef `code-reviewer` | planner's choice |
+| UI | Chef `a11y-architect` with `browser-qa` and `/hallmark audit`: built screens against the approved mockups, states, accessibility. Required when the item has screens | planner's choice |
+| Extra | Chef `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | planner's choice |
 
 ## Every task: a packet and a fresh agent
 

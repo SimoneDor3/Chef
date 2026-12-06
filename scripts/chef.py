@@ -29,7 +29,7 @@ Commands
   dashboard [--out F] [--open]  write the dashboard as a static snapshot, and open it
   serve [--port N] [--open]     the live dashboard on localhost, updated as files change
   deps [--project DIR]          check the bundled plugins and the tools Chef needs, and the fallbacks
-  skills [--project DIR]        bundled and optional skills, toolset.json names: installed or not
+  skills [--project DIR]        bundled skills, the catalogue by category, toolset.json names: installed or not
   settings [--project DIR]      merge Chef's settings into the project's .claude/settings.json
 
 ITEM is `mvp` or a feature id (F-001). Standard library only, so it runs anywhere Python 3.9+
@@ -85,14 +85,14 @@ PHASE_INFO = {
 }
 # the build team: role -> (default agent, what it does)
 ROLES = {
-    "Planner": ("planner", "plans the slices and settles disagreements"),
+    "Planner": ("chef:planner", "plans the slices and settles disagreements"),
     "Tester": ("chef:tester", "writes the tests from the acceptance criteria, never sees the code being built"),
     "Builder": ("chef:builder", "writes the code, never edits a test"),
     "QA": ("chef:qa", "uses the running product as its user would, never sees the code"),
-    "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
+    "Security reviewer": ("chef:security-reviewer", "checks every slice for security problems"),
     "Code reviewer": ("ponytail-review", "checks the code stays simple"),
-    "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
-    "UI reviewer": ("a11y-architect", "checks the built screens against the approved mockups, states and accessibility"),
+    "Language reviewer": ("chef:code-reviewer", "checks the code fits the language and framework"),
+    "UI reviewer": ("chef:a11y-architect", "checks the built screens against the approved mockups, states and accessibility"),
 }
 UI_ROLE = "UI reviewer"                         # required only when the item has screens
 AGENT_STATUSES = ["working", "done", "waiting", "failed"]
@@ -103,7 +103,7 @@ def role_of(event):
     if event.get("role"):
         return event["role"]
     agent = str(event.get("agent", ""))
-    if agent in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
+    if agent.split(":")[-1] in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
         return "Extra reviewer"
     for role, names in (("QA", ("chef:qa", "qa-only")), ("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
                         ("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
@@ -116,27 +116,27 @@ def role_of(event):
     return {"PLAN": "Planner", "TESTS": "Tester", "BUILD": "Builder", "VERIFY": "Tester", "REVIEW": "Reviewer",
             "DONE": "Chef"}.get(event.get("phase"), "Chef")
 # skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
+# skills Chef uses from its bundled plugins: (name, plugin, used in)
 BUNDLED_SKILLS = [
-    ("wayfinder", "items too big for one session: a map of decisions (the owner starts it)"),
-    ("grilling", "discovery: hard questions, one at a time"),
-    ("domain-modeling", "discovery: the glossary and decision records"),
-    ("research", "facts from outside the repository"),
-    ("prototype", "a rough version to react to"),
-    ("diagnosing-bugs", "/chef:bug"),
-    ("to-tickets", "cutting a build plan into slices (the owner starts it)"),
-]
-# open skills Chef suggests on top: (name, source, used in)
-OPTIONAL_SKILLS = [
-    ("find-skills", "vercel-labs/skills", "finding skills for the stack"),
-    ("git-guardrails-claude-code", "mattpocock/skills", "safety: blocks dangerous git commands"),
+    ("wayfinder", "mattpocock-skills", "items too big for one session: a map of decisions (the owner starts it)"),
+    ("grilling", "mattpocock-skills", "discovery: hard questions, one at a time"),
+    ("domain-modeling", "mattpocock-skills", "discovery: the glossary and decision records"),
+    ("research", "mattpocock-skills", "facts from outside the repository"),
+    ("prototype", "mattpocock-skills", "a rough version to react to"),
+    ("diagnosing-bugs", "mattpocock-skills", "/chef:bug"),
+    ("to-tickets", "mattpocock-skills", "cutting a build plan into slices (the owner starts it)"),
+    ("ponytail-review", "ponytail", "the code reviewer in the build loop"),
+    ("caveman", "caveman", "terse output for worker agents (on trial)"),
+    ("ui-ux-pro-max", "ui-ux-pro-max", "the design system and screens: styles, palettes, type, UX rules"),
+    ("hallmark", "hallmark", "the check that a design does not look generated"),
 ]
 # what Chef does when a dependency is missing
 FALLBACKS = {
-    "plugin ecc": "the build roles run as general agents with the same instructions",
-    "plugin ponytail": "ECC code-reviewer reviews instead of Ponytail",
+    "plugin ponytail": "Chef's code-reviewer reviews instead of Ponytail",
     "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as discovery topics",
-    "uv": "only needed for Graphify",
-    "Graphify CLI": "build agents search the code directly",
+    "plugin caveman": "worker agents write plainly",
+    "plugin ui-ux-pro-max": "Chef proposes the design system from the vision and the stack itself",
+    "plugin hallmark": "the UI reviewer checks the look against the design system alone",
 }
 SKIP_DIRS = {".git", ".claude", ".agents", "node_modules", ".venv", "venv", "env", "dist", "build", "target",
              "__pycache__", ".next", ".idea", ".vscode", "vendor", "coverage"}
@@ -1286,17 +1286,30 @@ def plugin_found(name, project):
 
 
 def bundled():
-    """The plugins Chef's marketplace bundles with Chef, each pinned by commit."""
+    """The plugins installed with Chef: its dependencies, each pinned by commit in Chef's marketplace."""
     data = json.loads((KIT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    return [p for p in data["plugins"] if p["name"] != "chef"]
+    deps = set(json.loads((KIT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("dependencies", []))
+    return [p for p in data["plugins"] if p["name"] in deps]
+
+
+def catalogue():
+    """Chef's catalogue of optional tools: [(category, [entry])]."""
+    data = json.loads((KIT / "catalogue.json").read_text(encoding="utf-8"))
+    return [(c["name"], c["entries"]) for c in data["categories"]]
+
+
+def entry_installed(e, project, plugin_skills):
+    if e["kind"] == "plugin":
+        return plugin_found(e["detect"], project)
+    if e["kind"] == "tool":
+        return bool(shutil.which(e["detect"]))
+    return skill_installed(e["detect"], project, plugin_skills)
 
 
 def dep_checks(project):
     out = [(sys.version_info >= (3, 9), "Python 3.9+ for chef.py", "install Python 3.9 or newer")]
     for plugin in bundled():
         out.append((plugin_found(plugin["name"], project), f"plugin {plugin['name']}", BUNDLED_HINT))
-    out.append((bool(shutil.which("uv")), "uv", "install uv: https://docs.astral.sh/uv/"))
-    out.append((bool(shutil.which("graphify")), "Graphify CLI", "install Graphify with uv (needs Python 3.11+)"))
     return out
 
 
@@ -1346,15 +1359,19 @@ def ecc_names(toolset):
 def cmd_skills(args):
     project = Path(args.project)
     found = installed_plugin_skills()
-    print("Bundled with Chef (from mattpocock-skills)")
-    for name, used in BUNDLED_SKILLS:
+    print("Bundled with Chef")
+    for name, plugin, used in BUNDLED_SKILLS:
         ok = skill_installed(name, project, found)
         print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}" + ("" if ok else f"\n          {BUNDLED_HINT}"))
-    print("Optional (install: copied into this repository, so updates never arrive unreviewed)")
-    for name, source, used in OPTIONAL_SKILLS:
-        ok = skill_installed(name, project, found)
-        print(f"  {'OK     ' if ok else 'MISSING'} {name:<28} {used}"
-              + ("" if ok else f"\n          npx skills add {source}@{name} -y"))
+    print("The catalogue: optional, installed only on the owner's yes (skills are copied into this repository)")
+    known = {}
+    for category, entries in catalogue():
+        print(f"  {category}")
+        for e in entries:
+            known[e["name"]] = e
+            ok = entry_installed(e, project, found)
+            trial = " (on trial)" if e.get("status") == "trial" else ""
+            print(f"    {'OK     ' if ok else '-      '} {e['name']:<26} {e['why'].split(';')[0]}{trial}")
     path = Path(args.dir) / "toolset.json"
     if not path.exists():
         print("toolset.json: not written yet (the stack decision writes it)")
@@ -1364,6 +1381,18 @@ def cmd_skills(args):
     except ValueError as exc:
         raise SystemExit(f"toolset.json is not valid JSON ({exc})")
     bad = 0
+    chosen = [c for c in toolset.get("catalogue", []) if isinstance(c, str)]
+    if chosen:
+        print("Chosen from the catalogue in toolset.json")
+        for name in chosen:
+            e = known.get(name)
+            if not e:
+                print(f"  UNKNOWN {name}: not in Chef's catalogue")
+                bad += 1
+            elif entry_installed(e, project, found):
+                print(f"  OK      {name}")
+            else:
+                print(f"  MISSING {name}\n          " + "\n          ".join(e["install"]))
     extra = toolset.get("extra_skills", [])
     if extra:
         print("Extra skills in toolset.json")
@@ -1375,15 +1404,17 @@ def cmd_skills(args):
     agents, skills = ecc_names(toolset)
     ecc = plugin_dir("ecc")
     if not ecc:
-        print("ECC names in toolset.json: not verified (ECC plugin not found)")
-        return
+        print("ECC names in toolset.json: not verified (ECC plugin not found)" if agents or skills else "")
+        sys.exit(1 if bad else 0)
+    unknown = 0
     for kind, names, test in (("agent", agents, lambda n: (ecc / "agents" / f"{n}.md").exists()),
                               ("skill", skills, lambda n: (ecc / "skills" / n / "SKILL.md").exists())):
         for n in names:
             if not test(n):
                 print(f"UNKNOWN ECC {kind} {n!r} in toolset.json")
-                bad += 1
-    print(f"ECC names in toolset.json: {len(agents) + len(skills) - bad} of {len(agents) + len(skills)} found")
+                unknown += 1
+    bad += unknown
+    print(f"ECC names in toolset.json: {len(agents) + len(skills) - unknown} of {len(agents) + len(skills)} found")
     sys.exit(1 if bad else 0)
 
 
@@ -1407,9 +1438,12 @@ def merge_settings(project, product_dir):
         raise SystemExit(f"the product folder must be inside the project, below its root (got {rel})")
     changed = []
     env = data.setdefault("env", {})
-    if "PONYTAIL_DEFAULT_MODE" not in env:
-        env["PONYTAIL_DEFAULT_MODE"] = "off"
-        changed.append("Ponytail off by default")
+    for key, value, what in (("PONYTAIL_DEFAULT_MODE", "off", "Ponytail off by default (on during Build)"),
+                             ("CAVEMAN_DEFAULT_MODE", "off", "caveman off for the session (worker agents load it)"),
+                             ("ECC_HOOKS_ENABLED", "false", "ECC's hooks off, if ECC is installed")):
+        if key not in env:
+            env[key] = value
+            changed.append(what)
     glob = f"{rel}/**"
     globs = [g.strip() for g in env.get("GATEGUARD_EXEMPT_GLOBS", "").split(",") if g.strip()]
     if glob not in globs:
