@@ -13,6 +13,8 @@
     moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
     sun: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8",
     arrow: "M5 12h14M13 6l6 6-6 6",
+    chev: "M9 6l6 6-6 6",
+    back: "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
     alert: "M12 8v5M12 16.5v.5M10.3 4.3L2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"
   };
   var announce = function () {};
@@ -164,10 +166,37 @@
     })}</div>`;
   }
 
+  function Kind(p) {             /* the card's kind, and a mark when it is the next move */
+    return html`<p class="kind">${p.text}${p.next ? html` <span class="flag turn">next move</span>` : null}</p>`;
+  }
+
+  function GapCard(p) {
+    var c = p.c, s = p.s;
+    return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
+      <${Kind} text="Found during the build" next=${p.next} />
+      <h2 id=${c.key + "-h"}><${Title} text=${c.title} id=${c.id} /></h2>
+      <p>Nobody decided this before the build of <a href=${"#build/" + c.item}>${itemName(s, c.item)}</a>${/^build /.test(c.found) ? html`, so slice <b>${c.found.slice(6)}</b> is paused until you settle it` : ""}.</p>
+      ${c.context ? html`<p class="muted">${c.context}</p>` : null}
+      ${c.options.length ? html`<ul class="opts" role="list">${c.options.map(function (o) { return html`<li key=${o}>${o}</li>`; })}</ul>` : null}
+      <div class="act"><span>Settle it in Claude Code</span><${Command} text=${c.command} /></div>
+    </article>`;
+  }
+
+  function StuckCard(p) {
+    var c = p.c, s = p.s;
+    return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
+      <${Kind} text="Your call" next=${p.next} />
+      <h2 id=${c.key + "-h"}>Slice <${Title} text=${c.title} id=${/^\d+$/.test(c.slice) ? "" : c.slice} /> failed its checks 3 times</h2>
+      <p>Last report, from <code>${c.agent}</code>: <${Txt} text=${c.text} /></p>
+      <p class="muted">Another round, a smaller slice, or accept it as it is.</p>
+      <div class="act"><span>Decide in Claude Code</span><${Command} text=${c.command} /></div>
+    </article>`;
+  }
+
   function DecisionCard(p) {
     var d = p.d;
-    return html`<article class="card ask" id=${d.id} aria-labelledby=${d.id + "-h"}>
-      <p class="kind">Decision to approve</p>
+    return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${d.id} aria-labelledby=${d.id + "-h"}>
+      <${Kind} text="Decision to approve" next=${p.next} />
       <h2 id=${d.id + "-h"}><${Title} text=${d.title} id=${d.id} /></h2>
       ${d.questions.length ? html`<${Questions} qs=${d.questions} />` : null}
       <div class="proposal"><p class="lead">Chef proposes</p><p>${d.text}</p>${d.why ? html`<p class="muted">Why: ${d.why}</p>` : null}</div>
@@ -177,22 +206,23 @@
 
   function PlanCard(p) {
     var c = p.c, s = p.s;
-    return html`<article class="card ask" id=${c.key} aria-labelledby=${c.key + "-h"}>
-      <p class="kind">Plan and crew to approve</p>
+    return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
+      <${Kind} text="Plan and crew to approve" next=${p.next} />
       <h2 id=${c.key + "-h"}>Build plan for ${itemName(s, c.item)}</h2>
       ${c.slices.length ? html`<div><p class="lead">${plural(c.slices.length, "slice")}, in order</p>
         <ol class="plain">${c.slices.map(function (x) { return html`<li key=${x.id}><${Title} text=${x.title} id=${/^\d+$/.test(x.id) ? "" : x.id} /></li>`; })}</ol></div>` : null}
       ${c.risks.length ? html`<div><p class="lead">Risks</p><ul class="plain">${c.risks.map(function (r) { return html`<li key=${r}>${r}</li>`; })}</ul></div>` : null}
-      ${c.crew.length ? html`<div><p class="lead">Crew</p><table class="crewt"><tbody>${c.crew.map(function (r) {
-        return html`<tr key=${r.role + r.agent}><th scope="row">${r.role}</th><td><code>${r.agent}</code></td><td class="muted">${r.model}</td></tr>`; })}</tbody></table></div>` : null}
+      ${c.crew.length ? html`<div><p class="lead">Crew</p><${CrewFlow} team=${c.crew} />
+        <table class="crewt"><tbody>${c.crew.map(function (r) {
+          return html`<tr key=${r.role + r.agent}><th scope="row">${r.role}</th><td><code>${r.agent}</code></td><td class="muted">${r.model}</td></tr>`; })}</tbody></table></div>` : null}
       <div class="act"><span>Approve or change it in Claude Code</span><${Command} text=${c.command} /></div>
     </article>`;
   }
 
   function ReadyCard(p) {
     var c = p.c, s = p.s;
-    return html`<article class="card ask" id=${c.key} aria-labelledby=${c.key + "-h"}>
-      <p class="kind">Ready for the next stage</p>
+    return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
+      <${Kind} text="Ready for the next stage" next=${p.next} />
       <h2 id=${c.key + "-h"}><a href=${"#product/" + c.item}><${Title} text=${itemName(s, c.item)} id=${itemId(c.item)} /></a></h2>
       <p>Every check for <b>${c.to}</b> passes. It moves from ${c.from} to ${c.to} once you say yes.</p>
       <div class="act"><span>Say yes in Claude Code</span><${Command} text=${c.command} /></div>
@@ -211,16 +241,21 @@
   }
 
   function Inbox(p) {
-    var s = p.s, cards = s.inbox, covered = cards.some(function (c) { return c.command === s.next.command; });
+    var s = p.s, cards = s.inbox, nx = s.next, first = cards[0];
+    var covered = first && first.command === nx.command;      /* the top card already is the next move */
+    var CARD = { decision: DecisionCard, plan: PlanCard, gap: GapCard, stuck: StuckCard, ready: ReadyCard };
     return html`<div class="wrap page">
       <header class="phead"><h1 tabindex="-1">Inbox</h1>
-        <p class="sub">${cards.length ? plural(cards.length, "thing") + " " + (cards.length === 1 ? "waits" : "wait") + " on you" : "Nothing waits on you"}</p></header>
+        <p class="sub">${cards.length ? plural(cards.length, "thing") + " " + (cards.length === 1 ? "waits" : "wait") + " on you"
+          : nx.yours ? "Nothing to approve. Your next move is below" : "Nothing waits on you"}</p></header>
       <${Problems} s=${s} />
-      ${!covered ? html`<section class="next" aria-labelledby="next-h"><h2 id="next-h" class="lead">Next move</h2>
-        <${Command} text=${s.next.command} big=${true} /><p class="muted"><${Txt} text=${s.next.why} /></p></section>` : null}
-      <div class="cards">${cards.map(function (c) {
-        return c.kind === "decision" ? html`<${DecisionCard} key=${c.key} d=${c} />`
-          : c.kind === "plan" ? html`<${PlanCard} key=${c.key} c=${c} s=${s} />` : html`<${ReadyCard} key=${c.key} c=${c} s=${s} />`;
+      ${covered ? null : nx.yours ? html`<section class="next rise" aria-labelledby="next-h"><h2 id="next-h" class="lead">Your next move</h2>
+          <${Command} text=${nx.command} big=${true} /><p class="muted"><${Txt} text=${nx.why} /></p></section>`
+        : html`<section class="next calm rise" aria-labelledby="next-h"><h2 id="next-h" class="lead"><${Dot} on=${true} />In progress</h2>
+          <p><${Txt} text=${nx.why.replace(/; nothing waits on you$/, "")} /></p><p class="small muted">If the session stopped, resume it with <code>${nx.command}</code></p></section>`}
+      <div class="cards">${cards.map(function (c, i) {
+        var Card = CARD[c.kind] || ReadyCard;
+        return html`<${Card} key=${c.key} c=${c} d=${c} s=${s} i=${i} next=${i === 0 && covered} />`;
       })}</div>
       ${s.builds.length ? html`<section class="block" aria-labelledby="run-h"><h2 id="run-h">Being built</h2>
         <ul class="rows" role="list">${s.builds.map(function (b) { return html`<${BuildLine} key=${b.item} s=${s} b=${b} now=${p.now} />`; })}</ul></section>` : null}
@@ -228,16 +263,66 @@
   }
 
   /* ---------------------------------------------------------------- build */
-  function SliceList(p) {
-    var b = p.b;
-    return html`<ol class="slices" role="list">${b.slices.map(function (x) {
-      var meta = x.state === "done" ? (x.start && x.end && Date.parse(x.end) - Date.parse(x.start) >= 60000 ? between(x.start, x.end) : "done") : x.state === "now" ? (x.phase || "in progress") : "";
-      return html`<li key=${x.id} class=${x.state} aria-current=${x.state === "now" ? "step" : null}>
+  /* the crew as a flow: each step with who does it, the hand-offs, the way back and the owner's two yeses */
+  var FLOW = [
+    { key: "PLAN", name: "Plan", roles: ["Planner"], gate: "you approve" },
+    { key: "TESTS", name: "Tests first", roles: ["Tester"] },
+    { key: "BUILD", name: "Build", roles: ["Builder"] },
+    { key: "VERIFY", name: "Verify", roles: ["Tester", "QA"] },
+    { key: "REVIEW", name: "Review", roles: null },
+    { key: "DONE", name: "Done", roles: [], gate: "you sign off" }
+  ];
+  var FLOW_ROLES = ["Planner", "Tester", "Builder", "QA"];
+
+  function CrewFlow(p) {       /* one compact line: each step and who does it; agents and models are in the crew table */
+    var team = p.team || [], at = p.step || "";
+    var step = function (st) {
+      var here = st.key === at, seen = {};
+      var who = team.filter(function (m) {
+        var ok = st.roles ? st.roles.indexOf(m.role) >= 0 : FLOW_ROLES.indexOf(m.role) < 0;
+        var k = m.role.replace(/ reviewer$/, "");
+        if (!ok || seen[k]) return false;
+        seen[k] = 1; return true;
+      });
+      return html`<li class=${"fs" + (here ? " here" : "")} key=${st.key} aria-current=${here ? "step" : null}>
+        <span class="fsn">${st.name}</span>
+        <span class="fsw">${st.key === "DONE" ? html`<b>You</b>` : who.map(function (m, i) {
+          var live = here && m.state === "working";
+          return html`<b key=${m.role} class=${live ? "on" : ""} title=${m.agent + (m.model ? " · " + m.model : "")}>${live ? html`<${Dot} on=${true} />` : null}${m.role.replace(/ reviewer$/, "")}${live ? html`<span class="sr"> (at work)</span>` : null}</b>`;
+        })}</span>
+        ${st.gate ? html`<span class="fsg">${st.gate}</span>` : null}
+      </li>`;
+    };
+    return html`<figure class="crewflow">
+      <ol class="fline" role="list" aria-label="Who does each build step">${FLOW.map(step)}</ol>
+      <div class="floop" aria-hidden="true"><span>problems go back · up to 3 rounds</span></div>
+      <figcaption class="sr">Problems found in Verify or Review go back to Build, up to 3 rounds; then you decide.</figcaption>
+    </figure>`;
+  }
+
+  function SliceRows(p) {
+    return html`<ol class="slices" role="list">${p.rows.map(function (x) {
+      var meta = x.state === "done" ? (x.start && x.end && Date.parse(x.end) - Date.parse(x.start) >= 60000 ? between(x.start, x.end) : "done") : "";
+      return html`<li key=${x.id} class=${x.state}>
         <span class="mark" aria-hidden="true">${x.state === "done" ? html`<${Icon} name="check" />` : null}</span>
-        <span class="sr">${x.state === "done" ? "Done: " : x.state === "now" ? "In progress: " : "To do: "}</span>
+        <span class="sr">${x.state === "done" ? "Done: " : "To do: "}</span>
         <span class="st"><${Title} text=${x.title} id=${/^\d+$/.test(x.id) ? "" : x.id} /></span>
         <span class="sm">${meta}</span></li>`;
     })}</ol>`;
+  }
+
+  function SliceList(p) {      /* the slice at work on top; what is next and what is done fold away */
+    var b = p.b, now = sliceNow(b), crew = working(b);
+    var next = b.slices.filter(function (x) { return x.state === "next"; }), done = b.slices.filter(function (x) { return x.state === "done"; });
+    return html`<div class="slicebox">
+      ${now ? html`<div class="slice-now" key=${now.id} aria-current="step">
+        <span class="mark" aria-hidden="true"></span>
+        <div><p class="lead">${crew.length ? "Being built" : "Current slice"}</p>
+          <p class="st"><${Title} text=${now.title} id=${/^\d+$/.test(now.id) ? "" : now.id} /></p>
+          <p class="small muted">${now.phase || "starting"}${now.start ? " · for " + span(secs(now.start, p.now)) : ""}${crew.length ? " · " + crew.map(function (m) { return m.role; }).join(", ") : ""}</p></div></div>` : null}
+      ${next.length ? html`<details class="sgroup" open=${!now}><summary><${Icon} name="chev" />Up next <small>${next.length}</small></summary><${SliceRows} rows=${next} /></details>` : null}
+      ${done.length ? html`<details class="sgroup"><summary><${Icon} name="chev" />Done <small>${done.length}</small></summary><${SliceRows} rows=${done} /></details>` : null}
+    </div>`;
   }
 
   function AtWork(p) {
@@ -278,7 +363,7 @@
         <${StepFlow} b=${b} now=${p.now} /></section>` : null}
       <div class="buildgrid">
         <section aria-labelledby="sl-h"><h2 id="sl-h">Slices <small>${b.slices.length ? done + " of " + b.slices.length + " done" : "listed once the plan is written"}</small></h2>
-          ${b.slices.length ? html`<${SliceList} b=${b} />` : null}</section>
+          ${b.slices.length ? html`<${SliceList} b=${b} now=${p.now} />` : null}</section>
         <div>
           <section aria-labelledby="now-h"><h2 id="now-h">At work</h2><${AtWork} b=${b} now=${p.now} /></section>
           ${b.tests || b.round ? html`<section class="block small-block"><h2>Checks</h2><dl class="kv">
@@ -294,9 +379,11 @@
             })}</ul></section>` : null}
         </div>
       </div>
+      ${b.team.length ? html`<section class="flowbox" aria-labelledby="cf-h"><h2 id="cf-h">Crew and flow <small>a fresh agent per step; checkers never see the code</small></h2>
+        <${CrewFlow} team=${b.team} step=${step ? step.key : ""} /></section>` : null}
       ${b.trail.length ? html`<details class="fold"><summary>Timeline of ${itemName(s, b.item)} <small>${plural(b.trail.length, "event")}</small></summary>
         <${Timeline} rows=${b.trail} more=${more} /><a class="go" href="#activity">All activity <${Icon} name="arrow" /></a></details>` : null}
-      ${b.team.length ? html`<details class="fold"><summary>Crew <small>${b.plan.approved ? "approved by you" : "not approved yet"}</small></summary>
+      ${b.team.length ? html`<details class="fold"><summary>Crew table <small>${b.plan.approved ? "approved by you" : "not approved yet"}</small></summary>
         <table class="crewt"><thead><tr><th scope="col">Role</th><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">State</th></tr></thead><tbody>${b.team.map(function (m, i) {
           return html`<tr key=${m.agent + i}><th scope="row">${m.role}</th><td><code>${m.agent}</code></td><td class="muted">${m.model}</td><td>${m.state}</td></tr>`;
         })}</tbody></table></details>` : null}
