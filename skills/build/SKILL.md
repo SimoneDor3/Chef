@@ -26,7 +26,8 @@ checks, commit and talk to the owner. You never write product code or tests your
 PLAN    planner: slices, order, risks, the crew             ▶ owner approves plan and crew
 TESTS   tester writes failing tests from the acceptance criteria
 BUILD   builder makes them pass, one slice at a time
-VERIFY  tester runs everything, adds edge cases         ─┐ problems go back to BUILD;
+VERIFY  tester runs everything, adds edge cases;
+        QA uses the running product as its user would   ─┐ problems go back to BUILD;
 REVIEW  reviewers in parallel, independent of builder   ─┘ after 3 rounds the owner decides
 DONE    summary ▶ owner approves ▶ commit
 ```
@@ -34,8 +35,9 @@ DONE    summary ▶ owner approves ▶ commit
 | Role | Agent | Model |
 |---|---|---|
 | Planner | `planner` (+ `architect` for structural changes) | the strongest |
-| Tester | ECC `tdd-guide` with the test skills from `toolset.json` | planner's choice |
-| Builder | Chef `builder` with the pattern skills; the build fixer when builds break | planner's choice |
+| Tester | Chef `tester` with the test skills from `toolset.json`; never sees the builder's work | planner's choice |
+| Builder | Chef `builder` with the pattern skills; the build fixer when builds break; never edits a test | planner's choice |
+| QA | Chef `qa`: the running product against every criterion and mockup; never sees the code | planner's choice |
 | Security | ECC `security-reviewer`, every slice | strong |
 | Code | Ponytail `ponytail-review` | planner's choice |
 | Language | the reviewer named in `toolset.json` | planner's choice |
@@ -60,6 +62,20 @@ For each task, in this order:
    decides. `gap`: see below.
 
 Reviewers run in parallel: one task each, one log line each.
+
+## Independent checks
+
+- **Tests before code.** The tester writes the slice's tests from the criteria and screens; commit
+  them (`S1 tests`) before the builder's task: `chef.py task ... --role Builder` refuses while test
+  files are uncommitted, and records that commit.
+- **The builder never edits a test.** Every task after BUILD runs `chef.py guard <item> --slice S1`
+  first and refuses if a test file changed since the builder started. Revert it; a test that is
+  wrong goes back to the tester with the builder's reason.
+- **Checkers are blind.** The tester and QA never see the builder's code, diff or notes; their
+  packets say so. Start them fresh every time, never as a follow-up to the builder.
+- **A second opinion.** The planner may put a checker on another model: with the Codex plugin
+  installed, a crew row like `| Extra reviewer | codex:adversarial-review | codex | ... |` runs
+  `/codex:adversarial-review` on the slice.
 
 ## The plan and the crew
 

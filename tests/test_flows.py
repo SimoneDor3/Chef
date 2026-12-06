@@ -396,7 +396,7 @@ class FlowTest(unittest.TestCase):
         self.assertIn("the builder's work", text)                                     # blind to the builder
         self.assertIn(f"Write `product/build/{fid}/reports/S1-tester.md`", text)
         e = self.events()[-1]
-        self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["slice"]), ("TESTS", "Tester", "tdd-guide", "working", "S1"))
+        self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["slice"]), ("TESTS", "Tester", "chef:tester", "working", "S1"))
         self.assertIn("S1", json.loads((self.root / "build" / fid / "slices.json").read_text()))
         self.ok("task", fid, "--slice", "S1", "--role", "Builder", "--round", "2", "--input", "product/build/x.md")
         text = (self.root / "build" / fid / "tasks" / "S1-builder-r2.md").read_text()
@@ -405,6 +405,49 @@ class FlowTest(unittest.TestCase):
         self.ok("gap", fid, "Which columns?", "--slice", "S2")
         self.assertIn("paused by", self.cmd("task", fid, "--slice", "S2", "--role", "Tester")[1])
         self.assertEqual(self.cmd("check")[0], 0)
+
+    def test_the_builder_never_edits_a_test(self):
+        import subprocess
+        def git(*argv):
+            subprocess.run(["git", "-C", str(self.project), *argv], check=True, capture_output=True)
+        git("init", "-q")
+        git("config", "user.email", "t@example.com")
+        git("config", "user.name", "T")
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"].update({"mvp": "shipped", fid: "building"})
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.ok("plan", fid)
+        plan = self.root / "build" / fid / "plan.md"
+        plan.write_text(plan.read_text().replace("TODO: small slices", "- S1 Export - adds export()\n\nsmall slices"))
+        self.approve_plan(fid)
+        self.assertIn("| QA | chef:qa |", plan.read_text())                              # QA is in every crew
+        self.ok("task", fid, "--slice", "S1", "--role", "Tester")
+        (self.project / "tests").mkdir()
+        (self.project / "tests" / "test_export.py").write_text("def test_export(): assert False\n")
+        self.assertIn("commit the tests first", self.cmd("task", fid, "--slice", "S1", "--role", "Builder")[1])
+        git("add", "-A")
+        git("commit", "-qm", "S1 tests")
+        self.ok("task", fid, "--slice", "S1", "--role", "Builder")
+        (self.project / "export.py").write_text("def export(): return 1\n")
+        self.assertIn("PASS", self.ok("guard", fid, "--slice", "S1"))
+        (self.project / "tests" / "test_export.py").write_text("def test_export(): assert True\n")    # cheating
+        code, out = self.cmd("guard", fid, "--slice", "S1")
+        self.assertEqual(code, 1)
+        self.assertIn("CHANGED tests/test_export.py", out)
+        code, out = self.cmd("task", fid, "--slice", "S1", "--role", "Tester", "--phase", "VERIFY")
+        self.assertIn("refused: test files changed", out)
+        git("checkout", "--", "tests/test_export.py")
+        out = self.ok("task", fid, "--slice", "S1", "--role", "QA")
+        packet = (self.root / "build" / fid / "tasks" / "S1-qa.md").read_text()
+        self.assertIn("the source code, the diff, the tests", packet)                    # QA is blind
+        self.assertIn("step: VERIFY", out)
+        (self.project / "tests" / "test_edge.py").write_text("def test_empty(): pass\n")   # the tester's edge cases
+        self.ok("task", fid, "--slice", "S1", "--role", "Security reviewer")              # guard passed once: kept
+        self.assertTrue(chef.is_test_file("src/__tests__/a.ts") and chef.is_test_file("web/a.spec.tsx"))
+        self.assertFalse(chef.is_test_file("src/latest.py"))
+        self.assertEqual(chef.role_of({"agent": "chef:qa"}), "QA")
 
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')

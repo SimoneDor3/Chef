@@ -22,6 +22,7 @@ Commands
   stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
   plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
   task ITEM --slice S1 --role R one task for one fresh agent: write its handoff packet, log its start
+  guard ITEM --slice S1         fail if a test file changed since the slice's builder task started
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
@@ -78,15 +79,16 @@ PHASE_INFO = {
     "PLAN": ("Splits the work into small slices and picks who does what. You approve the plan.", "Planner"),
     "TESTS": ("Writes tests that fail until the feature works, before any code.", "Tester"),
     "BUILD": ("Writes the code that makes those tests pass, one slice at a time.", "Builder"),
-    "VERIFY": ("Runs every test and tries the awkward cases.", "Tester"),
+    "VERIFY": ("Runs every test and tries the awkward cases; QA uses the product as its user would.", "Tester and QA"),
     "REVIEW": ("Independent reviewers check security, the code and the language. Problems go back to Build.", "Reviewers"),
     "DONE": ("A summary of what was built, for your sign-off, then a commit.", "You"),
 }
 # the build team: role -> (default agent, what it does)
 ROLES = {
     "Planner": ("planner", "plans the slices and settles disagreements"),
-    "Tester": ("tdd-guide", "writes and runs the tests"),
-    "Builder": ("chef:builder", "writes the code"),
+    "Tester": ("chef:tester", "writes the tests from the acceptance criteria, never sees the code being built"),
+    "Builder": ("chef:builder", "writes the code, never edits a test"),
+    "QA": ("chef:qa", "uses the running product as its user would, never sees the code"),
     "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
     "Code reviewer": ("ponytail-review", "checks the code stays simple"),
     "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
@@ -103,7 +105,7 @@ def role_of(event):
     agent = str(event.get("agent", ""))
     if agent in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
         return "Extra reviewer"
-    for role, names in (("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
+    for role, names in (("QA", ("chef:qa", "qa-only")), ("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
                         ("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
                         ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review", "code-reviewer")),
                         ("Builder", ("builder", "build-error-resolver", "build-resolver"))):
@@ -645,6 +647,75 @@ def packet(p, item, sid, role, agent, model, phase, rnd, report, inputs):
                 RULES="\n".join(f"- {x}" for x in rules))
 
 
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|specs?|fixtures|__snapshots__|testdata)/|(^|/)test_[^/]*$|"
+                       r"_test\.[a-z]+$|_spec\.[a-z]+$|\.(test|spec)\.[a-z]+$|(^|/)conftest\.py$")
+
+
+def is_test_file(path, extra=()):
+    path = path.replace("\\", "/")
+    return bool(TEST_PATH.search(path)) or any(Path(path).match(g) for g in extra)
+
+
+def test_globs(p):
+    try:
+        return [g for g in json.loads(p.read("toolset.json") or "{}").get("test_paths", []) if isinstance(g, str)]
+    except (ValueError, AttributeError):
+        return []
+
+
+def changed_files(p, since):
+    """Files changed since a commit (committed or not), and new files: paths from the repository root."""
+    top = git(p.root, "rev-parse", "--show-toplevel")
+    if not top or not since:
+        return None
+    files = set(git(top, "diff", "--name-only", since).splitlines())
+    files |= set(git(top, "ls-files", "--others", "--exclude-standard").splitlines())
+    product = str(p.root.resolve().relative_to(Path(top).resolve())).replace("\\", "/")
+    return sorted(f for f in files if f and not (product != "." and f.startswith(product + "/")))
+
+
+def guard_problems(p, item, sid):
+    """Test files changed since the builder of this slice started, or None when there is nothing to check."""
+    lock = slices_meta(p, item).get(sid, {}).get("tests_locked")
+    if not lock:
+        return None
+    files = changed_files(p, lock)
+    if files is None:
+        return None
+    return [f for f in files if is_test_file(f, test_globs(p))]
+
+
+def guard_or_refuse(p, item, sid):
+    """Before any step after BUILD: the builder left the tests alone. Remembered once it passes."""
+    meta = slices_meta(p, item)
+    entry = meta.get(sid, {})
+    if not entry.get("tests_locked") or entry.get("guarded"):
+        return
+    bad = guard_problems(p, item, sid)
+    if bad:
+        log_event(p, "build", f"guard: test files changed during the build of {sid}: {', '.join(bad[:5])}",
+                  item=item, phase="BUILD", slice=sid)
+        raise SystemExit(f"refused: test files changed since the builder of {sid} started: {', '.join(bad)}\n"
+                         "the builder never edits a test: revert them, or hand the change to the tester")
+    entry["guarded"] = git(p.root, "rev-parse", "HEAD") or "yes"
+    save_slices_meta(p, item, meta)
+
+
+def cmd_guard(args):
+    p = Product(args.dir)
+    check_item(p, args.item)
+    bad = guard_problems(p, args.item, args.slice)
+    if bad is None:
+        print(f"nothing to check: no builder task for {args.slice} yet, or no git repository")
+        return
+    for f in bad:
+        print(f"CHANGED {f}")
+    if bad:
+        print(f"FAIL   the builder of {args.slice} changed {len(bad)} test file(s)")
+        sys.exit(1)
+    print(f"PASS   no test file changed since the builder of {args.slice} started")
+
+
 def cmd_task(args):
     """One task for one fresh agent: write its handoff packet and log its start."""
     p = Product(args.dir)
@@ -671,6 +742,16 @@ def cmd_task(args):
     if role != "Planner" and args.slice not in meta:
         meta[args.slice] = {"base": git(p.root, "rev-parse", "HEAD") or None, "started": today()}
         save_slices_meta(p, args.item, meta)
+    if phase == "BUILD":
+        top = git(p.root, "rev-parse", "--show-toplevel")
+        dirty = [line[3:] for line in git(top, "status", "--porcelain").splitlines()] if top else []
+        dirty = [f for f in dirty if is_test_file(f, test_globs(p))]
+        if dirty:
+            raise SystemExit(f"refused: commit the tests first, so the builder starts from them: {', '.join(dirty)}")
+        meta[args.slice].update(tests_locked=git(p.root, "rev-parse", "HEAD") or None, guarded=None)
+        save_slices_meta(p, args.item, meta)
+    elif PHASES.index(phase) > PHASES.index("BUILD") and phase != "DONE":
+        guard_or_refuse(p, args.item, args.slice)
     name = f"{args.slice or 'plan'}-{slug(role)}" + (f"-{slug(agent.split(':')[-1])}" if len(rows) > 1 or args.agent else "") \
         + (f"-r{args.round}" if args.round > 1 else "")
     folder = p.root / "build" / args.item
@@ -1824,7 +1905,7 @@ def main(argv=None):
     s.add_argument("--round", type=int, choices=[1, 2, 3])
     s.add_argument("--tests", help="e.g. 12/14")
     s.add_argument("--command", help="the /chef command running")
-    s.add_argument("--agent", help="the agent doing this step, e.g. tdd-guide")
+    s.add_argument("--agent", help="the agent doing this step, e.g. chef:tester")
     s.add_argument("--role", help="its role, e.g. Tester (guessed from the agent if left out)")
     s.add_argument("--model", help="the model it runs on")
     s.add_argument("--status", choices=AGENT_STATUSES, default="working", help="the agent's state (default: working)")
@@ -1880,6 +1961,9 @@ def main(argv=None):
     s.add_argument("--phase", choices=PHASES, help="the build step (default: the role's own, a tester's is TESTS)")
     s.add_argument("--round", type=int, default=1, choices=[1, 2, 3])
     s.add_argument("--input", action="append", help="a file this agent must read, e.g. the report it fixes")
+    s = sub.add_parser("guard")
+    s.add_argument("item")
+    s.add_argument("--slice", required=True)
     s = sub.add_parser("plan")
     s.add_argument("item")
     s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
@@ -1896,7 +1980,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)

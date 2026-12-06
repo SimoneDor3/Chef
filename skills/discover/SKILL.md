@@ -62,15 +62,17 @@ Features get acceptance criteria as `- **AC-001** Given ..., when ..., then ...`
 
 ## The stack decision
 
-When the stack is decided, write `toolset.json`: the stack, its test tools, and the agents and
-skills that fit it. Tell the owner plainly that a lot can be added for this stack from ECC (a
+When the stack is decided, write `toolset.json`: the stack, its test tools, how to run the product
+(`run`, used by QA), where tests live if the usual names do not cover it (`test_paths`), and the
+agents and skills that fit it. Tell the owner plainly that a lot can be added for this stack from ECC (a
 reviewer for the language, pattern and test skills, a build fixer) and from Chef's catalogue
 (`chef.py skills` lists it by category), and install only on their yes. Check the names with
 `chef.py skills`, which flags any ECC name that does not exist. Then run `/chef:skills` for what the
 stack still lacks. Example:
 
 ```json
-{"stack": ["python", "fastapi"], "tests": ["pytest"],
+{"stack": ["python", "fastapi"], "tests": ["pytest"], "run": "uvicorn app.main:app",
+ "test_paths": ["tests/**"],
  "ecc": {"reviewer": "python-reviewer", "build_fix": "build-error-resolver",
          "skills": ["python-patterns", "python-testing", "fastapi-patterns"]},
  "extra_skills": [{"name": "...", "source": "owner/repo@skill", "why": "..."}]}
