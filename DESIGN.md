@@ -218,7 +218,7 @@ badge counts only the cards.
 - problems and how they were resolved (a failure that a later event in the same slice fixed is
   no longer shown as failing);
 - tests passing and the review round;
-- the crew and the flow between them, on one short line: each step and the roles that do it,
+- the crew and the flow between them, on one short line of small cards: each step and the roles that do it,
   arrows between them, the way back to Build when a check fails, and the owner's two yeses (the
   plan, the sign-off); the step under way and the agent at work are lit. Agents and models stay in
   the crew table. On a phone it is a short list. The plan card in the Inbox shows it above the crew;
