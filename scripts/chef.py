@@ -1140,21 +1140,45 @@ THEME_EARLY_JS = ("try{if(localStorage.getItem('chef-theme')==='light')"
                   "document.documentElement.dataset.theme='light'}catch(e){}")
 
 
+PLAIN_CHECKS = [(r"^build/[^/]+/plan\.md written$", "build plan written"),
+                (r"^build/[^/]+/summary\.md written$", "build summary written"),
+                (r"^the crew names an agent and a model for every role", "crew chosen for every role")]
+
+
+def plain(text):
+    """A gate check in the owner's words rather than file names."""
+    for pat, words in PLAIN_CHECKS:
+        if re.match(pat, text):
+            return re.sub(pat, words, text)
+    return text
+
+
+def bullets(text):
+    """The list items of a markdown section, without markers and template placeholders."""
+    out = [re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", l).strip() for l in text.splitlines() if re.match(r"^\s*(?:[-*+]|\d+[.)])\s+", l)]
+    return [re.sub(r"\*\*|`", "", x) for x in out if x and x != "-" and "..." not in x and not x.upper().startswith("TODO")]
+
+
 def item_state(p, i, feats, adopted):
     """One board item: what it is, its stage, and what is left before the next stage."""
     stage = p.stage(i)
     nxt = next_stage(stage)
-    checks = [{"ok": ok, "text": t, "command": "" if ok else closer(i, nxt, t)} for ok, t in (move_checks(p, i, nxt) if nxt else [])]
+    checks = [{"ok": ok, "text": plain(t), "command": "" if ok else closer(i, nxt, t)} for ok, t in (move_checks(p, i, nxt) if nxt else [])]
     out = {"id": i, "stage": stage, "label": STAGE_WORDS[stage][0], "hint": STAGE_WORDS[stage][1],
            "next": STAGE_WORDS[nxt][0] if nxt else None, "checks": checks}
     if i == "mvp":
         mvp = [f for f in feats if f.get("Label") == "MVP"]
-        out.update(title="MVP", goal="the base of the product", features=[{"id": f["id"], "title": f["title"]} for f in mvp],
+        mvp_text = p.read("mvp.md")
+        goal = first_para(section(mvp_text, "Goal"), 200)
+        out.update(scope=bullets(section(mvp_text, "In")), criteria=bullets(section(mvp_text, "How we know it works")), refs=[])
+        out.update(title="MVP", goal="" if goal.upper().startswith("TODO") else goal, features=[{"id": f["id"], "title": f["title"]} for f in mvp],
                    adopted=adopted.get("date") if isinstance(adopted, dict) else bool(adopted))
     else:
         f = p.feature(i)
         goal = first_para(section(f["text"], "Goal"), 200)
-        out.update(title=f["title"], goal="" if goal.upper().startswith("TODO") else goal)   # never show a template's TODO
+        out.update(title=f["title"], goal="" if goal.upper().startswith("TODO") else goal,   # never show a template's TODO
+                   scope=bullets(section(f["text"], "Scope")), criteria=bullets(section(f["text"], "Acceptance criteria")),
+                   refs=ids(section(f["text"], "Open points") + " " + (f.get("Decisions") or "")))
     return out
 
 
@@ -1177,6 +1201,15 @@ def plan_slices(p, item):
         rest = re.split(r"\s+[\u2013\u2014]\s+|\s+-\s+|\s*\|\s*|:\s", rest.strip(), maxsplit=1)[0].strip()
         out.append({"id": sid, "title": rest[:90] or sid})
     return out
+
+
+def slice_index(e, slices):
+    """Which slice of the plan an event names (by id, or as n/m), or -1."""
+    v = str(e.get("slice", ""))
+    m = re.match(r"^(\d+)\s*/\s*\d+$", v)
+    if m:
+        return int(m.group(1)) - 1
+    return next((k for k, x in enumerate(slices) if v and x["id"].lower() == v.lower()), -1)
 
 
 def build_state(p, item, acts):
@@ -1209,7 +1242,20 @@ def build_state(p, item, acts):
                 x["state"] = "done" if k < at else "now" if k == at else "next"
             if 0 <= at < len(slices):
                 out["slice"] = [at + 1, len(slices)]
+            for k, x in enumerate(slices):                  # each slice's own step and time, from its events
+                ev = [e for e in mine if slice_index(e, slices) == k]
+                x.update(phase=PHASE_WORDS[ev[0]["phase"]] if ev else "", start=ev[-1].get("t", "") if ev else "",
+                         end=ev[0].get("t", "") if ev else "")
         out["round"], out["tests"] = cur.get("round"), cur.get("tests")
+    fixed = {}                                      # a failure -> the later event in the same slice that moved past it
+    for n, e in enumerate(mine):
+        if e.get("status") == "failed":
+            after = [x for x in mine[:n] if x.get("slice", "") == e.get("slice", "") and x.get("status") != "failed"]
+            if after:
+                fixed[id(e)] = after[-1]
+    out["problems"] = [{"text": e["text"], "agent": e.get("agent", ""), "t": e.get("t", ""),
+                        "fixed": fixed[id(e)]["text"] if id(e) in fixed else "", "fixed_t": fixed[id(e)].get("t", "") if id(e) in fixed else ""}
+                       for e in mine if e.get("status") == "failed"][:8]
     latest = {}                                     # every agent's latest event, newest first
     for e in mine:
         if e.get("agent") and e["agent"] not in latest:
@@ -1224,7 +1270,7 @@ def build_state(p, item, acts):
 
     def member(role, does, agent, e, model=""):
         state = e.get("status", "working") if e else "not started"
-        if e and state == "working" and e["phase"] != cur["phase"]:
+        if e and (state == "working" and e["phase"] != cur["phase"] or state == "failed" and id(e) in fixed):
             state = "done"
         since = min((x.get("t", "") for x in mine if e and x.get("agent") == agent and x.get("phase") == e["phase"]), default="")
         return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model") or model, "state": state,
@@ -1276,15 +1322,39 @@ def dashboard_state(p, served=False):
 
     def decision(d):
         return {"id": d["id"], "title": d["title"], "text": first_para(section(d["text"], "Decision"), 420),
-                "answers": ids(d.get("Answers"))}
+                "why": first_para(section(d["text"], "Why"), 420), "answers": ids(d.get("Answers"))}
+
+    def question(q):
+        return {"id": q["id"], "title": q["title"], "context": first_para(section(q["text"], "Context")),
+                "options": bullets(section(q["text"], "Options")) or [x for x in [first_para(section(q["text"], "Options"))] if x not in ("", "-")],
+                "blocking": q.get("Blocking") == "yes", "proposal": q.get("Status") == "discussing",
+                "proposed": next((d["id"] for d in ds if d.get("Status") == "proposed" and q["id"] in ids(d.get("Answers"))), "")}
+
+    def settle(d):
+        """The command that brings a proposed decision back to the owner: discovery of its topic."""
+        topics = [q.get("Topic") for q in qs if q["id"] in ids(d.get("Answers"))]
+        return f"/chef:discover {topics[0] if topics else focus(p) or 'mvp'}"
+
+    inbox = [{"kind": "decision", "key": d["id"], "command": settle(d), **decision(d),
+              "questions": [question(q) for q in qs if q["id"] in ids(d.get("Answers"))]}
+             for d in ds if d.get("Status") == "proposed"]
+    for i in items:
+        if p.stage(i) == "building" and plan_waits(p, i):
+            plan = plan_path(p, i).read_text(encoding="utf-8")
+            inbox.append({"kind": "plan", "key": "plan-" + i, "item": i, "command": f"/chef:approve {i}",
+                          "slices": plan_slices(p, i), "risks": bullets(section(plan, "Risks")) or
+                          [x for x in [first_para(section(plan, "Risks"))] if x and not x.upper().startswith("TODO")],
+                          "crew": plan_crew(p, i)})
+        nxt = next_stage(p.stage(i))
+        if nxt and nxt not in STARTED_BY and all(ok for ok, _ in move_checks(p, i, nxt)):
+            inbox.append({"kind": "ready", "key": "ready-" + i, "item": i, "command": f"/chef:approve {i}",
+                          "from": STAGE_WORDS[p.stage(i)][0], "to": STAGE_WORDS[nxt][0]})
 
     questions = []
     for t in topics:
         mine = sorted((q for q in open_qs if q.get("Topic") == t["id"]), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
         if mine:
-            questions.append({"topic": t["name"], "items": [
-                {"id": q["id"], "title": q["title"], "context": first_para(section(q["text"], "Context")),
-                 "blocking": q.get("Blocking") == "yes", "proposal": q.get("Status") == "discussing"} for q in mine]})
+            questions.append({"topic": t["name"], "items": [question(q) for q in mine]})
     moved = {}                                      # when each item last changed stage
     for e in acts:
         if e.get("kind") == "stage" and e.get("item") and e["item"] not in moved:
@@ -1292,7 +1362,11 @@ def dashboard_state(p, served=False):
     states = {i: item_state(p, i, feats, adopted) for i in items}
     for i, st in states.items():
         st["moved"] = moved.get(i, "")
+    vision = p.read("vision.md")
+    promise = first_para(section(vision, "Promise"), 360) or first_para(section(vision, "Problem"), 360)
     return {**base,
+            "inbox": inbox,
+            "vision": "" if promise.upper().startswith("TODO") else promise,
             "titles": {x["id"]: x["title"] for x in qs + ds + feats},
             "summary": {"shipped": sum(p.stage(i) == "shipped" for i in items), "items": len(items),
                         "open": len(open_qs), "blocking": sum(q.get("Blocking") == "yes" for q in open_qs),
@@ -1312,7 +1386,7 @@ def dashboard_state(p, served=False):
             "accepted": [decision(d) for d in reversed(accepted[-12:])],
             "accepted_total": len(accepted),
             "questions": questions,
-            "topics": [{"name": t["name"], "later": t["label"] != "MVP", "status": t["status"], "scope": t["scope"],
+            "topics": [{"name": t["name"], "later": t["label"] != "MVP", "status": t["status"], "scope": "" if t["scope"] in ("", "-") else t["scope"],
                         "total": sum(q.get("Topic") == t["id"] for q in qs),
                         "decided": sum(q.get("Topic") == t["id"] and q.get("Status") not in ("open", "discussing") for q in qs)}
                        for t in topics]}

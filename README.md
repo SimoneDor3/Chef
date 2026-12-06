@@ -21,8 +21,8 @@ a live dashboard shows where things stand and which agent is working on what.
   (agent and model per role, a UI reviewer when there are screens), which you approve. A tester writes
   failing tests first, a builder makes them pass, and independent reviewers check security, the code
   and the language. You sign off at the end.
-- **A live dashboard on your machine.** It shows the next move, what waits on you, every item by
-  stage, the build steps in plain words, and which agent is working now, on which model.
+- **A live dashboard on your machine.** An Inbox with only what waits on you, each with what you
+  need to decide; the build, slice by slice; every item by stage; and the decisions with their why.
 - **Pinned tools.** ECC, Ponytail and Matt Pocock's skills (wayfinder included) come with Chef, each
   pinned to a reviewed release.
 
@@ -83,6 +83,7 @@ Then follow the next move Chef names. The main commands:
 python <path-to-chef>/scripts/chef.py serve --open
 ```
 
+Four screens: **Inbox**, **Build**, **Product** and **Decisions**; all activity is linked from the footer.
 `/chef:status` opens it for you. It runs on `127.0.0.1` only, updates as soon as anything changes,
 and is never published. `chef.py dashboard` writes the same page as a static file.
 
