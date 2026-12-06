@@ -449,7 +449,10 @@ class SkillsTest(unittest.TestCase):
         texts = [(chef.KIT / "DESIGN.md").read_text()] + [f.read_text() for f in (chef.KIT / "skills").glob("*/SKILL.md")]
         named = {m for t in texts for m in re.findall(r"chef\.py ([a-z][a-z-]+)", t)} - {"commands"}  # prose
         self.assertTrue(named)
-        for name in named:
+        # the design comes first: a command named in a roadmap step not yet done may not exist yet
+        planned = {m for line in texts[0].splitlines() if re.match(r"\d+\. ", line) and "(done)" not in line
+                   for m in re.findall(r"chef\.py ([a-z][a-z-]+)", line)}
+        for name in named - planned:
             with contextlib.redirect_stderr(io.StringIO()):
                 code, out = run(name, "--help")
             self.assertEqual(code, 0, f"chef.py {name} is named in the docs but does not exist")
