@@ -342,6 +342,8 @@ class ChefTest(unittest.TestCase):
         (self.root / "build" / "mvp" / "summary.md").write_text("# Build summary: mvp\n")
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # the plan and crew are not approved
         self.approve_plan("mvp")
+        self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # no retro yet
+        self.cmd("retro", "mvp")
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 0)
 
     # -------------------------------------------------------------- next move

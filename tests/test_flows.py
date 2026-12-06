@@ -339,6 +339,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # the crew is not approved yet
         self.approve_plan("mvp")
         self.assertIn("UI reviewer", (self.root / "build" / "mvp" / "plan.md").read_text())  # the MVP has a screen
+        self.ok("retro", "mvp")
         self.ok("stage", "mvp", "shipped")
         fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], f"/chef:discover {fid}")
@@ -474,6 +475,38 @@ class FlowTest(unittest.TestCase):
         self.assertRegex(out, r"S1\s+10,000")
         tokens = json.loads(json.dumps(chef.dashboard_state(chef.Product(self.dir))["builds"][0]["tokens"]))
         self.assertEqual(tokens, {"total": 40000, "roles": [["Planner", 30000], ["Tester", 10000]]})
+
+    def test_a_retro_holds_the_facts_and_lessons_feed_the_next_plan(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.approve_plan("mvp")
+        b = ("--kind", "build", "--item", "mvp", "--slice", "S1")
+        self.ok("log", "Tests written", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "done", "--tokens", "9000")
+        self.ok("log", "Empty name accepted", *b, "--phase", "VERIFY", "--agent", "chef:qa", "--status", "failed", "--tokens", "4000")
+        self.ok("log", "Fixed", *b, "--phase", "BUILD", "--agent", "chef:builder", "--status", "done", "--round", "2")
+        self.ok("log", "Clean", *b, "--phase", "REVIEW", "--agent", "chef:security-reviewer", "--status", "done")
+        self.ok("gap", "mvp", "What happens to a duplicate name?", "--slice", "S1")
+        self.ok("retro", "mvp")
+        retro = (self.root / "build" / "mvp" / "retro.md").read_text()
+        self.assertIn("- QA: 1 problem\n  - S1: Empty name accepted", retro)
+        self.assertIn("- Security reviewer: 0 problems", retro)
+        self.assertIn("What happens to a duplicate name? (build S1, open)", retro)
+        self.assertIn("- S1: 2", retro)
+        self.assertIn("Total 13,000.", retro)
+        self.assertIn("- caveman (", retro)
+        self.assertEqual(self.cmd("retro", "mvp")[0], 1)                         # written once
+        self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)               # the gap is still open
+        self.ok("lesson", "Ask about duplicates in discovery.", "--item", "mvp")
+        self.ok("lesson", "The map template should list duplicates.", "--item", "mvp", "--about", "chef")
+        lessons = (self.root / "lessons.md").read_text()
+        product, chef_part = lessons.split("## For Chef")
+        self.assertIn("mvp: Ask about duplicates in discovery.", product)
+        self.assertIn("mvp: The map template should list duplicates.", chef_part)
+        self.assertEqual(self.cmd("lesson", "x", "--item", "F-999")[0], 1)
+        self.assertEqual(self.cmd("check")[0], 0)
 
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')

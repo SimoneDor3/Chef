@@ -24,6 +24,8 @@ Commands
   task ITEM --slice S1 --role R one task for one fresh agent: write its handoff packet, log its start
   guard ITEM --slice S1         fail if a test file changed since the slice's builder task started
   cost ITEM                     the tokens the item's agents used, by role, slice and agent
+  retro ITEM                    at the end of a build: build/ITEM/retro.md with the facts from the log
+  lesson TEXT --item ITEM [--about chef]  add a lesson to lessons.md, read by every plan
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
@@ -333,6 +335,7 @@ def move_checks(p, item, target):
     elif target == "shipped":
         out += plan_checks(p, item)
         out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
+        out.append(((p.root / "build" / item / "retro.md").exists(), f"build/{item}/retro.md written (chef.py retro {item})"))
         gaps = [q["id"] for q in open_gaps(p, item)]
         out.append((not gaps, "no gap found during build left open" + (f" ({', '.join(gaps)})" if gaps else "")))
     return out
@@ -743,6 +746,86 @@ def cmd_cost(args):
         print(f"by {key}")
         for name, n in sorted(t[key].items(), key=lambda kv: -kv[1]):
             print(f"  {name:<28} {n:>12,}  {100 * n // t['total']:>3}%")
+
+
+def trials(p):
+    """What is on trial: caveman, and the catalogue entries on trial that toolset.json chose."""
+    out = [("caveman", "terse output for worker agents")]
+    try:
+        chosen = set(json.loads(p.read("toolset.json") or "{}").get("catalogue", []))
+    except (ValueError, AttributeError):
+        chosen = set()
+    for _, entries in catalogue():
+        out += [(e["name"], e["why"].split(";")[0]) for e in entries if e.get("status") == "trial" and e["name"] in chosen]
+    return out
+
+
+def cmd_retro(args):
+    """The facts of a finished build, from the activity log: what the checkers caught, gaps, rounds, tokens."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    path = p.root / "build" / args.item / "retro.md"
+    if path.exists():
+        raise SystemExit(f"{path} is already written; edit its lessons, or delete it to write the facts again")
+    if p.stage(args.item) != "building":
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: a retro is written at the end of its build")
+    mine = [e for e in reversed(events(p, 100000)) if e.get("item") == args.item]
+    ends = [e for e in mine if e.get("agent") and e.get("status") in ("done", "failed")]
+    caught = {}
+    for e in ends:
+        if e["status"] == "failed":
+            caught.setdefault(role_of(e), []).append(f"{e.get('slice') or '-'}: {e['text']}")
+    checkers = sorted({role_of(e) for e in ends} - {"Planner", "Builder", "Chef"})
+    lines = []
+    for role in checkers:
+        found = caught.get(role, [])
+        lines.append(f"- {role}: {len(found)} " + ("problem" if len(found) == 1 else "problems")
+                     + "".join(f"\n  - {x}" for x in found))
+    gaps = [q for q in p.items("Q") if q.get("Item") == args.item and q.get("Found in", "-") != "-"]
+    rounds = {}
+    for e in mine:
+        if e.get("slice"):
+            rounds[e["slice"]] = max(rounds.get(e["slice"], 1), e.get("round") or 1)
+    t = token_totals(mine)
+    body = fill("retro.md", ITEM=args.item, DATE=today(),
+                CAUGHT="\n".join(lines) or "No checker logged an end.",
+                GAPS="\n".join(f"- {q['id']} {q['title']} ({q.get('Found in')}, {q.get('Status')})" for q in gaps) or "None.",
+                ROUNDS="\n".join(f"- {s}: {n}" for s, n in sorted(rounds.items())) or "No slice logged.",
+                TOKENS=(f"Total {t['total']:,}.\n" + "\n".join(f"- {r}: {n:,} ({100 * n // t['total']}%)"
+                        for r, n in sorted(t["role"].items(), key=lambda kv: -kv[1]))) if t["total"] else "None logged.",
+                TRIALS="\n".join(f"- {name} ({why}): keep | drop, because ..." for name, why in trials(p)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    log_event(p, "build", f"retro of {args.item} written", item=args.item, phase="DONE")
+    print(f"wrote {path}")
+
+
+LESSON_SECTIONS = {"product": "For the product", "chef": "For Chef"}
+
+
+def cmd_lesson(args):
+    """One lesson in lessons.md: about the product, or a proposal about Chef itself."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    text = " ".join(args.text.split())
+    if not text:
+        raise SystemExit("the lesson is empty")
+    path = p.root / "lessons.md"
+    if not path.exists():
+        path.write_text(fill("product/lessons.md", PRODUCT=p.meta.get("name", "")), encoding="utf-8")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    head = "## " + LESSON_SECTIONS[args.about]
+    if head not in lines:
+        lines += ["", head, ""]
+    start = lines.index(head)
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    entry = f"- {today()} {args.item}: {text}"
+    lines[end:end] = ([entry] if lines[end - 1].startswith("- ") else ["", entry]) + ([""] if end < len(lines) and lines[end].strip() else [])
+    path.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+    log_event(p, "note", f"lesson ({args.about}): {text}", item=args.item)
+    print(f"added to {path.name} ({LESSON_SECTIONS[args.about]})")
 
 
 def cmd_task(args):
@@ -2031,6 +2114,12 @@ def main(argv=None):
     s.add_argument("--input", action="append", help="a file this agent must read, e.g. the report it fixes")
     s = sub.add_parser("cost")
     s.add_argument("item")
+    s = sub.add_parser("retro")
+    s.add_argument("item")
+    s = sub.add_parser("lesson")
+    s.add_argument("text")
+    s.add_argument("--item", required=True)
+    s.add_argument("--about", choices=list(LESSON_SECTIONS), default="product", help="chef: a proposal for Chef itself")
     s = sub.add_parser("guard")
     s.add_argument("item")
     s.add_argument("--slice", required=True)
@@ -2050,7 +2139,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)

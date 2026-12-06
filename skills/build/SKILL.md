@@ -104,5 +104,10 @@ Reviewers run in parallel: one task each, one log line each.
 
 1. Write `build/<item>/summary.md` from `templates/build-summary.md`: what was built, tests and
    reviews, the tokens (`chef.py cost <item>`: the total and each role's share), shortcuts taken.
-2. Switch Ponytail off: `/ponytail off`.
-3. Next move: `/chef:approve <item>` to mark it shipped.
+2. `chef.py retro <item>`: it writes `build/<item>/retro.md` with the facts (what each checker
+   caught, gaps that reached build, rounds, tokens by role, the trials). Fill its keep-or-drop
+   lines from the numbers, and add two or three lessons with `chef.py lesson "..." --item <item>`:
+   what the next plan should do differently. A lesson about Chef's own rules gets `--about chef`;
+   tell the owner it is a proposal for Chef's repository, never change Chef yourself.
+3. Switch Ponytail off: `/ponytail off`.
+4. Next move: `/chef:approve <item>` to mark it shipped.
