@@ -194,11 +194,12 @@ checks before the next stage in plain words, each with the command that closes i
 
 **Activity**, linked from Build and the footer: everything logged, by day, filtered by kind.
 
-Look: dark by default, with a light theme one click away (remembered in the browser). Ink and
-rules instead of boxes, plain headings, numbers and ids in a monospace face, three weights. Teal
-marks only what is happening now (the current stage, step and slice); what is done is ink; saffron
-is the owner's move (the Inbox cards and badge); red is a problem. Nothing glows and nothing loops;
-a still teal dot marks an agent at work. New events slide in, and that stops when the system asks
+Look: a kitchen, not a control room. Warm neutrals with no blue in them: cast iron when dark (the
+default), paper when light (one click away, remembered in the browser). Ink and rules instead of
+boxes, plain headings, numbers and ids in a monospace face, three weights. Basil green marks only
+what is happening now (the current stage, step and slice); what is done is ink; copper is the
+owner's move (the Inbox cards and badge); tomato red is a problem. Nothing glows and nothing loops;
+a still green dot marks an agent at work. New events slide in, and that stops when the system asks
 for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
