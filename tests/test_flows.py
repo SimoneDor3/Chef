@@ -508,6 +508,42 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.cmd("lesson", "x", "--item", "F-999")[0], 1)
         self.assertEqual(self.cmd("check")[0], 0)
 
+    def test_the_next_move_follows_the_build(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"]["mvp"] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+
+        def move():
+            p = chef.Product(self.dir)
+            s = chef.dashboard_state(p)
+            return chef.next_move_full(p)[1:], [c["kind"] for c in s["inbox"]]
+
+        self.assertEqual(move(), (("the planner writes the plan and picks the crew", True), []))
+        self.approve_plan("mvp")
+        plan = self.root / "build" / "mvp" / "plan.md"
+        plan.write_text(plan.read_text().replace("## Slices\n", "## Slices\n\n- S1 Sign in - a link\n- S2 List - items\n", 1))
+        self.assertEqual(move()[0], ("start slice S1: the tester writes its failing tests", True))
+        b = ("--kind", "build", "--item", "mvp", "--slice", "S1")
+        self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "working")
+        self.assertEqual(move()[0], ("Tester at work on slice S1 (Tests first); nothing waits on you", False))
+        self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "done")
+        self.assertEqual(move()[0], ("slice S1: the builder makes its tests pass", True))
+        self.ok("log", "Bad", *b, "--phase", "VERIFY", "--agent", "chef:qa", "--status", "failed")
+        self.assertEqual(move()[0], ("slice S1: the builder fixes what QA found (round 2)", True))
+        self.ok("log", "Clean", *b, "--phase", "REVIEW", "--agent", "chef:security-reviewer", "--status", "done")
+        self.assertEqual(move()[0], ("slice S2: the tester writes its failing tests", True))
+        for r in ("1", "2", "3"):
+            self.ok("log", "Still bad", "--kind", "build", "--item", "mvp", "--slice", "S2", "--phase", "VERIFY",
+                    "--agent", "chef:qa", "--status", "failed", "--round", r)
+        why, kinds = move()
+        self.assertIn("slice S2 failed its checks 3 times", why[0])
+        self.assertEqual(kinds, ["stuck"])
+        self.ok("gap", "mvp", "May two items share a name?", "--slice", "S2")
+        self.assertEqual(move()[1], ["gap", "stuck"])
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:discover mvp")
+
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')
         (self.project / "server.js").write_text("// existing app\n")

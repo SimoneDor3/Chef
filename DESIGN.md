@@ -196,9 +196,14 @@ to answer it and the command that answers it:
 
 - a proposed decision, with the questions it answers (context and options), the proposal and why;
 - a plan and crew to approve, with the slices, the risks and the crew;
+- a point found undecided during the build, with the slice it pauses;
+- a slice that failed its checks three times, with the last report: the owner's call;
 - an item ready for its next stage.
 
-When the next move is not one of the cards, it sits above them with its reason. Below them, one
+The next move is always right for where the item is. During a build it comes from the plan and
+the agents' log: the planner's turn, the plan to approve, the next slice and step, a fix round, or
+the summary and retro; while an agent is at work it says so, and that nothing waits on the owner.
+When the next move is not the first card, it sits above them with its reason. Below them, one
 line per item being built: the slice, the step, how many agents work and for how long. The nav
 badge counts only the cards.
 
@@ -206,8 +211,8 @@ badge counts only the cards.
 
 - the build-step flow (plan, tests first, build, verify, review, done) for the current slice,
   with how long each step took and how long the current one has run;
-- beside it, the slices of the plan as a list: done with their time, the current one with its
-  step, the rest to do;
+- beside it, the slices of the plan: the current one on top, highlighted, with its step, how long
+  and who works on it; below it, "Up next" and "Done" (with their time) fold away;
 - who is at work now, by role, with what they are doing and for how long (agent and model in
   small print);
 - problems and how they were resolved (a failure that a later event in the same slice fixed is
@@ -237,9 +242,9 @@ Look: a kitchen, not a control room. Warm neutrals with no blue in them: cast ir
 default), paper when light (one click away, remembered in the browser). Ink and rules instead of
 boxes, plain headings, numbers and ids in a monospace face, three weights. Basil green marks only
 what is happening now (the current stage, step and slice); what is done is ink; copper is the
-owner's move (the Inbox cards and badge); tomato red is a problem. Nothing glows and nothing loops;
-a still green dot marks an agent at work. New events slide in, and that stops when the system asks
-for less motion.
+owner's move (the Inbox cards and badge); tomato red is a problem. Motion is light: screens fade
+in, cards rise in one after another, folded lists open softly, and the green dot of an agent at
+work breathes slowly. New events slide in. All of it stops when the system asks for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,

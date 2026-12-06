@@ -941,42 +941,101 @@ def focus(p):
     return max(live, key=lambda i: STAGES.index(p.stage(i)), default=None)
 
 
+def stuck_slices(p, item):
+    """Slices whose latest check failed in round 3: the owner decides what happens next."""
+    latest = {}
+    for e in events(p, 100000):                     # newest first
+        if e.get("item") == item and e.get("slice") and e.get("phase") in PHASES and e.get("agent"):
+            latest.setdefault(str(e["slice"]), e)
+    return [{"slice": sid, "text": e["text"], "agent": e["agent"], "t": e.get("t", "")}
+            for sid, e in latest.items() if e.get("status") == "failed" and (e.get("round") or 1) >= 3]
+
+
+NEXT_IN_SLICE = {"TESTS": "the builder makes its tests pass", "BUILD": "the tester and QA verify it",
+                 "VERIFY": "the reviewers check it"}
+
+
+def build_move(p, item, failed):
+    """(command, why, yours) inside a build: what the plan and the agents' log say comes next.
+    yours is False only while an agent is at work: then nothing waits on the owner."""
+    cmd = f"/chef:build {item}"
+    written, complete, approved = (ok for ok, _ in plan_checks(p, item))
+    if not approved:
+        if written and complete:
+            return f"/chef:approve {item}", f"the plan and crew of {item} wait for your yes", True
+        return cmd, "the planner writes the plan and picks the crew", True
+    stuck = stuck_slices(p, item)
+    if stuck:
+        return cmd, f"slice {stuck[0]['slice']} failed its checks 3 times: you decide (another round, a smaller slice, or accept it)", True
+    mine = [e for e in events(p, 100000) if e.get("item") == item and e.get("phase") in PHASES]
+    latest = {}
+    for e in mine:
+        if e.get("agent"):
+            latest.setdefault(e["agent"], e)
+    busy = [e for e in latest.values() if e.get("status") == "working"]
+    if busy:
+        e = busy[0]
+        where = f"slice {e['slice']}" if e.get("slice") else "the plan"
+        return cmd, f"{role_of(e)} at work on {where} ({PHASE_WORDS[e['phase']]}); nothing waits on you", False
+    slices = [x["id"] for x in plan_slices(p, item)]
+    last = next((e for e in mine if e.get("slice") and e.get("agent")), None)
+    if last is None:
+        first = f"slice {slices[0]}" if slices else "the first slice"
+        return cmd, f"start {first}: the tester writes its failing tests", True
+    sid, phase = str(last["slice"]), last["phase"]
+    if last.get("status") == "failed":
+        who = role_of(last)
+        who = who if who == "QA" else "the " + who.lower()
+        return cmd, f"slice {sid}: the builder fixes what {who} found (round {(last.get('round') or 1) + 1})", True
+    if phase in NEXT_IN_SLICE:
+        return cmd, f"slice {sid}: {NEXT_IN_SLICE[phase]}", True
+    later = slices[slices.index(sid) + 1:] if sid in slices else []
+    if phase != "DONE" and later:
+        return cmd, f"slice {later[0]}: the tester writes its failing tests", True
+    return cmd, "every slice is reviewed; still missing: " + plain(failed[0]) if failed else "every slice is reviewed", True
+
+
 def next_move(p):
     """(command, why): the one move Chef suggests now."""
+    return next_move_full(p)[:2]
+
+
+def next_move_full(p):
+    """(command, why, yours): the one move Chef suggests now, and whether it is the owner's to make."""
     require_valid_stages(p)
     left = unfilled(p.read("vision.md"))
     if left:
-        return "/chef:vision", "finish the vision: " + ", ".join(left)
+        return "/chef:vision", "finish the vision: " + ", ".join(left), True
     item = focus(p)
     proposed = [d for d in p.items("D") if d.get("Status") == "proposed"]
     if proposed:
         d = proposed[0]
         topics = [q.get("Topic") for q in p.items("Q") if q["id"] in ids(d.get("Answers"))]
-        return f"/chef:discover {topics[0] if topics else item or 'mvp'}", f"{d['id']} ({d['title']}) waits for your yes or no"
+        return f"/chef:discover {topics[0] if topics else item or 'mvp'}", f"{d['id']} ({d['title']}) waits for your yes or no", True
     for i in p.open_items():
         gaps = open_gaps(p, i)
         if gaps:
-            return f"/chef:discover {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it"
+            return f"/chef:discover {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it", True
     if item is None:
-        return "/chef:idea", "everything is shipped: capture the next idea"
+        return "/chef:idea", "everything is shipped: capture the next idea", True
     stage = p.stage(item)
     nxt = next_stage(stage)
     failed = [t for ok, t in move_checks(p, item, nxt) if not ok]
     if nxt in STARTED_BY:
         if nxt == "designing" and fields(p.read("design/system.md")).get("Status") != "approved":
-            return "/chef:design system", "set the shared look before designing screens"
-        return f"{STARTED_BY[nxt]} {item}", ("first: " + failed[0]) if failed else f"move {item} to {nxt}"
-    if stage == "building" and plan_waits(p, item):
-        return f"/chef:approve {item}", f"the plan and crew of {item} wait for your yes"
+            return "/chef:design system", "set the shared look before designing screens", True
+        return f"{STARTED_BY[nxt]} {item}", ("first: " + failed[0]) if failed else f"move {item} to {nxt}", True
+    if stage == "building" and (failed or plan_waits(p, item)):
+        return build_move(p, item, failed)
     if not failed:
-        return f"/chef:approve {item}", f"{item} is ready to be {nxt}: say yes or no"
+        return f"/chef:approve {item}", f"{item} is ready to be {nxt}: say yes or no", True
     if stage == "discovering" and item == "mvp":
         topics = sorted((t for t in p.topics() if t["label"] == "MVP" and t["status"] != "covered"),
                         key=lambda t: t["status"] != "in progress")
         if topics:
-            return f"/chef:discover {topics[0]['id']}", f"settle the MVP topic '{topics[0]['name']}'"
+            return f"/chef:discover {topics[0]['id']}", f"settle the MVP topic '{topics[0]['name']}'", True
     command = {"discovering": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}[stage]
-    return f"{command} {item}", "still missing: " + failed[0]
+    return f"{command} {item}", "still missing: " + failed[0], True
 
 
 def waiting_on_owner(p):
@@ -985,6 +1044,8 @@ def waiting_on_owner(p):
         out += [f"{q['id']}: {q['title']} (found during the build of {item}: /chef:discover {item})" for q in open_gaps(p, item)]
         if p.stage(item) == "building" and plan_waits(p, item):
             out.append(f"{item}: plan and crew to approve (/chef:approve {item})")
+        if p.stage(item) == "building":
+            out += [f"{item}: slice {x['slice']} failed 3 rounds, you decide (/chef:build {item})" for x in stuck_slices(p, item)]
         nxt = next_stage(p.stage(item))
         if nxt and nxt not in STARTED_BY and all(ok for ok, _ in move_checks(p, item, nxt)):
             out.append(f"{item}: ready to be {nxt} (/chef:approve {item})")
@@ -1816,7 +1877,7 @@ def dashboard_state(p, served=False):
             "stages": p.meta.get("stages", {})}
     try:
         require_valid_stages(p)
-        command, why = next_move(p)
+        command, why, yours = next_move_full(p)
     except SystemExit as exc:
         return {**base, "fatal": str(exc.code)}
     qs, ds, feats, topics = p.items("Q"), p.items("D"), p.items("F"), p.topics()
@@ -1850,6 +1911,14 @@ def dashboard_state(p, served=False):
               "questions": [question(q) for q in qs if q["id"] in ids(d.get("Answers"))]}
              for d in ds if d.get("Status") == "proposed"]
     for i in items:
+        for q in open_gaps(p, i):
+            inbox.append({"kind": "gap", "key": q["id"], "item": i, "command": f"/chef:discover {i}",
+                          "found": q.get("Found in", ""), **question(q)})
+        if p.stage(i) == "building":
+            titles = {x["id"]: x["title"] for x in plan_slices(p, i)}
+            inbox += [{"kind": "stuck", "key": f"stuck-{i}-{x['slice']}", "item": i, "command": f"/chef:build {i}",
+                       "slice": x["slice"], "title": titles.get(x["slice"], x["slice"]), "text": x["text"], "agent": x["agent"]}
+                      for x in stuck_slices(p, i)]
         if p.stage(i) == "building" and plan_waits(p, i):
             plan = plan_path(p, i).read_text(encoding="utf-8")
             inbox.append({"kind": "plan", "key": "plan-" + i, "item": i, "command": f"/chef:approve {i}",
@@ -1883,7 +1952,7 @@ def dashboard_state(p, served=False):
                         "open": len(open_qs), "blocking": sum(q.get("Blocking") == "yes" for q in open_qs),
                         "decided": len(accepted)},
             "problems": problems(p, separation=False),
-            "next": {"command": command, "why": why},
+            "next": {"command": command, "why": why, "yours": yours},
             "waiting": waiting,
             "todo": [todo(w) for w in waiting],
             "activity": acts[:150],

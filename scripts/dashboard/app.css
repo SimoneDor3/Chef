@@ -154,12 +154,24 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .slices .mark{display:grid;place-items:center;width:18px;height:18px;padding:0;border-radius:50%;background:none;border:1.5px solid var(--line);color:var(--on-brand)}
 .slices .mark .icon{width:12px;height:12px;stroke-width:3}
 .slices .done .mark{background:var(--ink);border-color:var(--ink);color:var(--ground)}
-.slices .now{background:var(--brand-soft)}
-.slices .now .mark{border-color:var(--brand);background:var(--brand);box-shadow:0 0 0 3px color-mix(in oklab,var(--brand) 25%,transparent)}
 .slices .next .st{color:var(--muted)}
 .st{flex:1;min-width:0}
 .sm{font-size:0.8125rem;color:var(--muted);white-space:nowrap}
-.slices .now .sm{color:var(--ink);font-weight:600}
+/* the slice at work sits on top; the others fold into Up next and Done */
+.slicebox{display:grid;gap:10px}
+.slice-now{display:flex;gap:12px;padding:14px 16px;border:1px solid color-mix(in oklab,var(--brand) 45%,var(--line));border-radius:12px;background:var(--brand-soft);animation:fadeup .35s ease-out}
+.slice-now .lead{color:var(--brand);margin-bottom:2px}
+.slice-now .st{font-weight:600}
+.slice-now .mark{flex:none;width:12px;height:12px;margin-top:4px;border-radius:50%;background:var(--brand);animation:pulse 2.4s ease-out infinite}
+.sgroup{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.sgroup summary{display:flex;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;font-size:0.875rem;font-weight:600;list-style:none}
+.sgroup summary::-webkit-details-marker{display:none}
+.sgroup summary small{color:var(--muted);font-weight:500}
+.sgroup summary .icon{width:14px;height:14px;transition:transform .2s ease}
+.sgroup[open] summary .icon{transform:rotate(90deg)}
+.sgroup summary:hover{background:var(--sunk)}
+.sgroup .slices{border:0;border-top:1px solid var(--line);border-radius:0}
+.sgroup[open] .slices{animation:fadeup .25s ease-out}
 .atwork{margin:0;padding:0;list-style:none;display:grid;gap:10px}
 .atwork li{display:flex;gap:4px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .atwork .dot{margin-top:8px}
@@ -220,8 +232,20 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 
 .foot{padding-top:20px;padding-bottom:32px;border-top:1px solid var(--line);font-size:0.8125rem;color:var(--muted)}
 
+/* light motion: pages and cards rise in, live dots breathe */
+.page{animation:fadein .25s ease-out}
+.rise{animation:fadeup .35s ease-out both;animation-delay:calc(var(--i,0) * 60ms)}
+.dot.on{animation:pulse 2.4s ease-out infinite}
+section.next.calm{border-color:color-mix(in oklab,var(--brand) 40%,var(--line))}
+section.next .lead{display:flex;align-items:center}
+.atwork li{animation:fadeup .3s ease-out}
+@keyframes fadein{from{opacity:0}}
+@keyframes fadeup{from{opacity:0;transform:translateY(6px)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in oklab,var(--brand) 45%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+
 @media (prefers-reduced-motion: reduce){
-  .feed li.new{animation:none}
+  .feed li.new,.page,.rise,.dot.on,.slice-now,.slice-now .mark,.sgroup[open] .slices,.atwork li{animation:none}
+  .sgroup summary .icon{transition:none}
 }
 
 @media (max-width: 860px){
