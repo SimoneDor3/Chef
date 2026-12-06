@@ -259,7 +259,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(team["silent-failure-hunter"]["doing"], "Second opinion")
         self.assertEqual(team["silent-failure-hunter"]["role"], "Extra reviewer")
         self.assertIn("python-reviewer", team)                                    # from toolset.json
-        self.assertEqual((team["builder"]["state"], team["builder"]["model"]), ("not started", "sonnet"))  # from the crew
+        self.assertEqual((team["chef:builder"]["state"], team["chef:builder"]["model"]), ("not started", "sonnet"))  # from the crew
         self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
         self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
         self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
@@ -368,10 +368,43 @@ class FlowTest(unittest.TestCase):
         self.assertIn("UI reviewer", [m["role"] for m in build["team"]])
         self.ok("plan", fid, "--approve")
         self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "tdd-guide")             # now the build runs
-        path.write_text(path.read_text().replace("| Builder | builder | sonnet |", "| Builder | builder | haiku |"))
-        self.assertEqual(self.cmd("log", "Code", *b, "--phase", "BUILD", "--agent", "builder")[0], 1)  # crew changed
+        path.write_text(path.read_text().replace("| Builder | chef:builder | sonnet |", "| Builder | chef:builder | haiku |"))
+        self.assertEqual(self.cmd("log", "Code", *b, "--phase", "BUILD", "--agent", "chef:builder")[0], 1)  # crew changed
         self.assertIn("the crew changed since", self.ok("plan", fid))
         self.assertEqual(chef.role_of({"agent": "a11y-architect"}), "UI reviewer")
+
+    def test_each_task_gets_a_packet_for_one_fresh_agent(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later", "--goal", "Get data out.")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"].update({"mvp": "shipped", fid: "building"})
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.ok("plan", fid)
+        plan = self.root / "build" / fid / "plan.md"
+        plan.write_text(plan.read_text().replace("TODO: small slices", "- S1 Export button - adds export()\n- S2 CSV file - the file\n\nsmall slices"))
+        self.assertIn("not approved yet", self.cmd("task", fid, "--slice", "S1", "--role", "Tester")[1])
+        self.ok("task", fid, "--role", "Planner")                                   # the planner works before the yes
+        self.approve_plan(fid)
+        self.assertEqual(self.cmd("task", fid, "--slice", "S9", "--role", "Tester")[0], 1)    # no such slice
+        self.assertEqual(self.cmd("task", fid, "--slice", "S1", "--role", "Juggler")[0], 1)   # no such role
+        out = self.ok("task", fid, "--slice", "S1", "--role", "tester")
+        packet = self.root / "build" / fid / "tasks" / "S1-tester.md"
+        self.assertIn(f"prompt: Read product/build/{fid}/tasks/S1-tester.md", out)
+        text = packet.read_text()
+        self.assertIn("- S1 Export button - adds export()", text)
+        self.assertIn(f"product/features/{fid}-export.md", text)
+        self.assertIn("the builder's work", text)                                     # blind to the builder
+        self.assertIn(f"Write `product/build/{fid}/reports/S1-tester.md`", text)
+        e = self.events()[-1]
+        self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["slice"]), ("TESTS", "Tester", "tdd-guide", "working", "S1"))
+        self.assertIn("S1", json.loads((self.root / "build" / fid / "slices.json").read_text()))
+        self.ok("task", fid, "--slice", "S1", "--role", "Builder", "--round", "2", "--input", "product/build/x.md")
+        text = (self.root / "build" / fid / "tasks" / "S1-builder-r2.md").read_text()
+        self.assertIn("Never edit, add or delete a test file", text)
+        self.assertIn("product/build/x.md (input for this round)", text)
+        self.ok("gap", fid, "Which columns?", "--slice", "S2")
+        self.assertIn("paused by", self.cmd("task", fid, "--slice", "S2", "--role", "Tester")[1])
+        self.assertEqual(self.cmd("check")[0], 0)
 
     def test_journey_adopt_existing_code_then_build_a_feature(self):
         (self.project / "package.json").write_text('{"dependencies": {"express": "4"}, "devDependencies": {"jest": "29"}}')

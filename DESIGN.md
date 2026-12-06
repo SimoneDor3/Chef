@@ -410,7 +410,7 @@ The orchestrator refactor (v0.6), one commit per step:
 
 12. This design: principles, the cast, the bundle and the catalogue. *(done)*
 13. Discovery finishes before build: forcing questions, the discovery map, `chef.py gap`. *(done)*
-14. The orchestrator: `chef.py task`, handoff packets, Chef's `builder` agent.
+14. The orchestrator: `chef.py task`, handoff packets, Chef's `builder` agent. *(done)*
 15. Independent checks: Chef's `tester` and `qa`, `chef.py guard`.
 16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off.
 17. Tokens: `--tokens`, `chef.py cost`, caveman for workers.

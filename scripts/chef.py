@@ -21,6 +21,7 @@ Commands
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
   stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
   plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
+  task ITEM --slice S1 --role R one task for one fresh agent: write its handoff packet, log its start
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
@@ -85,7 +86,7 @@ PHASE_INFO = {
 ROLES = {
     "Planner": ("planner", "plans the slices and settles disagreements"),
     "Tester": ("tdd-guide", "writes and runs the tests"),
-    "Builder": ("builder", "writes the code"),
+    "Builder": ("chef:builder", "writes the code"),
     "Security reviewer": ("security-reviewer", "checks every slice for security problems"),
     "Code reviewer": ("ponytail-review", "checks the code stays simple"),
     "Language reviewer": ("the stack's reviewer", "checks the code fits the language and framework"),
@@ -527,6 +528,165 @@ def cmd_plan(args):
         print(f"{r['role']}: {r['agent']} ({r['model']})")
     for ok, text in checks:
         print(("PASS   " if ok else "OPEN   ") + text)
+
+
+# ------------------------------------------------------------------ tasks and handoff packets
+# the build step each role works in (a tester also verifies: --phase VERIFY)
+ROLE_PHASE = {"Planner": "PLAN", "Tester": "TESTS", "Builder": "BUILD", "QA": "VERIFY"}
+ROLE_WORK = {
+    "Planner": ("Write the slices (`- S1 Title - what it does`, with the interface each one adds), the risks, "
+                "and a model and a reason for every role of the Crew table in the plan. Read the lessons first.",
+                "everything in the product folder and the code"),
+    "Tester": ("Write tests that fail until this slice works, from the acceptance criteria and the screens only: "
+               "at least one per criterion, named after its AC id, against the interface the plan names. Run them: "
+               "each must fail for the right reason. Use the stack's test tools.",
+               "the acceptance criteria, the screens, the plan, the existing tests and test helpers"),
+    "Builder": ("Make this slice's failing tests pass with the smallest change that works. Use the stack's pattern "
+                "skills; if the build breaks, its build fixer.",
+                "the slice, its failing tests (read only), the code"),
+    "QA": ("Run the product and check every acceptance criterion of this slice as its user would, start to end. "
+           "Screens: compare each state (default, empty, loading, error) with its approved mockup. For every "
+           "criterion give the steps, what you saw, and evidence (a screenshot path or the output).",
+           "the acceptance criteria, the approved screens and mockups, how to run the product"),
+    "Reviewer": ("Review the changes of this slice for defects in your field: what is wrong, where, why. Defects only, "
+                 "not missing abstractions.", "the changes of this slice, the acceptance criteria"),
+}
+ROLE_RULES = {
+    "Tester": ["Write no product code.", "Test what the criteria say, not how it might be built."],
+    "Builder": ["Never edit, add or delete a test file. A test you think is wrong: report `fail` and why.",
+                "No feature beyond what the failing tests need."],
+    "QA": ["Use the product only as its user would: no source code, no diff, no test code.",
+           "Change nothing; report only."],
+    "Reviewer": ["Change nothing; report only."],
+}
+ROLE_BLIND = {
+    "Tester": "the builder's work: code written for this slice, its diff, the builder's notes and reports",
+    "QA": "the source code, the diff, the tests, and every note or report from the builder and the tester",
+    "Reviewer": "the builder's notes and reports: judge the changes, not the story about them",
+}
+
+
+def work_kind(role):
+    """The packet a role gets: its own, or the reviewer's for every reviewer."""
+    return role if role in ROLE_WORK else "Reviewer"
+
+
+def git(project, *argv):
+    """A git command in the product's repository: its output, or '' when git or the repository is missing."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", str(project), *argv], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def slices_meta(p, item):
+    path = p.root / "build" / item / "slices.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except ValueError:
+        return {}
+
+
+def save_slices_meta(p, item, data):
+    path = p.root / "build" / item / "slices.json"
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def slice_line(p, item, sid):
+    """The full line of a slice in the plan, as the planner wrote it."""
+    for line in section(plan_path(p, item).read_text(encoding="utf-8"), "Slices").splitlines():
+        if re.match(r"^\s*(?:[-*+]|\d+[.)]|#{3,}|\|)\s*[*`_]*" + re.escape(sid) + r"\b", line):
+            return line.strip()
+    return sid
+
+
+def item_files(p, item):
+    """The product files that say what an item must do: its feature files, or the MVP and its features."""
+    rel = lambda path: str(path.relative_to(p.root.parent)) if p.root.parent in path.parents else str(path)
+    if item == "mvp":
+        docs = [p.root / "mvp.md"] + [f["path"] for f in p.items("F") if f.get("Label") == "MVP"]
+    else:
+        docs = [p.feature(item)["path"]]
+    screens = [s["path"] for s in p.screens() if s.get("Item") == item]
+    return [rel(x) for x in docs], [rel(x) for x in screens], rel
+
+
+def packet(p, item, sid, role, agent, model, phase, rnd, report, inputs):
+    kind = work_kind(role)
+    docs, screens, rel = item_files(p, item)
+    plan = rel(plan_path(p, item))
+    toolset = rel(p.root / "toolset.json")
+    reads = {
+        "Planner": [plan, rel(p.root / "lessons.md"), rel(p.root / "vision.md"), toolset] + docs + screens,
+        "Tester": [plan + f" (slice {sid})", toolset + " (the test tools)"] + docs + screens,
+        "Builder": [plan + f" (slice {sid})", toolset + " (pattern skills, build fixer)",
+                    "the failing tests of this slice (read only)"] + docs,
+        "QA": [toolset + " (how to run the product)"] + docs + [s + " (and the mockup it links)" for s in screens],
+        "Reviewer": [plan + f" (slice {sid})"] + docs + screens,
+    }[kind]
+    base = slices_meta(p, item).get(sid, {}).get("base")
+    if kind == "Reviewer":
+        reads.insert(0, f"the changes: `git diff {base}..HEAD`" if base else "the changes of this slice (its commits)")
+    if kind == "Tester" and phase == "VERIFY":
+        work = ("Run every test. Then add tests for the awkward cases the acceptance criteria allow: empty, wrong, "
+                "too much, twice, at once, without access. Report every failure.")
+    else:
+        work = ROLE_WORK[kind][0]
+    reads += [f"{x} (input for this round)" for x in inputs]
+    blind = ROLE_BLIND.get(kind)
+    rules = ROLE_RULES.get(kind, []) + ["Write the report terse: facts, file paths, exact errors."]
+    task = f"{role}, slice {sid}" + (f", round {rnd}" if rnd > 1 else "")
+    return fill("task.md", TASK=task, ITEM=item, SLICE=sid, ROLE=role, AGENT=agent, MODEL=model, PHASE=phase,
+                ROUND=str(rnd), REPORT=report, SLICE_LINE=slice_line(p, item, sid), DO=work,
+                READ="\n".join(f"- {x}" for x in reads),
+                NOT=f"- {blind}" if blind else "- nothing is off limits for this role",
+                RULES="\n".join(f"- {x}" for x in rules))
+
+
+def cmd_task(args):
+    """One task for one fresh agent: write its handoff packet and log its start."""
+    p = Product(args.dir)
+    check_item(p, args.item)
+    if p.stage(args.item) != "building":
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: tasks run once it is building (/chef:build {args.item})")
+    crew = plan_crew(p, args.item)
+    roles = {r["role"].lower(): r["role"] for r in crew} | {"planner": "Planner"}
+    role = roles.get(args.role.lower())
+    if not role:
+        raise SystemExit(f"no role {args.role!r} in the crew of {args.item}; roles: {', '.join(sorted(set(roles.values())))}")
+    if role != "Planner" and not all(ok for ok, _ in plan_checks(p, args.item)):
+        raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet (/chef:approve {args.item})")
+    slices = [x["id"] for x in plan_slices(p, args.item)]
+    if role != "Planner" and args.slice not in slices:
+        raise SystemExit(f"no slice {args.slice!r} in build/{args.item}/plan.md; slices: {', '.join(slices) or 'none yet'}")
+    rows = [r for r in crew if r["role"] == role and (not args.agent or r["agent"] == args.agent)]
+    agent, model = (rows[0]["agent"], rows[0]["model"]) if rows else (ROLES["Planner"][0], "the strongest")
+    phase = args.phase or ROLE_PHASE.get(role, "REVIEW")
+    gaps = [q["id"] for q in open_gaps(p, args.item) if q.get("Found in") == f"build {args.slice}"]
+    if gaps:
+        raise SystemExit(f"refused: slice {args.slice} is paused by {', '.join(gaps)} (/chef:discover {args.item})")
+    meta = slices_meta(p, args.item)
+    if role != "Planner" and args.slice not in meta:
+        meta[args.slice] = {"base": git(p.root, "rev-parse", "HEAD") or None, "started": today()}
+        save_slices_meta(p, args.item, meta)
+    name = f"{args.slice or 'plan'}-{slug(role)}" + (f"-{slug(agent.split(':')[-1])}" if len(rows) > 1 or args.agent else "") \
+        + (f"-r{args.round}" if args.round > 1 else "")
+    folder = p.root / "build" / args.item
+    report = folder / "reports" / f"{name}.md"
+    rel = lambda path: str(path.relative_to(p.root.parent))
+    path = folder / "tasks" / f"{name}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    (folder / "reports").mkdir(exist_ok=True)
+    path.write_text(packet(p, args.item, args.slice or "-", role, agent, model, phase, args.round, rel(report),
+                           args.input or []), encoding="utf-8")
+    log_event(p, "build", f"{role}: {args.slice or 'the plan'}" + (f", round {args.round}" if args.round > 1 else ""),
+              item=args.item, phase=phase, slice=args.slice, round=args.round if args.round > 1 else None,
+              agent=agent, role=role, model=model, status="working")
+    print(rel(path))
+    print(f"agent: {agent}  model: {model}  step: {phase}")
+    print(f"prompt: Read {rel(path)} and do the task it describes.")
 
 
 def next_stage(stage):
@@ -1712,6 +1872,14 @@ def main(argv=None):
     s = sub.add_parser("stage")
     s.add_argument("item")
     s.add_argument("to", nargs="?", choices=STAGES)
+    s = sub.add_parser("task")
+    s.add_argument("item")
+    s.add_argument("--slice", help="the slice's id from the plan, e.g. S1")
+    s.add_argument("--role", required=True, help="a role of the crew, e.g. Tester, Builder, QA, Security reviewer")
+    s.add_argument("--agent", help="which agent, when the crew has more than one for the role")
+    s.add_argument("--phase", choices=PHASES, help="the build step (default: the role's own, a tester's is TESTS)")
+    s.add_argument("--round", type=int, default=1, choices=[1, 2, 3])
+    s.add_argument("--input", action="append", help="a file this agent must read, e.g. the report it fixes")
     s = sub.add_parser("plan")
     s.add_argument("item")
     s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
@@ -1728,7 +1896,7 @@ def main(argv=None):
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
     {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)

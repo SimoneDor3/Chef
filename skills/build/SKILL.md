@@ -1,6 +1,6 @@
 ---
 name: build
-description: Chef's build loop for the MVP or a feature - plan approved by the owner, then failing tests, code slice by slice, verification and independent reviews, and a summary for sign-off. Use when an item's design is approved and the owner wants it built, or to resume a build.
+description: Chef's build loop for the MVP or a feature - plan approved by the owner, then failing tests, code slice by slice, verification and independent reviews, and a summary for sign-off. Chef orchestrates; every task goes to a fresh agent with a handoff packet. Use when an item's design is approved and the owner wants it built, or to resume a build.
 argument-hint: "<mvp | feature>"
 ---
 
@@ -8,21 +8,17 @@ argument-hint: "<mvp | feature>"
 
 Load the `chef` skill first. Item: $ARGUMENTS.
 
+**You are the orchestrator.** You plan with the planner, hand each task to a fresh agent, run the
+checks, commit and talk to the owner. You never write product code or tests yourself.
+
 ## Start
 
 1. If the item is `designed`, run `chef.py stage <item> building`. If refused, say what is
-   missing and stop. If it is already `building`, resume from `build/<item>/`.
+   missing and stop. If it is already `building`, resume from `build/<item>/` (`tasks/`, `reports/`).
 2. Switch Ponytail on: `/ponytail full`. From then on it reaches every Build agent.
-3. Map the code with Graphify (code only) and refresh it after each commit. Agents query it
-   instead of reading files.
-4. Read `toolset.json`: it names the stack's test skills, pattern skills, reviewer and build-fix agent.
-5. Missing ECC, Ponytail or Graphify: say so once and use the fallback from the `chef` rules.
-6. Keep the dashboard live: it shows the owner each step, and which agent is on it. Log every agent
-   when it starts and when it ends, with the step, the slice and its model:
-   `chef.py log "<its task, in plain words>" --kind build --item <item> --phase PLAN|TESTS|BUILD|VERIFY|REVIEW|DONE --agent <agent> --model <model> --status working|done|waiting|failed --slice S2 --round 1 --tests 12/14`. `--slice` takes the slice's id from the plan (or `2/5`); the
-   dashboard shows its title and moves it across the slice board.
-   Reviewers running in parallel each log their own line. `--role` is guessed from the agent's name
-   (planner, tdd-guide, security-reviewer, ...); pass it for any other agent.
+3. Read `toolset.json`: it names the stack's test tools and skills, pattern skills, reviewer and
+   build fixer.
+4. A bundled plugin missing: say so once and use the fallback from the `chef` rules.
 
 ## The loop
 
@@ -37,31 +33,52 @@ DONE    summary ▶ owner approves ▶ commit
 
 | Role | Agent | Model |
 |---|---|---|
-| Planner | ECC `planner` (+ `architect` for structural changes) | the strongest |
+| Planner | `planner` (+ `architect` for structural changes) | the strongest |
 | Tester | ECC `tdd-guide` with the test skills from `toolset.json` | planner's choice |
-| Builder | a builder agent with the pattern skills; the build-fix agent when builds break | planner's choice |
+| Builder | Chef `builder` with the pattern skills; the build fixer when builds break | planner's choice |
 | Security | ECC `security-reviewer`, every slice | strong |
 | Code | Ponytail `ponytail-review` | planner's choice |
 | Language | the reviewer named in `toolset.json` | planner's choice |
-| UI | ECC `a11y-architect` with `design:design-critique`, `design:accessibility-review` and ECC `browser-qa`: built screens against the approved mockups, states, accessibility. Required when the item has screens | planner's choice |
+| UI | ECC `a11y-architect` with `browser-qa`: built screens against the approved mockups, states, accessibility. Required when the item has screens | planner's choice |
 | Extra | ECC `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | planner's choice |
+
+## Every task: a packet and a fresh agent
+
+For each task, in this order:
+
+1. `chef.py task <item> --slice S1 --role <role>` (add `--round 2 --input <report>` when a check
+   failed and the builder fixes it; `--phase VERIFY` for the tester's second pass). It writes the
+   handoff packet `build/<item>/tasks/S1-<role>.md`, logs the start on the dashboard and prints
+   the agent, the model and the prompt. It refuses while the plan is not approved or the slice is
+   paused by a gap.
+2. Start that agent with that model and only the printed prompt. Never paste the conversation,
+   other reports or your own opinion into it: the packet holds what it may read.
+3. When it ends, read the first line of its report (`Result: pass | fail | gap`) and log the end:
+   `chef.py log "<what it found, in plain words>" --kind build --item <item> --phase <step>
+   --agent <agent> --model <model> --status done|failed --slice S1 --tests 12/14`.
+4. `fail`: the next builder task gets that report as `--input`, round + 1. After round 3 the owner
+   decides. `gap`: see below.
+
+Reviewers run in parallel: one task each, one log line each.
+
+## The plan and the crew
 
 - **The crew gate.** Run `chef.py plan <item>`: it writes `build/<item>/plan.md` with a Crew table
   that already lists every required role and its default agent (the UI reviewer when the item has
-  screens). The planner fills the slices (one line each: `- S1 Title - what it does`) and risks, a model and a reason for every role, and may add
-  extra reviewers as rows. Log the planner with `--status waiting` and "Plan and crew waiting for
-  your yes". Show the owner the slices, the risks and the Crew table, and ask yes or no. Only on yes:
-  `chef.py plan <item> --approve` (refused while a role has no agent or model). Until then
-  `chef.py log` refuses every step after PLAN. A crew change later needs a new yes.
-  Slices are small and checkable on their own; for a large plan, offer the owner
-  `/mattpocock-skills:to-tickets` to cut it. An item too big for one session gets a map first: ask
-  the owner to run `/mattpocock-skills:wayfinder <item>`. Explain the plan in plain words.
+  screens). Hand the planner its task (`chef.py task <item> --role Planner`): it fills the slices
+  (one line each: `- S1 Title - what it does`, with the interface it adds) and risks, a model and a
+  reason for every role, and may add extra reviewers as rows. Log the planner with `--status
+  waiting` and "Plan and crew waiting for your yes". Show the owner the slices, the risks and the
+  Crew table, and ask yes or no. Only on yes: `chef.py plan <item> --approve` (refused while a role
+  has no agent or model). Until then no task after PLAN starts. A crew change later needs a new yes.
+- Slices are small and checkable on their own; for a large plan, offer the owner
+  `/mattpocock-skills:to-tickets` to cut it. Explain the plan in plain words.
 - Reviewers flag defects, not missing abstractions. The planner settles disagreements.
-- **Build never decides scope.** An agent that reaches a point nobody decided stops and says so.
+- **Build never decides scope.** An agent that reaches a point nobody decided reports `gap`.
   Run `chef.py gap <item> "<the point, as a question>" --slice S2 --context "..."`: it records a
   blocking question, puts it on the map and pauses that slice. Work on other slices that do not
   depend on it; the owner settles it with `/chef:discover <item>`.
-- Commit after each green, reviewed slice. Keep test and review reports in `build/<item>/`.
+- Commit after each green, reviewed slice. Packets and reports stay in `build/<item>/`.
 
 ## Done
 
