@@ -145,47 +145,62 @@ the build summary in `build/<item>/summary.md`.
 
 ## The dashboard
 
-A small local web app that answers three questions at a glance: what is happening right now,
-where the work is in the pipeline, and what the owner has to do. Each fact appears once.
+A small local web app that answers the owner's three questions, each on its own screen: what
+waits on me, how the build is going, and what the product is. Each fact has one home. Titles
+come first everywhere, ids after them, muted.
 
-The **header** is the picture of the work. A bar on top holds the product name, the three
-screens, whether the page is live and when it last changed, and the light/dark switch. Every id on the page (question, decision, feature, slice) shows its title
-beside it, so nothing has to be looked up. On Live,
-below it:
+A thin bar on top holds the product name, the four screens, whether the page is live, and the
+light/dark switch.
 
-- **Now**, one sentence of what is happening ("F-002 is in Review"), the current slice by id and
-  title, with agents working or failed, how much is built, slice, review round, tests passing, and
-  how long ago the last thing happened.
-- **Your move** beside it: the next command with a copy button, why, and what else waits.
-- **The pipeline** as a flow: the seven stages as nodes on one line, each with its item count
-  and its items. The line fills up to the selected item's stage (the one being built, else the
-  focus). The current stage is the one teal node.
-  Choosing an item selects it.
-- **The build** of the selected item, as a second flow: the six steps (plan, tests first, build,
-  verify, review, done) with how long each took and how long the current one has run; the agents
-  at work sit on the current step (red when one failed).
+**Inbox** (the home screen) lists only what waits on the owner, each as a card with what is needed
+to answer it and the command that answers it:
 
-Below the header, beside the **feed** (everything logged, newest first; what arrives while the
-page is open slides in): **the slices** of the build plan as a small Kanban (to do, doing, done;
-the agents at work sit on the slice in progress), **the crew**, one tile per agent (working first) with its role, model,
-what it is doing and for how long; the build's own timeline; each check left before the next
-stage with the command that closes it; and what the item is (its goal, the MVP's features).
+- a proposed decision, with the questions it answers (context and options), the proposal and why;
+- a plan and crew to approve, with the slices, the risks and the crew;
+- an item ready for its next stage.
 
-**Board**: a Kanban of every item, one column per stage. A card shows the item's id, title and
-goal, when it last moved, and either its build step, agents and slices, or how many checks are left
-before the next stage. When an item changes stage its card glides to the new column and flushes once.
+When the next move is not one of the cards, it sits above them with its reason. Below them, one
+line per item being built: the slice, the step, how many agents work and for how long. The nav
+badge counts only the cards.
 
-**Decisions**: decisions waiting on the owner, with the questions they answer and the command to
-settle them; every topic with its progress and its open questions (blocking first, each opens to
-its context); what was decided. **Log**: the full activity, by day, filtered by kind.
+**Build** (one item being built), laid out like a CI run:
 
-Look: dark by default, with a light theme one click away (remembered in the browser). Ink and
-rules instead of boxes, large plain headings, numbers and ids in a monospace face, three weights.
-Teal marks only what is happening now (the current stage, step and slice); what is done is ink;
-saffron is the owner's move; red is a problem. Nothing glows. Cards are order tickets: a stamped
-id over a perforation, hung on a rail under each column. Motion only says something: cards glide
-to their new column and flush once, new events slide in; nothing loops (a still teal dot marks
-an agent at work), and all of it stops when the system asks for less motion.
+- the build-step flow (plan, tests first, build, verify, review, done) for the current slice,
+  with how long each step took and how long the current one has run;
+- beside it, the slices of the plan as a list: done with their time, the current one with its
+  step, the rest to do;
+- who is at work now, by role, with what they are doing and for how long (agent and model in
+  small print);
+- problems and how they were resolved (a failure that a later event in the same slice fixed is
+  no longer shown as failing);
+- tests passing and the review round;
+- the timeline of this item only, and the crew table, both folded.
+
+**Product**:
+
+- the vision's promise;
+- the stage flow: the seven stages as nodes on one line, with their counts and items;
+- every item as a row, grouped by stage, furthest along first: title, goal, and the checks left
+  before the next stage (or its build step); the MVP lists its features.
+
+Each item has a page: goal, scope, acceptance criteria, its open points and decisions, and the
+checks before the next stage in plain words, each with the command that closes it.
+
+**Decisions**:
+
+- open questions by topic, blocking first, each with its context and options and, when there is
+  one, the proposal that answers it;
+- what was decided, each with its why.
+
+**Activity**, linked from Build and the footer: everything logged, by day, filtered by kind.
+
+Look: a kitchen, not a control room. Warm neutrals with no blue in them: cast iron when dark (the
+default), paper when light (one click away, remembered in the browser). Ink and rules instead of
+boxes, plain headings, numbers and ids in a monospace face, three weights. Basil green marks only
+what is happening now (the current stage, step and slice); what is done is ink; copper is the
+owner's move (the Inbox cards and badge); tomato red is a problem. Nothing glows and nothing loops;
+a still green dot marks an agent at work. New events slide in, and that stops when the system asks
+for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,

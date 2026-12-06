@@ -208,6 +208,30 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(s["titles"][fid], "Export")
         self.assertTrue(s["items"][fid]["moved"] == "")                  # moved by hand here, so no stage event
 
+    def test_dashboard_inbox_holds_only_the_owners_moves(self):
+        self.ok("init", "--name", "Sample App")
+        q = self.ok("add-question", "--topic", "stack", "--title", "Which language?", "--blocking",
+                    "--options", "- Python\n- Go")
+        self.ok("add-question", "--topic", "stack", "--title", "Which host?")           # Chef's work, not the owner's
+        d = self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--why", "We know it.", "--answers", q)
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][fid] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.approve_plan(fid)
+        b = ("--kind", "build", "--item", fid, "--phase", "BUILD")
+        self.ok("log", "Test fails", *b, "--agent", "tdd-guide", "--status", "failed")
+        self.ok("log", "Fixed the test", *b, "--agent", "silent-failure-hunter", "--status", "done")
+        s = chef.dashboard_state(chef.Product(self.dir))
+        decisions = [c for c in s["inbox"] if c["kind"] == "decision"]
+        self.assertEqual([c["id"] for c in decisions], [d])                  # one card; the open question is not one
+        card = decisions[0]
+        self.assertEqual((card["why"], card["command"]), ("We know it.", "/chef:discover stack"))
+        self.assertEqual(card["questions"][0]["options"], ["Python", "Go"])  # the options sit with the proposal
+        problem = s["builds"][0]["problems"][0]
+        self.assertEqual(problem["fixed"], "Fixed the test")                 # a fixed failure is no longer an alarm
+        self.assertNotIn("failed", [m["state"] for m in s["builds"][0]["team"]])
+
     def test_dashboard_shows_which_agent_works_on_each_step(self):
         self.ok("init", "--name", "Sample App")
         fid = self.ok("add-feature", "--title", "Export", "--label", "later")
