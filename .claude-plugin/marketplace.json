@@ -10,7 +10,7 @@
     {
       "name": "chef",
       "source": "./",
-      "version": "0.4.5",
+      "version": "0.5.0",
       "category": "workflow",
       "description": "Guided product building: vision, MVP, design and build, adoption of existing projects and a live local dashboard."
     },
