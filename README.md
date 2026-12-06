@@ -30,6 +30,9 @@ a live dashboard shows where things stand and which agent is working on what.
   ui-ux-pro-max and hallmark come with Chef, each pinned to a reviewed release. A catalogue of
   optional tools by category (the full ECC, gstack QA, a Codex second opinion, and more) is offered
   when it fits, and installed only on your yes.
+- **Counts tokens and learns.** Every agent's tokens are logged, by role and slice. Each build ends
+  with a retro of facts (what each checker caught, gaps, rounds, tokens) and a few lessons that the
+  next plan reads.
 
 ## Install
 
