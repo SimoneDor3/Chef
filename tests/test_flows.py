@@ -246,7 +246,8 @@ class FlowTest(unittest.TestCase):
         (self.root / "product.json").write_text(json.dumps(meta))
         (self.root / "toolset.json").write_text('{"ecc": {"reviewer": "python-reviewer"}}')
         b = ("--kind", "build", "--item", fid)
-        self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done")
+        self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done",
+                "--tokens", "1200")
         self.approve_plan(fid)
         self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
         self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
@@ -262,6 +263,9 @@ class FlowTest(unittest.TestCase):
         self.assertEqual((team["planner"]["model"], team["planner"]["state"], team["planner"]["doing"]), ("opus", "done", ""))
         self.assertEqual((team["tdd-guide"]["model"], team["tdd-guide"]["state"]), ("sonnet", "working"))
         self.assertEqual(team["tdd-guide"]["doing"], "Writing tests")             # what it is doing now
+        self.assertEqual((team["planner"]["phase"], team["planner"]["tokens"]), ("PLAN", 1200))   # the live map
+        self.assertTrue(team["planner"]["end"])                                   # ended: when
+        self.assertEqual((team["tdd-guide"]["phase"], team["tdd-guide"]["end"]), ("TESTS", ""))
         self.assertEqual(team["silent-failure-hunter"]["doing"], "Second opinion")
         self.assertEqual(team["silent-failure-hunter"]["role"], "Extra reviewer")
         self.assertIn("python-reviewer", team)                                    # from toolset.json
@@ -269,6 +273,29 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(chef.role_of({"agent": "go-reviewer"}), "Language reviewer")
         self.assertEqual(chef.role_of({"agent": "go-build-resolver"}), "Builder")
         self.assertEqual(chef.role_of({"phase": "VERIFY"}), "Tester")
+        self.assertEqual(chef.role_of({"agent": "chef:code-reviewer"}), "Language reviewer")   # as in the default crew
+        self.assertEqual(chef.role_of({"agent": "ponytail-review"}), "Code reviewer")
+        self.assertEqual(chef.role_of({"agent": "my-checker"}, {"my-checker": "Code reviewer"}), "Code reviewer")  # the crew wins
+        self.assertEqual(chef.role_of({"agent": "my-checker", "role": "QA"}, {"my-checker": "Code reviewer"}), "QA")
+
+    def test_dashboard_names_reviewers_by_their_role_in_the_crew(self):
+        self.ok("init", "--name", "Sample App")
+        fid = self.ok("add-feature", "--title", "Export", "--label", "later")
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][fid] = "building"
+        (self.root / "product.json").write_text(json.dumps(meta))
+        self.approve_plan(fid)
+        path = self.root / "build" / fid / "plan.md"         # the planner puts a reviewer of its own in the crew
+        path.write_text(path.read_text().replace("| Code reviewer | ponytail-review |", "| Code reviewer | simple-checker |"))
+        self.ok("plan", fid, "--approve")
+        b = ("--kind", "build", "--item", fid, "--phase", "REVIEW")
+        self.ok("log", "Checks the code stays simple", *b, "--agent", "simple-checker", "--tokens", "10")
+        self.ok("log", "Checks the language", *b, "--agent", "chef:code-reviewer", "--tokens", "20")
+        build = chef.dashboard_state(chef.Product(self.dir))["builds"][0]
+        roles = {m["agent"]: m["role"] for m in build["team"]}
+        self.assertEqual(roles["simple-checker"], "Code reviewer")
+        self.assertEqual(roles["chef:code-reviewer"], "Language reviewer")
+        self.assertEqual(dict(build["tokens"]["roles"]), {"Language reviewer": 20, "Code reviewer": 10})
 
     def test_dashboard_shows_a_fix_message_for_a_broken_product(self):
         self.ok("init", "--name", "Sample App")
