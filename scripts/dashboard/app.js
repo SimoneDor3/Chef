@@ -233,11 +233,11 @@
     var s = p.s, b = p.b, step = stepNow(b), sl = sliceNow(b), crew = working(b);
     var state = !b.plan.approved ? (b.plan.waits ? "plan waits for your yes" : "planner is writing the plan")
       : step ? step.name + (crew.length ? " · " + plural(crew.length, "agent") + " at work" : "") : "starting";
-    return html`<li><a class="row" href=${"#build/" + b.item}>
+    return html`<a class="row runhead" href=${"#build/" + b.item}>
       <${Dot} on=${crew.length > 0} />
       <span class="rmain"><b>${itemName(s, b.item)}</b>${sl ? html` <span class="muted">· ${sl.title}</span>` : null}</span>
       <span class="rmeta">${state}${step && step.start ? " · " + span(secs(step.start, p.now)) : ""}</span>
-      <${Icon} name="arrow" /></a></li>`;
+      <${Icon} name="arrow" /></a>`;
   }
 
   function Inbox(p) {
@@ -258,7 +258,8 @@
         return html`<${Card} key=${c.key} c=${c} d=${c} s=${s} i=${i} next=${i === 0 && covered} />`;
       })}</div>
       ${s.builds.length ? html`<section class="block" aria-labelledby="run-h"><h2 id="run-h">Being built</h2>
-        <ul class="rows" role="list">${s.builds.map(function (b) { return html`<${BuildLine} key=${b.item} s=${s} b=${b} now=${p.now} />`; })}</ul></section>` : null}
+        ${s.builds.map(function (b) { return html`<div class="runbuild" key=${b.item}><${BuildLine} s=${s} b=${b} now=${p.now} />
+          ${b.started ? html`<${LiveMap} s=${s} b=${b} now=${p.now} />` : null}</div>`; })}</section>` : null}
     </div>`;
   }
 
@@ -325,13 +326,53 @@
     </div>`;
   }
 
-  function AtWork(p) {
-    var b = p.b, crew = working(b), more = sliceTitles(b);
-    if (!crew.length) return html`<p class="muted">No agent is at work right now.</p>`;
-    return html`<ul class="atwork" role="list">${crew.map(function (m) {
-      return html`<li key=${m.agent}><${Dot} on=${true} /><div><p><b>${m.role}</b> <span class="muted">for ${span(secs(m.since, p.now))}</span></p>
-        <p><${Txt} text=${m.doing || m.last} more=${more} /></p><p class="small muted"><code>${m.agent}</code>${m.model ? " · " + m.model : ""}</p></div></li>`;
-    })}</ul>`;
+  /* the live map: Chef on top, a line to each agent of this step; a line flows while its agent works,
+     and a result runs back up to Chef when it ends. Only what the log records: no progress, no scores. */
+  var MAP_MAX = 4;
+  function mapCrew(b) {
+    var step = stepNow(b), sl = sliceNow(b);
+    if (!step) return [];
+    return b.team.filter(function (m) {
+      if (m.state === "not started" || m.phase !== step.key) return false;
+      return !sl || !m.slice || m.slice.toLowerCase() === sl.id.toLowerCase() || /^\d+\s*\//.test(m.slice);
+    });
+  }
+  function LiveMap(p) {
+    var s = p.s, b = p.b, step = stepNow(b), sl = sliceNow(b), more = sliceTitles(b);
+    var crew = mapCrew(b), shown = crew.slice(0, MAP_MAX), n = Math.max(shown.length, 1);
+    var waits = b.plan.waits || s.inbox.some(function (c) { return c.item === b.item; });
+    var was = useRef(null), seen = useRef(null);
+    var states = {}; shown.forEach(function (m) { states[m.agent] = m.state; });
+    var back = {};                          // agents that ended since the last render: their result runs back
+    if (was.current) shown.forEach(function (m) { if (was.current[m.agent] === "working" && m.end) back[m.agent] = 1; });
+    useEffect(function () { was.current = states; });
+    var log = (b.trail || []).slice(0, 4), fresh = {};
+    if (seen.current) log.forEach(function (e) { if (!seen.current[e.t + e.text]) fresh[e.t + e.text] = 1; });
+    useEffect(function () { var o = {}; (b.trail || []).forEach(function (e) { o[e.t + e.text] = 1; }); seen.current = o; });
+    var where = (step ? step.name : "Starting") + (sl ? " · slice " + (/^\d+$/.test(sl.id) ? sl.id : sl.id + " " + sl.title) : "");
+    var kind = function (m) { return { working: "work", failed: "fail", waiting: "wait" }[m.state] || "ok"; };
+    var busy = crew.some(function (m) { return m.state === "working"; });
+    return html`<div class="livemap">
+      <div class=${"mchef" + (waits ? " waits" : busy ? " on" : "")}><b>Chef</b><span>${waits ? "Waits for you" : where}</span></div>
+      ${shown.length ? html`<svg class="wires" viewBox="0 0 100 56" preserveAspectRatio="none" aria-hidden="true">${shown.map(function (m, i) {
+        var x = (i + 0.5) * 100 / n, d = "M50 0 C50 28 " + x + " 28 " + x + " 56";
+        return html`<g key=${m.agent}><path class=${kind(m)} d=${d} pathLength="100" />
+          ${back[m.agent] ? html`<path key=${m.end} class=${"run " + kind(m)} d=${d} pathLength="100" />` : null}</g>`;
+      })}</svg>` : null}
+      ${shown.length ? html`<ul class="mcards" role="list" style=${"--n:" + n}>${shown.map(function (m, i) {
+        var k = kind(m);
+        return html`<li key=${m.agent} class=${k} style=${"--i:" + i}>
+          <p class="mtop"><${Dot} on=${k === "work"} />${m.role}<span class="mres">${k === "work" ? html`<span class="sr">at work</span>`
+            : k === "wait" ? "waiting" : k === "fail" ? html`<${Icon} name="alert" />fail` : html`<${Icon} name="check" />pass`}</span></p>
+          <p><${Txt} text=${m.doing || m.last} more=${more} /></p>
+          <p class="small muted">${k === "work" || k === "wait" ? "for " + span(secs(m.since, p.now)) : between(m.since, m.end) || "ended"}${m.tokens ? " · " + m.tokens.toLocaleString() + " tokens" : ""}${m.model ? " · " + m.model : ""}</p></li>`;
+      })}</ul>` : html`<p class="mnone muted">${waits ? "Nothing runs until you answer." : "No agent is at work right now."}</p>`}
+      ${crew.length > MAP_MAX ? html`<p class="small muted mmore">and ${plural(crew.length - MAP_MAX, "more agent")}</p>` : null}
+      ${log.length ? html`<ol class="feed mlog" role="list">${log.map(function (e) {
+        return html`<li key=${e.t + e.text} class=${(e.status || "") + (fresh[e.t + e.text] ? " new" : "")}><time datetime=${e.t}>${clock(e.t)}</time>
+          <span class="tx"><${Txt} text=${e.text} more=${more} /> <span class="muted">· ${e.agent || "Chef"}${e.status && e.status !== "working" ? ", " + e.status : ""}</span></span></li>`;
+      })}</ol>` : null}
+    </div>`;
   }
 
   function Timeline(p) {
@@ -361,11 +402,11 @@
       </header>
       ${b.started ? html`<section class="stepbox" aria-labelledby="steps-h"><h2 id="steps-h" class="lead">${sl ? "Steps of slice " + (/^\d+$/.test(sl.id) ? sl.id : sl.id + " " + sl.title) : "Steps"}</h2>
         <${StepFlow} b=${b} now=${p.now} /></section>` : null}
+      ${b.started ? html`<section class="block" aria-labelledby="now-h"><h2 id="now-h">At work</h2><${LiveMap} s=${s} b=${b} now=${p.now} /></section>` : null}
       <div class="buildgrid">
         <section aria-labelledby="sl-h"><h2 id="sl-h">Slices <small>${b.slices.length ? done + " of " + b.slices.length + " done" : "listed once the plan is written"}</small></h2>
           ${b.slices.length ? html`<${SliceList} b=${b} now=${p.now} />` : null}</section>
         <div>
-          <section aria-labelledby="now-h"><h2 id="now-h">At work</h2><${AtWork} b=${b} now=${p.now} /></section>
           ${b.tests || b.round ? html`<section class="block small-block"><h2>Checks</h2><dl class="kv">
             ${b.tests ? html`<div><dt>Tests passing</dt><dd>${b.tests}</dd></div>` : null}
             ${b.round ? html`<div><dt>Review round</dt><dd>${b.round} of 3</dd></div>` : null}</dl></section>` : null}
@@ -605,7 +646,7 @@
     else if (rt.view === "activity") body = html`<${Activity} s=${s} kind=${kind} setKind=${setKind} fresh=${fresh.current} />`;
     else body = html`<${Inbox} s=${s} now=${now} />`;
 
-    return html`<div class="app">
+    return html`<div class=${"app" + (live === "snapshot" ? " still" : "")}>
       <div class="top"><${TopBar} s=${s} live=${live} view=${rt.view} counts=${ok ? { inbox: s.inbox.length } : {}} busy=${busy} theme=${theme} toggleTheme=${toggleTheme} /></div>
       <main id="main">${body}</main>
       <footer class="wrap foot"><a href="#activity">All activity</a> · Made by Chef from the product folder. Edit the files, not this page.${live === "snapshot" ? " Snapshot written " + s.at + "; run chef.py serve for a live page." : ""}</footer>

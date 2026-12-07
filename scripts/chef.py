@@ -1845,7 +1845,11 @@ def build_state(p, item, acts):
         since = min((x.get("t", "") for x in mine if e and x.get("agent") == agent and x.get("phase") == e["phase"]), default="")
         return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model") or model, "state": state,
                 "doing": e["text"] if e and state == "working" else "", "t": e["t"] if e and state == "working" else "",
-                "last": e["text"] if e else "", "since": since, "at": (e or {}).get("t", "")}
+                "last": e["text"] if e else "", "since": since, "at": (e or {}).get("t", ""),
+                # for the live map: where the agent's latest event was, and how it ended
+                "phase": (e or {}).get("phase", ""), "slice": str((e or {}).get("slice", "")),
+                "end": e["t"] if e and e.get("status") in ("done", "failed") else "",
+                "tokens": (e or {}).get("tokens") or 0}
 
     def clean(v):
         return "" if v in ("", "-") else v

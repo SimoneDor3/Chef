@@ -172,10 +172,40 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .sgroup summary:hover{background:var(--sunk)}
 .sgroup .slices{border:0;border-top:1px solid var(--line);border-radius:0}
 .sgroup[open] .slices{animation:fadeup .25s ease-out}
-.atwork{margin:0;padding:0;list-style:none;display:grid;gap:10px}
-.atwork li{display:flex;gap:4px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.atwork .dot{margin-top:8px}
-.atwork li > div{display:grid;gap:2px;min-width:0}
+/* the live map: Chef on top, a line to each agent of this step, the last events below */
+.runbuild{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.runbuild + .runbuild{margin-top:16px}
+.runbuild .livemap{border:0;border-top:1px solid var(--line);border-radius:0}
+.livemap{padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.mchef{display:flex;flex-direction:column;align-items:center;width:max-content;max-width:100%;margin:0 auto;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--ground);text-align:center;transition:background .4s,border-color .4s}
+.mchef span{font-size:0.8125rem;color:var(--muted)}
+.mchef.on{border-color:color-mix(in oklab,var(--brand) 45%,var(--line));background:var(--brand-soft)}
+.mchef.waits{border-color:var(--turn);background:var(--turn-soft)}
+.mchef.waits span{color:var(--turn-ink)}
+.wires{display:block;width:100%;height:56px;overflow:visible}
+.wires path{fill:none;stroke:var(--line);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.wires path.work{stroke:var(--brand);stroke-dasharray:3 4;animation:flow 1.4s linear infinite}
+.wires path.ok{stroke:color-mix(in oklab,var(--brand) 50%,var(--line))}
+.wires path.fail{stroke:var(--bad)}
+.wires path.run{stroke-width:3.5;stroke-linecap:round;stroke-dasharray:8 200;stroke-dashoffset:-92;opacity:0;animation:runback .9s ease-in}
+.wires path.run.ok{stroke:var(--brand)}
+@keyframes flow{to{stroke-dashoffset:-7}}
+@keyframes runback{0%{opacity:1;stroke-dashoffset:-92}85%{opacity:1}100%{opacity:0;stroke-dashoffset:0}}
+.mcards{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:14px}
+.mcards li{display:grid;align-content:start;gap:2px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--ground);animation:fadeup .35s ease-out both;animation-delay:calc(var(--i,0) * 70ms);transition:border-color .4s,background .4s}
+.mcards li.work{border-color:color-mix(in oklab,var(--brand) 45%,var(--line))}
+.mcards li.fail{border-color:var(--bad);background:var(--bad-soft)}
+.mtop{display:flex;align-items:center;font-weight:600}
+.mres{display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding-left:8px;font-size:0.75rem;font-weight:600;color:var(--muted)}
+.mcards .ok .mres,.mcards .ok .dot{color:var(--brand)}
+.mcards .ok .dot{background:var(--brand)}
+.mcards .fail .mres{color:var(--bad)}
+.mcards .fail .dot{background:var(--bad)}
+.mres .icon{width:14px;height:14px}
+.mnone{text-align:center;margin-top:14px}
+.mmore{margin-top:8px;text-align:right}
+.feed.mlog{margin-top:18px}
+.still .wires path.work{animation:none}
 .small-block{margin-top:28px}
 .kv{display:flex;flex-wrap:wrap;gap:12px 32px;margin:0}
 .kv dt{font-size:0.75rem;color:var(--muted)}
@@ -275,18 +305,22 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .dot.on{animation:pulse 2.4s ease-out infinite}
 section.next.calm{border-color:color-mix(in oklab,var(--brand) 40%,var(--line))}
 section.next .lead{display:flex;align-items:center}
-.atwork li{animation:fadeup .3s ease-out}
 @keyframes fadein{from{opacity:0}}
 @keyframes fadeup{from{opacity:0;transform:translateY(6px)}}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in oklab,var(--brand) 45%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
 
 @media (prefers-reduced-motion: reduce){
-  .feed li.new,.page,.rise,.dot.on,.slice-now,.slice-now .mark,.sgroup[open] .slices,.atwork li{animation:none}
+  .feed li.new,.page,.rise,.dot.on,.slice-now,.slice-now .mark,.sgroup[open] .slices,.mcards li,.wires path.work{animation:none}
+  .wires path.run{display:none}
   .sgroup summary .icon{transition:none}
 }
 
 @media (max-width: 860px){
   .buildgrid,.itemgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width: 600px){
+  .wires{display:none}
+  .mcards{grid-template-columns:minmax(0,1fr);margin-top:12px}
 }
 /* phone: the stages run down the page; the build keeps its line, smaller */
 @media (max-width: 760px){

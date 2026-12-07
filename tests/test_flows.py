@@ -246,7 +246,8 @@ class FlowTest(unittest.TestCase):
         (self.root / "product.json").write_text(json.dumps(meta))
         (self.root / "toolset.json").write_text('{"ecc": {"reviewer": "python-reviewer"}}')
         b = ("--kind", "build", "--item", fid)
-        self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done")
+        self.ok("log", "Plan ready", *b, "--phase", "PLAN", "--agent", "planner", "--model", "opus", "--status", "done",
+                "--tokens", "1200")
         self.approve_plan(fid)
         self.ok("log", "Writing tests", *b, "--phase", "TESTS", "--agent", "tdd-guide", "--model", "sonnet")
         self.ok("log", "Second opinion", *b, "--phase", "TESTS", "--agent", "silent-failure-hunter")
@@ -262,6 +263,9 @@ class FlowTest(unittest.TestCase):
         self.assertEqual((team["planner"]["model"], team["planner"]["state"], team["planner"]["doing"]), ("opus", "done", ""))
         self.assertEqual((team["tdd-guide"]["model"], team["tdd-guide"]["state"]), ("sonnet", "working"))
         self.assertEqual(team["tdd-guide"]["doing"], "Writing tests")             # what it is doing now
+        self.assertEqual((team["planner"]["phase"], team["planner"]["tokens"]), ("PLAN", 1200))   # the live map
+        self.assertTrue(team["planner"]["end"])                                   # ended: when
+        self.assertEqual((team["tdd-guide"]["phase"], team["tdd-guide"]["end"]), ("TESTS", ""))
         self.assertEqual(team["silent-failure-hunter"]["doing"], "Second opinion")
         self.assertEqual(team["silent-failure-hunter"]["role"], "Extra reviewer")
         self.assertIn("python-reviewer", team)                                    # from toolset.json

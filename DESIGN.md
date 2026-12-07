@@ -203,9 +203,9 @@ to answer it and the command that answers it:
 The next move is always right for where the item is. During a build it comes from the plan and
 the agents' log: the planner's turn, the plan to approve, the next slice and step, a fix round, or
 the summary and retro; while an agent is at work it says so, and that nothing waits on the owner.
-When the next move is not the first card, it sits above them with its reason. Below them, one
-line per item being built: the slice, the step, how many agents work and for how long. The nav
-badge counts only the cards.
+When the next move is not the first card, it sits above them with its reason. Below them, each
+item being built: one line with the slice, the step, how many agents work and for how long, and
+under it the item's live map. The nav badge counts only the cards.
 
 **Build** (one item being built), laid out like a CI run:
 
@@ -213,7 +213,8 @@ badge counts only the cards.
   with how long each step took and how long the current one has run;
 - beside it, the slices of the plan: the current one on top, highlighted, with its step, how long
   and who works on it; below it, "Up next" and "Done" (with their time) fold away;
-- who is at work now, as a live map under the step flow, full width (see "The live map" below);
+- who is at work now, as a live map under the step flow, full width. The Inbox shows the same
+  map (see "The live map" below);
 - problems and how they were resolved (a failure that a later event in the same slice fixed is
   no longer shown as failing);
 - tests passing and the review round;
