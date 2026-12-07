@@ -213,8 +213,7 @@ badge counts only the cards.
   with how long each step took and how long the current one has run;
 - beside it, the slices of the plan: the current one on top, highlighted, with its step, how long
   and who works on it; below it, "Up next" and "Done" (with their time) fold away;
-- who is at work now, by role, with what they are doing and for how long (agent and model in
-  small print);
+- who is at work now, as a live map under the step flow, full width (see "The live map" below);
 - problems and how they were resolved (a failure that a later event in the same slice fixed is
   no longer shown as failing);
 - tests passing and the review round;
@@ -223,6 +222,27 @@ badge counts only the cards.
   plan, the sign-off); the step under way and the agent at work are lit. Agents and models stay in
   the crew table. On a phone it is a short list. The plan card in the Inbox shows it above the crew;
 - the timeline of this item only, and the crew table, both folded.
+
+**The live map** shows the hand-offs of the current slice and step as they happen:
+
+- On top, Chef (the session that runs the build), with the slice and the step. It turns copper
+  when the build waits on the owner.
+- One line runs down from Chef to each agent of this step. Each agent is a small card with its
+  role, model, what it is doing and for how long. When it ends, the card shows its result
+  (pass or fail) and its tokens.
+- Each line shows what is happening: while the agent works, a dashed basil line flows slowly
+  down. When it ends, one dot runs back up to Chef, basil for a pass and tomato for a fail, and
+  the line goes still. A card arrives by rising in. When the step changes, the old cards fade out
+  and the new ones rise in.
+- Under the map are the last four events of this item, newest first, sliding in. The folded
+  timeline keeps the rest.
+- It shows only what the log records. There are no progress bars, percentages or scores, because
+  Chef knows when an agent starts and ends, not how far along it is.
+- It holds up to four cards side by side; more agents add "and N more". With no agent at work,
+  it shows Chef and the next move. On a phone, it shows the cards as a list with no lines. In a
+  snapshot, nothing moves. When the system asks for less motion, the lines stay still and the
+  result shows only as colour and an icon.
+- For screen readers, the cards are a list; the lines are decoration and hidden from them.
 
 **Product**:
 
@@ -248,7 +268,8 @@ boxes, plain headings, numbers and ids in a monospace face, three weights. Basil
 what is happening now (the current stage, step and slice); what is done is ink; copper is the
 owner's move (the Inbox cards and badge); tomato red is a problem. Motion is light: screens fade
 in, cards rise in one after another, folded lists open softly, and the green dot of an agent at
-work breathes slowly. New events slide in. All of it stops when the system asks for less motion.
+work breathes slowly. New events slide in. On the live map, the lines of agents at work flow and
+a result runs back to Chef. All of it stops when the system asks for less motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
@@ -259,7 +280,8 @@ the page fetches `/state.json` and updates only what changed, so focus, scroll a
 stay put, and only a new next move is announced. Commands record activity with `chef.py log`;
 stage moves, decisions and features log themselves. During a build every agent logs when it
 starts and when it ends (`--agent --role --model --status`); the role is guessed from the agent's
-name when left out.
+name when left out. For the live map, each crew member in the state also carries its slice, step,
+result, end time and tokens. The map is plain SVG and CSS inside the page, with no new library.
 
 ## The bundle and the catalogue
 
