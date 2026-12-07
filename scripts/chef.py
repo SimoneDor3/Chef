@@ -101,16 +101,19 @@ UI_ROLE = "UI reviewer"                         # required only when the item ha
 AGENT_STATUSES = ["working", "done", "waiting", "failed"]
 
 
-def role_of(event):
-    """The build role behind an event: given, guessed from the agent's name, or from the step."""
+def role_of(event, crew=None):
+    """The build role behind an event: given, the agent's role in the plan's crew ({agent: role}),
+    guessed from the agent's name the same way as the default crew, or from the step."""
     if event.get("role"):
         return event["role"]
     agent = str(event.get("agent", ""))
+    if crew and agent in crew:
+        return crew[agent]
     if agent.split(":")[-1] in ("pr-test-analyzer", "silent-failure-hunter", "database-reviewer"):
         return "Extra reviewer"
     for role, names in (("QA", ("chef:qa", "qa-only")), ("UI reviewer", ("a11y-architect", "ui-reviewer", "design-reviewer")),
                         ("Planner", ("planner", "architect")), ("Tester", ("tdd-guide", "e2e-runner", "tester")),
-                        ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review", "code-reviewer")),
+                        ("Security reviewer", ("security-reviewer",)), ("Code reviewer", ("ponytail-review",)),
                         ("Builder", ("builder", "build-error-resolver", "build-resolver"))):
         if any(agent == n or agent.endswith(n) for n in names):
             return role
@@ -457,6 +460,15 @@ def plan_path(p, item):
     return p.root / "build" / item / "plan.md"
 
 
+def crew_of(p, item):
+    """Each agent of the plan's crew and its role: {agent: role}; the first role wins."""
+    out = {}
+    for r in plan_crew(p, item):
+        if r["agent"] not in ("", "-"):
+            out.setdefault(r["agent"], r["role"])
+    return out
+
+
 def plan_crew(p, item):
     """The Crew table of build/<item>/plan.md: [{role, agent, model, why}]."""
     path = plan_path(p, item)
@@ -720,7 +732,7 @@ def cmd_guard(args):
     print(f"PASS   no test file changed since the builder of {args.slice} started")
 
 
-def token_totals(events):
+def token_totals(events, crew=None):
     """Tokens by role, slice and agent, from the end events of agents that logged them."""
     out = {"total": 0, "role": {}, "slice": {}, "agent": {}, "model": {}}
     for e in events:
@@ -728,7 +740,7 @@ def token_totals(events):
         if not isinstance(n, int) or isinstance(n, bool) or n < 0:
             continue
         out["total"] += n
-        for key, value in (("role", role_of(e)), ("slice", str(e.get("slice") or "-")), ("agent", e.get("agent", "?")),
+        for key, value in (("role", role_of(e, crew)), ("slice", str(e.get("slice") or "-")), ("agent", e.get("agent", "?")),
                            ("model", e.get("model") or "?")):
             out[key][value] = out[key].get(value, 0) + n
     return out
@@ -737,7 +749,7 @@ def token_totals(events):
 def cmd_cost(args):
     p = Product(args.dir)
     check_item(p, args.item)
-    t = token_totals([e for e in events(p, 100000) if e.get("item") == args.item])
+    t = token_totals([e for e in events(p, 100000) if e.get("item") == args.item], crew_of(p, args.item))
     if not t["total"]:
         print(f"{args.item}: no tokens logged yet (log each agent's end with --tokens)")
         return
@@ -771,11 +783,12 @@ def cmd_retro(args):
         raise SystemExit(f"{args.item} is {p.stage(args.item)}: a retro is written at the end of its build")
     mine = [e for e in reversed(events(p, 100000)) if e.get("item") == args.item]
     ends = [e for e in mine if e.get("agent") and e.get("status") in ("done", "failed")]
+    crew = crew_of(p, args.item)
     caught = {}
     for e in ends:
         if e["status"] == "failed":
-            caught.setdefault(role_of(e), []).append(f"{e.get('slice') or '-'}: {e['text']}")
-    checkers = sorted({role_of(e) for e in ends} - {"Planner", "Builder", "Chef"})
+            caught.setdefault(role_of(e, crew), []).append(f"{e.get('slice') or '-'}: {e['text']}")
+    checkers = sorted({role_of(e, crew) for e in ends} - {"Planner", "Builder", "Chef"})
     lines = []
     for role in checkers:
         found = caught.get(role, [])
@@ -786,7 +799,7 @@ def cmd_retro(args):
     for e in mine:
         if e.get("slice"):
             rounds[e["slice"]] = max(rounds.get(e["slice"], 1), e.get("round") or 1)
-    t = token_totals(mine)
+    t = token_totals(mine, crew)
     body = fill("retro.md", ITEM=args.item, DATE=today(),
                 CAUGHT="\n".join(lines) or "No checker logged an end.",
                 GAPS="\n".join(f"- {q['id']} {q['title']} ({q.get('Found in')}, {q.get('Status')})" for q in gaps) or "None.",
@@ -976,7 +989,7 @@ def build_move(p, item, failed):
     if busy:
         e = busy[0]
         where = f"slice {e['slice']}" if e.get("slice") else "the plan"
-        return cmd, f"{role_of(e)} at work on {where} ({PHASE_WORDS[e['phase']]}); nothing waits on you", False
+        return cmd, f"{role_of(e, crew_of(p, item))} at work on {where} ({PHASE_WORDS[e['phase']]}); nothing waits on you", False
     slices = [x["id"] for x in plan_slices(p, item)]
     last = next((e for e in mine if e.get("slice") and e.get("agent")), None)
     if last is None:
@@ -984,7 +997,7 @@ def build_move(p, item, failed):
         return cmd, f"start {first}: the tester writes its failing tests", True
     sid, phase = str(last["slice"]), last["phase"]
     if last.get("status") == "failed":
-        who = role_of(last)
+        who = role_of(last, crew_of(p, item))
         who = who if who == "QA" else "the " + who.lower()
         return cmd, f"slice {sid}: the builder fixes what {who} found (round {(last.get('round') or 1) + 1})", True
     if phase in NEXT_IN_SLICE:
@@ -1834,9 +1847,10 @@ def build_state(p, item, acts):
     planned = {}                                    # role -> its rows in the plan's crew
     for r in plan_crew(p, item):
         planned.setdefault(r["role"], []).append(r)
+    crew = crew_of(p, item)
     by_role = {}
     for e in latest.values():
-        by_role.setdefault(role_of(e), []).append(e)
+        by_role.setdefault(role_of(e, crew), []).append(e)
 
     def member(role, does, agent, e, model=""):
         state = e.get("status", "working") if e else "not started"
@@ -1870,7 +1884,7 @@ def build_state(p, item, acts):
             team += [member(role, "called in when needed", e["agent"], e) for e in agents]
     out["team"] = team
     out["trail"] = [{k: e.get(k, "") for k in ("t", "phase", "agent", "status", "text")} for e in mine[:60]]
-    t = token_totals([e for e in events(p, 100000) if e.get("item") == item])     # the whole log, not the last page
+    t = token_totals([e for e in events(p, 100000) if e.get("item") == item], crew)     # the whole log, not the last page
     out["tokens"] = {"total": t["total"], "roles": sorted(t["role"].items(), key=lambda kv: -kv[1])[:6]}
     return out
 

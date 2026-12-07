@@ -280,8 +280,8 @@ server (standard library) that watches the product folder and pushes changes (se
 the page fetches `/state.json` and updates only what changed, so focus, scroll and open panels
 stay put, and only a new next move is announced. Commands record activity with `chef.py log`;
 stage moves, decisions and features log themselves. During a build every agent logs when it
-starts and when it ends (`--agent --role --model --status`); the role is guessed from the agent's
-name when left out. For the live map, each crew member in the state also carries its slice, step,
+starts and when it ends (`--agent --role --model --status`); when the role is left out, it is the
+agent's role in the plan's crew, else guessed from its name the same way as the default crew. For the live map, each crew member in the state also carries its slice, step,
 result, end time and tokens. The map is plain SVG and CSS inside the page, with no new library.
 
 ## The bundle and the catalogue
