@@ -334,7 +334,8 @@
     if (!step) return [];
     return b.team.filter(function (m) {
       if (m.state === "not started" || m.phase !== step.key) return false;
-      return !sl || !m.slice || m.slice.toLowerCase() === sl.id.toLowerCase() || /^\d+\s*\//.test(m.slice);
+      var at = /^(\d+)\s*\//.exec(m.slice);           // "2/5": the slice by its place in the plan
+      return !sl || !m.slice || m.slice.toLowerCase() === sl.id.toLowerCase() || !!(at && b.slice && +at[1] === b.slice[0]);
     });
   }
   function LiveMap(p) {

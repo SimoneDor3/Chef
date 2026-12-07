@@ -207,6 +207,7 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .feed.mlog{margin-top:18px}
 .still .wires path.work{animation:none}
 .small-block{margin-top:28px}
+.buildgrid > div > .small-block:first-child{margin-top:0}
 .kv{display:flex;flex-wrap:wrap;gap:12px 32px;margin:0}
 .kv dt{font-size:0.75rem;color:var(--muted)}
 .kv dd{margin:0;font-size:1.125rem;font-weight:600}
