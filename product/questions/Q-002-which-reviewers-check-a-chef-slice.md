@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | open |
+| Status | dropped |
 | Topic | stack |
 | Blocking | no |
 | Raised | 2026-12-09 |
@@ -17,3 +17,5 @@ code-reviewer, ponytail-review and the language reviewer all review the same dif
 -
 
 ## Notes
+
+Dropped 2026-12-09 by the owner: does not make sense after F-010 One vocabulary for Chef (slices become items).
