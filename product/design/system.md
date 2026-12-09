@@ -7,7 +7,7 @@
 
 Redone on 2026-12-09 from the decisions, not from the current CSS: `DESIGN.md` (a kitchen, not a
 control room; ink and rules instead of boxes; basil, copper and tomato), D-004 (the factory for the
-live side, a DevOps board for the product side) and D-005 (Preact and htm, plain CSS tokens,
+live side, a DevOps board for the product side) and D-005 (Preact, htm and Preact Signals, plain CSS tokens,
 hand-written SVG). The values live in `tokens.css`; `system.html` shows every element of the
 dashboard, with a theme switch. `live-build.html` shows the Live screen through a whole build. `system-mockup.py` writes `system.html`.
 

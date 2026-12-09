@@ -266,8 +266,8 @@ breathes, events slide in, folded lists open softly; all of it stops when the sy
 motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
-page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
-unmodified, no build step) and inlined into the page, so it loads nothing from the network. Its
+page renders it with Preact, htm and Preact Signals, vendored in `scripts/dashboard/vendor` (about
+19 KB, MIT, unmodified, no build step; D-005) and inlined into the page, so it loads nothing from the network. Its
 styles are plain CSS custom properties from the design system's tokens; the factory, the line and
 the charts are hand-written SVG and CSS, with no chart library. `chef.py dashboard` writes a
 snapshot with the state inside. `chef.py serve` holds a localhost server (standard library) that
