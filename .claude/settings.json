@@ -21,5 +21,11 @@
       "Bash(git push --force *)",
       "Bash(git push -f *)"
     ]
+  },
+  "env": {
+    "PONYTAIL_DEFAULT_MODE": "off",
+    "CAVEMAN_DEFAULT_MODE": "off",
+    "ECC_HOOKS_ENABLED": "false",
+    "GATEGUARD_EXEMPT_GLOBS": "product/**"
   }
 }

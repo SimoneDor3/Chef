@@ -427,6 +427,12 @@ take to Chef's repository; Chef never changes its own rules on its own.
 Chef gets its own repository and its own Claude project and environment, so changes to Chef never
 touch a product. Products install Chef as a plugin. The first product built with it is the test bed.
 
+**Chef runs on itself.** Chef's repository holds its own product folder, `product/`, adopted with
+`/chef:start adopt`. This document stays the approved design; `product/` holds what Chef is
+working on: the backlog of features, open questions, decisions, lessons and builds. A change to
+Chef goes through the normal feature flow, and lessons about Chef land in Chef's own `lessons.md`.
+The separation check does not apply to it, because the product is Chef.
+
 1. Owner approves this design. *(done)*
 2. Owner creates an empty `chef` repository on GitHub. *(done)*
 3. Move the kit there with its git history, rename it, and keep its tests passing. *(done)*
@@ -449,6 +455,10 @@ The orchestrator refactor (v0.6), one commit per step:
 16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off. *(done)*
 17. Tokens: `--tokens`, `chef.py cost`, caveman for workers. *(done)*
 18. Learning: `chef.py retro`, `chef.py lesson`, `lessons.md`. *(done)*
+
+From here, Chef's roadmap is its own backlog in `product/` (`/chef:status`).
+
+19. Chef adopted into itself: `product/` with its vision, the MVP as shipped and the backlog.
 
 ## Not in the first version
 
