@@ -179,7 +179,7 @@ exists, the map has no open point, and no proposal is waiting for the owner. A c
 the same map check to be `scoped`.
 
 The other checks: `designed` needs an approved design system and every screen of the item
-approved; `building` needs the item designed, and for a feature the MVP shipped; `shipped` needs
+approved, except for a feature whose file says `Screens: no`, which needs neither; `building` needs the item designed, and for a feature the MVP shipped; `shipped` needs
 the build summary and the retro in `build/<item>/`, and no open gap.
 
 ## The dashboard

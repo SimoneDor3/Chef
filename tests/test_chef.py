@@ -326,6 +326,14 @@ class ChefTest(unittest.TestCase):
         (design / "home.md").write_text((design / "home.md").read_text().replace("draft", "approved"))
         self.assertEqual(self.cmd("stage", "mvp", "designed")[0], 0)
 
+    def test_a_feature_with_screens_no_needs_neither_screens_nor_design_system(self):
+        fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
+        path = next((self.root / "features").glob(f"{fid}*.md"))
+        path.write_text(path.read_text().replace("| Decisions | - |", "| Decisions | - |\n| Screens | no |"))
+        self.set_stage(fid, "designing")
+        code, out = self.cmd("stage", fid, "designed")
+        self.assertEqual(code, 0, out)
+
     def test_feature_build_waits_for_mvp(self):
         fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
         self.set_stage(fid, "designed")
