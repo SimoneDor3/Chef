@@ -3,14 +3,19 @@
   "created": "2026-12-09",
   "chef_version": "0.6.2",
   "stages": {
-    "mvp": "idea",
+    "mvp": "shipped",
     "F-010": "idea",
     "F-011": "idea",
     "F-012": "idea",
     "F-013": "idea",
     "F-014": "idea",
     "F-015": "idea",
-    "F-016": "idea"
+    "F-016": "idea",
+    "F-017": "idea"
   },
-  "separation_terms": []
+  "separation_terms": [],
+  "adopted": {
+    "date": "2026-12-09",
+    "reason": "existing code (v0.6.2), adopted 2026-12-09"
+  }
 }

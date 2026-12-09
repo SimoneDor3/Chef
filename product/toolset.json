@@ -1,11 +1,28 @@
 {
-  "stack": ["python", "javascript", "preact", "claude-code-plugin"],
-  "tests": ["unittest"],
+  "stack": [
+    "python",
+    "javascript",
+    "preact",
+    "claude-code-plugin"
+  ],
+  "tests": [
+    "unittest"
+  ],
   "test_command": "python -m unittest discover -s tests",
   "run": "python scripts/chef.py serve --open",
-  "test_paths": ["tests/**"],
-  "catalogue": [],
-  "ecc": {"reviewer": "python-reviewer", "build_fix": "build-error-resolver",
-          "skills": ["python-patterns", "python-testing"]},
+  "test_paths": [
+    "tests/**"
+  ],
+  "catalogue": [
+    "ecc"
+  ],
+  "ecc": {
+    "reviewer": "python-reviewer",
+    "build_fix": "build-error-resolver",
+    "skills": [
+      "python-patterns",
+      "python-testing"
+    ]
+  },
   "extra_skills": []
 }

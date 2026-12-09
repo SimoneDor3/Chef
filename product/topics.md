@@ -5,4 +5,4 @@ The areas to discuss. Label is `MVP` or `later`; Status is `open`, `in progress`
 
 | id | Topic | Label | Status | Scope |
 |---|---|---|---|---|
-| stack | Tech stack | MVP | open | Languages, frameworks, hosting, test tools; the decision produces toolset.json |
+| stack | Tech stack | MVP | covered | Languages, frameworks, hosting, test tools; the decision produces toolset.json |
