@@ -6,7 +6,7 @@
 | Size | complex |
 | Screens | no |
 | Journeys | - |
-| Decisions | D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-016, D-017, D-018, D-019, D-020, D-021 |
+| Decisions | D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-016, D-017, D-018, D-019, D-020, D-021, D-023, D-024, D-025, D-026 |
 
 ## Goal
 
@@ -20,7 +20,7 @@ against it, so the owner reads one word for each thing and Chef stores the same 
   commands; the product folder (`checklists/`, no `topics.md`, items in the feature file); no
   design for features without screens; moving old product folders over; the drift test; DESIGN.md,
   README, skills, agents, templates and the dashboard in the new words.
-- Out: milestones, releases and the backlog themselves (F-011 Milestones); the board and timeline
+- Out: milestones other than the MVP, releases and the backlog (F-011 Milestones); the board and timeline
   (F-012); splitting `chef.py` into modules (F-017); the word check for products (F-018).
 
 ## Acceptance criteria
@@ -45,6 +45,8 @@ By item (D-019). Chef 0.6.2 reads criteria only under this heading; F-010 rename
 - **AC-008** Given this release, when the owner types `/chef:discover <feature>`, then Chef says it is now `/chef:explore` and runs it.
 - **AC-009** Given `chef.py`, when its help is read, then `checklist` replaces `map`, a question raised during build replaces `gap`, and the topic commands are gone.
 - **AC-010** Given `/chef:idea` with "explore now", when the owner says yes, then exploring starts in the same conversation; without a yes the feature stays at idea.
+- **AC-019** Given the MVP, when it is shown or named in commands, skills and the dashboard, then it is the MVP milestone, id `mvp`, with its stages as today; commands take `<milestone | feature>` and `mvp` is the only milestone.
+- **AC-020** Given a screen or a question tied to the MVP or a feature, when it is written, then it stores `Milestone: mvp` or `Feature: F-NNN`, never `Item:`.
 
 ### F-010.4 Product folder and items
 
@@ -56,7 +58,7 @@ By item (D-019). Chef 0.6.2 reads criteria only under this heading; F-010 rename
 ### F-010.5 Moving old products over
 
 - **AC-015** Given a product folder in the old layout, when any Chef command other than `/chef:start` runs, then it stops and says to run `/chef:start`.
-- **AC-016** Given a product folder in the old layout, when `/chef:start` runs, then it lists every change (stage values, `maps/` to `checklists/`, topics to checklist points, one item per feature past shaping), and applies them in one commit only on the owner's yes, then `check` passes.
+- **AC-016** Given a product folder in the old layout, when `/chef:start` runs, then it lists every change (stage values, `maps/` to `checklists/`, topics to checklist points, `Item:` lines to `Milestone:` or `Feature:`, each `### F-NNN.n` section kept as an item, one item for a feature with a flat list; a running build's `## Slices` and `slices.json` renamed to `## Items` and `items.json`), and applies them in one commit only on the owner's yes, then `check` passes.
 - **AC-017** Given the move, when it is done, then session notes, the activity log and past build reports are unchanged.
 
 ### F-010.6 Keeping the words

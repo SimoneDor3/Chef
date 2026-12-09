@@ -4,7 +4,7 @@
   "chef_version": "0.6.2",
   "stages": {
     "mvp": "shipped",
-    "F-010": "designed",
+    "F-010": "building",
     "F-011": "idea",
     "F-012": "idea",
     "F-013": "idea",
