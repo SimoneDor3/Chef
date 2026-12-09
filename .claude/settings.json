@@ -1,16 +1,10 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "extraKnownMarketplaces": {
-    "ponytail": {
-      "source": {
-        "source": "github",
-        "repo": "DietrichGebert/ponytail",
-        "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "ponytail@ponytail": true
+  "env": {
+    "PONYTAIL_DEFAULT_MODE": "off",
+    "CAVEMAN_DEFAULT_MODE": "off",
+    "ECC_HOOKS_ENABLED": "false",
+    "GATEGUARD_EXEMPT_GLOBS": "product/**"
   },
   "permissions": {
     "deny": [
@@ -22,10 +16,26 @@
       "Bash(git push -f *)"
     ]
   },
-  "env": {
-    "PONYTAIL_DEFAULT_MODE": "off",
-    "CAVEMAN_DEFAULT_MODE": "off",
-    "ECC_HOOKS_ENABLED": "false",
-    "GATEGUARD_EXEMPT_GLOBS": "product/**"
+  "enabledPlugins": {
+    "ponytail@ponytail": true,
+    "mattpocock-skills@chef": true,
+    "caveman@chef": true,
+    "ui-ux-pro-max@chef": true,
+    "hallmark@chef": true
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail",
+        "ref": "7801d061243d7b753bad0e0b3c057cd250b11755"
+      }
+    },
+    "chef": {
+      "source": {
+        "source": "github",
+        "repo": "SimoneDor3/Chef"
+      }
+    }
   }
 }

@@ -1,0 +1,75 @@
+/* Hallmark · shape: app screen · genre: tool · theme: custom (Chef, recipe book) · states: 4 · contrast: pass · data: sample · v2.0.0 */
+/* Critique: a kitchen, not a control room. Ink and rules instead of boxes; one meaning per colour. */
+/* Chef design tokens. Every colour, face, size, radius and duration in the dashboard comes from here. */
+
+:root {
+  color-scheme: dark;
+  /* cast iron (dark, the default) */
+  --paper: oklch(17.5% .008 60);        /* the page */
+  --paper-2: oklch(20.5% .009 60);      /* the top bar, a raised band, the board's columns */
+  --paper-3: oklch(24% .01 60);         /* code, a selected row, a skeleton */
+  --ink: oklch(93% .014 80);            /* text, and what is done */
+  --ink-2: oklch(74% .016 72);          /* secondary text, ids, axis labels */
+  --rule: oklch(33% .012 62);           /* hairlines and borders */
+  --rule-strong: oklch(48% .014 66);    /* a done line, a strong divider */
+  --basil: oklch(76% .11 142);          /* happening now */
+  --basil-wash: oklch(30% .045 142);
+  --on-basil: oklch(20% .03 142);
+  --copper: oklch(74% .13 55);          /* the owner's move */
+  --copper-wash: oklch(28% .045 55);
+  --on-copper: oklch(20% .04 50);
+  --tomato: oklch(71% .16 28);          /* a problem */
+  --tomato-wash: oklch(29% .07 28);
+  --on-tomato: oklch(20% .05 28);
+
+  /* faces: system stacks only, so the page loads nothing */
+  --face-display: ui-serif, "Iowan Old Style", Charter, "Bitstream Charter", Georgia, serif;
+  --face-text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --face-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* type scale, ratio 1.2 from 15px */
+  --t-xs: .8125rem;   /* 13: ids, axis, meta */
+  --t-sm: .875rem;    /* 14: labels, table cells */
+  --t-base: .9375rem; /* 15: body */
+  --t-md: 1.125rem;   /* 18: item titles */
+  --t-lg: 1.35rem;    /* 21.6: section heads */
+  --t-xl: 1.62rem;    /* 26: screen titles */
+  --w-regular: 400; --w-medium: 500; --w-bold: 600;
+
+  /* space, 4px steps */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+  --radius-s: 3px; --radius-m: 6px;
+  --measure: 72ch;
+  --page: 1200px;
+
+  /* motion: state, never decoration */
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-medium: 360ms;
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* paper */
+  --paper: oklch(97.6% .009 85);
+  --paper-2: oklch(95.2% .012 82);
+  --paper-3: oklch(92.4% .014 80);
+  --ink: oklch(22% .014 60);
+  --ink-2: oklch(45% .018 60);
+  --rule: oklch(86% .015 78);
+  --rule-strong: oklch(62% .018 70);
+  --basil: oklch(47% .11 145);
+  --basil-wash: oklch(93% .04 140);
+  --on-basil: oklch(99% .01 140);
+  --copper: oklch(53% .13 50);
+  --copper-wash: oklch(94.5% .035 60);
+  --on-copper: oklch(99% .01 60);
+  --tomato: oklch(51% .17 28);
+  --tomato-wash: oklch(95% .03 28);
+  --on-tomato: oklch(99% .01 28);
+}
+
+/* Direction B, "the pass": the same colours, sans heads, filled panels, rounder corners. */
+:root[data-direction="pass"] {
+  --face-display: var(--face-text);
+  --radius-s: 6px; --radius-m: 10px;
+}
