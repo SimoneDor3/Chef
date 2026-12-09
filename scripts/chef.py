@@ -327,6 +327,8 @@ def move_checks(p, item, target):
         out.append((not blocking, "no blocking question open" + (f" ({', '.join(blocking)})" if blocking else "")))
         proposed = [d["id"] for d in p.items("D") if d.get("Status") == "proposed"]
         out.append((not proposed, "no decision waiting for the owner" + (f" ({', '.join(proposed)})" if proposed else "")))
+    elif target == "designed" and item != "mvp" and f and f.get("Screens") == "no":
+        pass  # no screens: nothing to design
     elif target == "designed":
         out.append((fields(p.read("design/system.md")).get("Status") == "approved", "design system approved"))
         mine = [s for s in p.screens() if s.get("Item") == item]
