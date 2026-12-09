@@ -2,22 +2,19 @@
 
 | Field | Value |
 |---|---|
-| Status | draft |
+| Status | approved |
 | Mockup | system.html |
 
 Redone on 2026-12-09 from the decisions, not from the current CSS: `DESIGN.md` (a kitchen, not a
 control room; ink and rules instead of boxes; basil, copper and tomato), D-004 (the factory for the
 live side, a DevOps board for the product side) and D-005 (Preact and htm, plain CSS tokens,
 hand-written SVG). The values live in `tokens.css`; `system.html` shows every element of the
-dashboard, with a theme switch and the two directions. `system-mockup.py` writes `system.html`.
+dashboard, with a theme switch. `live-build.html` shows the Live screen through a whole build. `system-mockup.py` writes `system.html`.
 
-## Directions
+## Direction
 
-- **A, Recipe book** (recommended): serif headings, rules between things, small radius, almost no
-  filled boxes. It is what the decisions describe, and it reads like the editorial diagram in the
-  factory video.
-- **B, The pass**: the same colours with sans headings, filled panels and rounder corners. More
-  like an app; closer to today's dashboard.
+**A, Recipe book**, approved by the owner on 2026-12-09: serif headings, rules between things,
+small radius, almost no filled boxes. (B, The pass, with filled panels, was turned down.)
 
 ## Colours
 
@@ -90,6 +87,7 @@ reads the activity log. Data marked sample is sample.
 
 ## Review notes
 
+- 2026-12-09: approved by the owner, direction A.
 - 2026-12-09: redone from the decisions with ui-ux-pro-max and hallmark installed. ui-ux-pro-max's
   generated system (slate and blue, a dev-tool look) contradicted the decisions, so it was used for
   its checks, not its palette. Hallmark sloplint (app scope): 0 FAIL, 0 WARN, 2 REFLEX waived on the

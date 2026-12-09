@@ -462,10 +462,6 @@ table.t td.n,table.t th.n{text-align:right;font-family:var(--face-mono)}
 .phone .pbody{padding:var(--s-4);display:grid;gap:var(--s-3)}
 .phone .agents{grid-template-columns:1fr}
 
-/* direction B: filled panels instead of rules */
-:root[data-direction="pass"] .ask,:root[data-direction="pass"] .dec{padding:var(--s-5);border:1px solid var(--rule);border-radius:var(--radius-m);background:var(--paper-2);margin-bottom:var(--s-3)}
-:root[data-direction="pass"] .next{background:var(--copper-wash)}
-:root[data-direction="pass"] .cell{background:var(--paper-2)}
 
 @media (max-width:980px){
   .page{grid-template-columns:minmax(0,1fr)}
@@ -528,11 +524,10 @@ def page():
 <div class="page">
 <aside class="toc" aria-label="Sections">
   <h2 class="h">Design system</h2>
-  <p class="muted sm">Status: draft, for the owner's review. Data marked sample is sample.</p>
+  <p class="muted sm">Status: approved. Data marked sample is sample.</p>
   <ol>{toc}</ol>
   <div class="switches">
     <div><h3 class="sub-h">Theme</h3><div class="seg-ctl" data-set="theme"><button type="button" data-val="default" aria-pressed="true">Cast iron</button><button type="button" data-val="light" aria-pressed="false">Paper</button></div></div>
-    <div><h3 class="sub-h">Direction</h3><div class="seg-ctl" data-set="direction"><button type="button" data-val="default" aria-pressed="true">A Recipe book</button><button type="button" data-val="pass" aria-pressed="false">B The pass</button></div></div>
   </div>
 </aside>
 

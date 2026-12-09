@@ -184,105 +184,104 @@ the build summary and the retro in `build/<item>/`, and no open gap.
 
 ## The dashboard
 
-A small local web app that answers the owner's three questions, each on its own screen: what
-waits on me, how the build is going, and what the product is. Each fact has one home. Titles
-come first everywhere, ids after them, muted.
+A small local web app with two sides: the **live side** shows the build as a factory at work, and
+the **product side** works like a DevOps board, with milestones, features and their items, and what
+comes next and when. Five screens answer the owner's questions: what waits on me (Inbox), how the
+build is going (Live), where every feature stands (Board), what comes next and when (Roadmap), and
+what was decided (Decisions). Each fact has one home. Titles come first everywhere, ids after them,
+muted. The design system is `product/design/system.md` in Chef's own product folder, with its
+tokens and a reference page showing every element; `live-build.html` beside it shows the Live
+screen through a whole build.
 
-A thin bar on top holds the product name, the four screens, whether the page is live, and the
-light/dark switch.
+A thin bar on top holds the product name, the five screens, the connection (live, a snapshot, or
+disconnected) and the light/dark switch.
 
-**Inbox** (the home screen) lists only what waits on the owner, each as a card with what is needed
-to answer it and the command that answers it:
+**Inbox** (the home screen) lists only what waits on the owner, each with what is needed to answer
+it and the command that answers it. The kind is named after the title, never above it:
 
 - a proposed decision, with the questions it answers (context and options), the proposal and why;
-- a plan and crew to approve, with the slices, the risks and the crew;
+- a plan and crew to approve, with the slices, the risks and the crew as a flow;
 - a point found undecided during the build, with the slice it pauses;
 - a slice that failed its checks three times, with the last report: the owner's call;
-- an item ready for its next stage.
+- an item ready for its next stage, with its checks.
 
-The next move is always right for where the item is. During a build it comes from the plan and
-the agents' log: the planner's turn, the plan to approve, the next slice and step, a fix round, or
-the summary and retro; while an agent is at work it says so, and that nothing waits on the owner.
-When the next move is not the first card, it sits above them with its reason. Below them, each
-item being built: one line with the slice, the step, how many agents work and for how long, and
-under it the item's live map. The nav badge counts only the cards.
+The next move sits on top: copper when it is the owner's, basil while agents work and nothing waits
+on the owner. It is always right for where the item is: during a build it comes from the plan and
+the agents' log (the planner's turn, the plan to approve, the next slice and step, a fix round, or
+the summary and retro). The nav badge counts only the cards.
 
-**Build** (one item being built), laid out like a CI run:
+**Live** (the build as a factory):
 
-- the build-step flow (plan, tests first, build, verify, review, done) for the current slice,
-  with how long each step took and how long the current one has run;
-- beside it, the slices of the plan: the current one on top, highlighted, with its step, how long
-  and who works on it; below it, "Up next" and "Done" (with their time) fold away;
-- who is at work now, as a live map under the step flow, full width. The Inbox shows the same
-  map (see "The live map" below);
-- problems and how they were resolved (a failure that a later event in the same slice fixed is
-  no longer shown as failing);
-- tests passing and the review round;
-- the crew and the flow between them, on one short line of small cards: each step and the roles that do it,
-  arrows between them, the way back to Build when a check fails, and the owner's two yeses (the
-  plan, the sign-off); the step under way and the agent at work are lit. Agents and models stay in
-  the crew table. On a phone it is a short list. The plan card in the Inbox shows it above the crew;
-- the timeline of this item only, and the crew table, both folded.
+- **The factory**, on top: the queue in the owner's order; the item at work, each slice of its plan
+  as a loop (tests, build, verify, review); the owner's review gate; what shipped, with the tokens
+  each item cost, oldest first; and the lessons, with a line back to the queue, because every plan
+  reads them. When the cost bars shrink, Chef is learning.
+- **The line**: the six build steps (plan, tests first, build, verify, review, done) as stations,
+  each with the crew members who work there. Chef, the orchestrator, runs above the line, with a
+  line down to each agent at work. The owner's two yeses (the plan and crew, the sign-off) sit at
+  either end as copper gates. A failed check draws the way back to Build, with the round.
+- **The handoff packet** of the agent at work: its task, what it reads, what it never reads, where
+  it writes and when it is done, so the independence of every check is visible.
+- Beside it: tests (a count, never a bar), the test guard, open problems and how they were fixed,
+  tokens by role, and the last events, newest first, sliding in.
+- Pause, step and replay over the activity log, to watch a past build again.
 
-**The live map** shows the hand-offs of the current slice and step as they happen:
+The line shows only what the log records. There are no progress bars, percentages or scores,
+because Chef knows when an agent starts and ends, not how far along it is. An agent card shows its
+role, agent, model, what it is doing and for how long; when it ends, its result and tokens. Lines
+of agents at work flow slowly; a result shows as an icon and a word as well as a colour. On a
+phone the factory becomes the list of slices and the line a list of stations. In a snapshot,
+nothing moves. For screen readers, the stations and cards are lists; the lines are decoration.
 
-- On top, Chef (the session that runs the build), with the slice and the step. It turns copper
-  when the build waits on the owner.
-- One line runs down from Chef to each agent of this step. Each agent is a small card with its
-  role, model, what it is doing and for how long. When it ends, the card shows its result
-  (pass or fail) and its tokens.
-- Each line shows what is happening: while the agent works, a dashed basil line flows slowly
-  down. When it ends, one dot runs back up to Chef, basil for a pass and tomato for a fail, and
-  the line goes still. A card arrives by rising in. When the step changes, the old cards fade out
-  and the new ones rise in.
-- Under the map are the last four events of this item, newest first, sliding in. The folded
-  timeline keeps the rest.
-- It shows only what the log records. There are no progress bars, percentages or scores, because
-  Chef knows when an agent starts and ends, not how far along it is.
-- It holds up to four cards side by side; more agents add "and N more". With no agent at work,
-  it shows Chef and the next move. On a phone, it shows the cards as a list with no lines. In a
-  snapshot, nothing moves. When the system asks for less motion, the lines stay still and the
-  result shows only as colour and an icon.
-- For screen readers, the cards are a list; the lines are decoration and hidden from them.
+**Board**: every feature by stage (the seven stages as columns), one lane per milestone, so a
+vision reads as milestones, features and their items. A card shows its title, id and one flag:
+basil while building, copper when it waits on the owner, tomato when blocked. Moving a card is a
+command, never a drag. On a phone the lanes stack, and each card names its stage.
 
-**Product**:
+**Roadmap**: Now, Next and Later in the owner's order, and a timeline by milestone with shipped,
+building, planned and forecast bars, and today marked. Dates are forecast from how long past
+builds took, never typed in; until two builds are logged, the roadmap shows the order only.
 
-- the vision's promise;
-- the stage flow: the seven stages as nodes on one line, with their counts and items;
-- every item as a row, grouped by stage, furthest along first: title, goal, and the checks left
-  before the next stage (or its build step); the MVP lists its features.
+**Item page**, from the Board or anywhere an id appears: goal, scope, acceptance criteria, its
+items (the slices of its plan), open points and decisions, and the checks before the next stage in
+plain words, each with the command that closes it.
 
-Each item has a page: goal, scope, acceptance criteria, its open points and decisions, and the
-checks before the next stage in plain words, each with the command that closes it.
+**Decisions**: open questions by topic, blocking first, each with its context and options and,
+when there is one, the proposal that answers it; then what was decided, each with its why.
 
-**Decisions**:
+**Activity**, linked from Live and the footer: everything logged, by day, filtered by kind.
 
-- open questions by topic, blocking first, each with its context and options and, when there is
-  one, the proposal that answers it;
-- what was decided, each with its why.
+Every region that loads data has four states: loading, empty (what belongs here and the command
+that fills it), error (what broke and what to do) and full.
 
-**Activity**, linked from Build and the footer: everything logged, by day, filtered by kind.
-
-Look: a kitchen, not a control room. Warm neutrals with no blue in them: cast iron when dark (the
-default), paper when light (one click away, remembered in the browser). Ink and rules instead of
-boxes, plain headings, numbers and ids in a monospace face, three weights. Basil green marks only
-what is happening now (the current stage, step and slice); what is done is ink; copper is the
-owner's move (the Inbox cards and badge); tomato red is a problem. Motion is light: screens fade
-in, cards rise in one after another, folded lists open softly, and the green dot of an agent at
-work breathes slowly. New events slide in. On the live map, the lines of agents at work flow and
-a result runs back to Chef. All of it stops when the system asks for less motion.
+Look: a kitchen, not a control room, set like a recipe book. Warm neutrals with no blue in them:
+cast iron when dark (the default), paper when light (one click away, remembered in the browser).
+Ink and rules between things instead of boxes; serif headings, the system sans for text, ids,
+commands and numbers in the system monospace, tabular; three weights; system faces only, so the
+page loads nothing. One meaning per colour: basil is only what is happening now (the current
+stage, step and slice, an agent at work); copper is only the owner's move (the next move, the
+Inbox, the gates, the badge); tomato is only a problem. Everything else, focus and emphasis
+included, is ink. Motion is state, never decoration: lines of agents at work flow, an agent at work
+breathes, events slide in, folded lists open softly; all of it stops when the system asks for less
+motion.
 
 How it is built: `chef.py` turns the product folder into one JSON state (`dashboard_state`); the
 page renders it with Preact and htm, vendored in `scripts/dashboard/vendor` (about 17 KB, MIT,
-unmodified, no build step) and inlined into the page, so it loads nothing from the network.
-`chef.py dashboard` writes a snapshot with the state inside. `chef.py serve` holds a localhost
-server (standard library) that watches the product folder and pushes changes (server-sent events);
-the page fetches `/state.json` and updates only what changed, so focus, scroll and open panels
-stay put, and only a new next move is announced. Commands record activity with `chef.py log`;
-stage moves, decisions and features log themselves. During a build every agent logs when it
-starts and when it ends (`--agent --role --model --status`); when the role is left out, it is the
-agent's role in the plan's crew, else guessed from its name the same way as the default crew. For the live map, each crew member in the state also carries its slice, step,
-result, end time and tokens. The map is plain SVG and CSS inside the page, with no new library.
+unmodified, no build step) and inlined into the page, so it loads nothing from the network. Its
+styles are plain CSS custom properties from the design system's tokens; the factory, the line and
+the charts are hand-written SVG and CSS, with no chart library. `chef.py dashboard` writes a
+snapshot with the state inside. `chef.py serve` holds a localhost server (standard library) that
+watches the product folder and pushes changes (server-sent events); the page fetches `/state.json`
+and updates only what changed, so focus, scroll and open panels stay put, and only a new next move
+is announced. Commands record activity with `chef.py log`; stage moves, decisions and features log
+themselves. During a build every agent logs when it starts and when it ends (`--agent --role
+--model --status`); when the role is left out, it is the agent's role in the plan's crew, else
+guessed from its name the same way as the default crew. For the line, each crew member in the
+state also carries its slice, step, result, end time and tokens.
+
+Milestones, the order of the backlog and forecast dates need F-011 and F-012; tokens per shipped
+item and the lessons in the factory need F-014. Until they are built, the dashboard shows the
+screens it has the data for.
 
 ## The bundle and the catalogue
 
@@ -458,7 +457,9 @@ The orchestrator refactor (v0.6), one commit per step:
 
 From here, Chef's roadmap is its own backlog in `product/` (`/chef:status`).
 
-19. Chef adopted into itself: `product/` with its vision, the MVP as shipped and the backlog.
+19. Chef adopted into itself: `product/` with its vision, the MVP as shipped and the backlog. *(done)*
+20. The dashboard redesigned from the decisions: two sides, five screens, the recipe-book look;
+    approved as a design on 2026-12-09, built through Chef's own features (F-011, F-012, F-014).
 
 ## Not in the first version
 

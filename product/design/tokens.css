@@ -68,8 +68,3 @@
   --on-tomato: oklch(99% .01 28);
 }
 
-/* Direction B, "the pass": the same colours, sans heads, filled panels, rounder corners. */
-:root[data-direction="pass"] {
-  --face-display: var(--face-text);
-  --radius-s: 6px; --radius-m: 10px;
-}
