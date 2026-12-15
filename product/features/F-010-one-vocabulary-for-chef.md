@@ -6,7 +6,7 @@
 | Size | complex |
 | Screens | no |
 | Journeys | - |
-| Decisions | D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-016, D-017, D-018, D-019, D-020, D-021, D-023, D-024, D-025, D-026, D-027 |
+| Decisions | D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-016, D-017, D-018, D-019, D-020, D-021, D-023, D-024, D-025, D-026, D-027, D-028 |
 
 ## Goal
 
@@ -52,7 +52,7 @@ By item (D-019). Chef 0.6.2 reads criteria only under this heading; F-010 rename
 
 - **AC-011** Given a new product, when `/chef:vision` creates the folder, then it has `checklists/` and no `topics.md` or `maps/`.
 - **AC-012** Given a feature in shaping, when its items are written, then they sit in an Items section of the feature file, numbered within the feature (F-010.1), each with its own acceptance criteria.
-- **AC-013** Given a build plan, when the planner proposes splitting an item, then the plan shows the split with the same acceptance criteria, and the owner's yes on the plan approves it; a change to acceptance criteria becomes an open question.
+- **AC-013** Given a build plan, when the planner proposes splitting an item, then the plan shows the split with the same acceptance criteria, and the owner's yes on the plan approves it; a change to acceptance criteria becomes an open question, the feature stays at building and only that item pauses.
 - **AC-014** Given a product being explored, when a term of its own is agreed, then it is written to `PRODUCT-GLOSSARY.md` at the product's root, with a `GLOSSARY-MAP.md` pointing to it.
 
 ### F-010.5 Moving old products over
