@@ -16,7 +16,9 @@ Every session starts with /chef:start, which looks at the repository, recommends
 - In: detect, scan, deps, settings, init (and --keep), adopt; /chef:start and its three options.
 - Out: hosting, team accounts.
 
-## Acceptance criteria
+## Items
+
+### F-001.1 Start a session: new, adopt or continue
 
 - **AC-001** Given a repository with no product folder and no code, when `chef.py detect` runs, then it answers `new`. Verified by `tests/`.
 - **AC-002** Given source files and no product folder, when `detect` runs, then it answers `adopt`; given a product folder, `continue`. Verified by `tests/`.

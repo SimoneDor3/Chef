@@ -16,7 +16,9 @@ The Product screen as a board (stages as columns, milestones as lanes) and a Now
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### F-012.1 Board and timeline
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

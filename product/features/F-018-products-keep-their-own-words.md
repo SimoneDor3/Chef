@@ -16,7 +16,9 @@ chef.py check warns when a product's docs use a word its PRODUCT-GLOSSARY.md lis
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### F-018.1 Products keep their own words
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

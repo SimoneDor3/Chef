@@ -16,7 +16,9 @@ The live dashboard drawn as one system: the queue, each slice as a loop, the own
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### F-014.1 Factory view of the live dashboard
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

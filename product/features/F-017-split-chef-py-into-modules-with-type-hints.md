@@ -16,7 +16,9 @@ chef.py split into a few standard-library modules (stages, dashboard, server, bu
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### F-017.1 Split chef.py into modules, with type hints
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

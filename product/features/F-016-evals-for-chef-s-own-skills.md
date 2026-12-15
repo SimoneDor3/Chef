@@ -16,7 +16,9 @@ A small eval per Chef skill, so a change to a skill or agent is measured before 
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### F-016.1 Evals for Chef's own skills
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

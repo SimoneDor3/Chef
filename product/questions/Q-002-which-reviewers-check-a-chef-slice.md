@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | dropped |
-| Topic | stack |
+| Milestone | mvp |
 | Blocking | no |
 | Raised | 2026-12-09 |
 | Answered by | - |

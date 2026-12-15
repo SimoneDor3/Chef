@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | decided |
-| Topic | vocabulary |
+| Milestone | mvp |
 | Blocking | yes |
 | Raised | 2026-12-09 |
 | Answered by | D-007 |

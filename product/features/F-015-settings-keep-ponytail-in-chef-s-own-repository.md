@@ -16,7 +16,9 @@ chef.py settings removes a separate Ponytail declaration because Chef brings it;
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### F-015.1 Settings keep Ponytail in Chef's own repository
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | draft |
-| Item | F-014 |
+| Feature | F-014 |
 | Journeys | - |
 | Mockup | live-build.html (from live-build-mockup.py) |
 

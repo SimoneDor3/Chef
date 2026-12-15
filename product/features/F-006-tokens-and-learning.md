@@ -16,7 +16,9 @@ Every agent's tokens are logged; each build ends with a retro of facts and lesso
 - In: --tokens on log, chef.py cost, retro, lesson (and --about chef), lessons.md read by every plan.
 - Out: automatic changes to Chef's own rules.
 
-## Acceptance criteria
+## Items
+
+### F-006.1 Tokens and learning
 
 - **AC-001** Given agents logged with tokens, when `chef.py cost` runs, then it shows tokens by role, slice, agent and model. Verified by `tests/`.
 - **AC-002** When `chef.py retro` runs at DONE, then `build/<item>/retro.md` holds what each checker caught, gaps, rounds, tokens and trials. Verified by `tests/`.

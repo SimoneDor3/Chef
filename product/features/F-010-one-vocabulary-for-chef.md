@@ -23,7 +23,7 @@ against it, so the owner reads one word for each thing and Chef stores the same 
 - Out: milestones other than the MVP, releases and the backlog (F-011 Milestones); the board and timeline
   (F-012); splitting `chef.py` into modules (F-017); the word check for products (F-018).
 
-## Acceptance criteria
+## Items
 
 By item (D-019). Chef 0.6.2 reads criteria only under this heading; F-010 renames it to Items.
 

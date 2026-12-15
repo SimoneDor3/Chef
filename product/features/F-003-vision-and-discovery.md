@@ -16,7 +16,9 @@ The owner settles the vision and every point an item needs, one question at a ti
 - In: /chef:vision, /chef:discover, topics, questions, decisions, the discovery map, gap.
 - Out: deciding scope during build.
 
-## Acceptance criteria
+## Items
+
+### F-003.1 Vision and discovery
 
 - **AC-001** Given the MVP or a complex feature with an open point in its map, when scope is approved, then `chef.py stage` refuses. Verified by `tests/`.
 - **AC-002** Given a proposed decision, then a question is decided only once the owner accepts a decision that lists it under Answers. Verified by `tests/`.

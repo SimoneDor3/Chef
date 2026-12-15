@@ -3,11 +3,10 @@
 | Field | Value |
 |---|---|
 | Status | decided |
-| Topic | gaps |
+| Feature | F-010 |
 | Blocking | yes |
 | Raised | 2026-12-09 |
 | Answered by | D-023 |
-| Item | F-010 |
 | Found in | building |
 
 ## Context
