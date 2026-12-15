@@ -271,6 +271,7 @@ class ChefTest(unittest.TestCase):
         path.write_text(path.read_text().replace("Payments (Q-001)", f"Payments ({did})"))
         self.assertEqual(self.cmd("stage", "mvp", "settled")[0], 0)
         path.unlink()
+        self.set_stage("mvp", "shaping")
         code, out = self.cmd("stage", "mvp", "settled")
         self.assertEqual(code, 1)
         self.assertIn("checklists/mvp.md", out)

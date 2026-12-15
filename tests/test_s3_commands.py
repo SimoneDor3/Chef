@@ -328,7 +328,7 @@ class TestHelp(Base):
         for item in ("later", "F-099", "mvp2"):
             code, out = self.cmd("checklist", item)
             self.assertNotEqual(code, 0, item)
-        self.assertEqual(list((self.root / "checklists").glob("*.md")), [])
+        self.assertEqual([f.name for f in (self.root / "checklists").glob("*.md") if f.name != "README.md"], [])
 
     def test_ac_009_old_flags_are_refused(self):
         fid = self.ok("add-feature", "--title", "Export", "--label", "later")

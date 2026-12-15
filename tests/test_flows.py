@@ -599,7 +599,7 @@ class FlowTest(unittest.TestCase):
         self.criteria(fid)
         set_screens(next((self.root / "features").glob(f"{fid}*.md")), "no")
         self.ok("stage", fid, "settled")
-        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
+        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], f"/chef:approve {fid}")   # AC-006: no design for Screens: no
         self.assertEqual(self.cmd("check")[0], 0)
         self.assertIn("adopted", chef.render_dashboard(chef.Product(self.dir)))
 
