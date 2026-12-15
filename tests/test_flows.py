@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import chef  # noqa: E402
-from test_chef import fill_sections, run  # noqa: E402
+from test_chef import fill_sections, run, screen_text, set_criteria  # noqa: E402
 
 
 class FlowTest(unittest.TestCase):
@@ -48,12 +48,16 @@ class FlowTest(unittest.TestCase):
     def detect(self):
         return self.cmd("detect", "--project", str(self.project))[1].splitlines()[0]
 
+    def set_stage(self, item, stage):
+        meta = json.loads((self.root / "product.json").read_text())
+        meta["stages"][item] = stage
+        (self.root / "product.json").write_text(json.dumps(meta))
+
     def events(self):
         return [json.loads(x) for x in (self.root / "activity.jsonl").read_text().splitlines()]
 
     def criteria(self, fid, text="Given a user, when they act, then it works."):
-        path = next((self.root / "features").glob(f"{fid}*.md"))
-        path.write_text(path.read_text().replace("Given ..., when ..., then ....", text))
+        set_criteria(next((self.root / "features").glob(f"{fid}*.md")), fid, text)
 
     # -------------------------------------------------------------- detect and scan
     def test_detect_new_adopt_continue(self):
@@ -180,7 +184,7 @@ class FlowTest(unittest.TestCase):
                 "--slice", "2/4", "--round", "2", "--tests", "9/9")
         s = chef.dashboard_state(chef.Product(self.dir))
         self.assertFalse(s["served"])
-        self.assertIn("Scope locked", [st["label"] for st in s["board"]])
+        self.assertEqual([st["stage"] for st in s["board"]], chef.STAGES)
         self.assertEqual(s["board"][0]["hint"], "captured, not explored yet")
         self.assertEqual(s["activity"][0]["text"], "Reviewing slice 2")
         build = s["builds"][0]
@@ -204,7 +208,7 @@ class FlowTest(unittest.TestCase):
         self.approve_plan(fid)
         plan = self.root / "build" / fid / "plan.md"
         slices = "1. **S0.1 Skeleton** - repo and CI\n2. S0.2: Login form\n   - nested note\n- `S0.3` Session cookie\n\n"
-        plan.write_text(re.sub(r"TODO: small slices.*?(?=## Risks)", slices, plan.read_text(), flags=re.S))
+        plan.write_text(re.sub(r"## Items\n.*?(?=## Risks)", lambda m: "## Items\n\n" + slices, plan.read_text(), flags=re.S))
         self.ok("log", "Building S0.2", "--kind", "build", "--item", fid, "--phase", "BUILD", "--slice", "S0.2")
         s = chef.dashboard_state(chef.Product(self.dir))
         build = s["builds"][0]
@@ -216,9 +220,9 @@ class FlowTest(unittest.TestCase):
 
     def test_dashboard_inbox_holds_only_the_owners_moves(self):
         self.ok("init", "--name", "Sample App")
-        q = self.ok("add-question", "--topic", "stack", "--title", "Which language?", "--blocking",
+        q = self.ok("add-question", "--milestone", "mvp", "--title", "Which language?", "--blocking",
                     "--options", "- Python\n- Go")
-        self.ok("add-question", "--topic", "stack", "--title", "Which host?")           # Chef's work, not the owner's
+        self.ok("add-question", "--milestone", "mvp", "--title", "Which host?")           # Chef's work, not the owner's
         d = self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--why", "We know it.", "--answers", q)
         fid = self.ok("add-feature", "--title", "Export", "--label", "later")
         meta = json.loads((self.root / "product.json").read_text())
@@ -232,7 +236,7 @@ class FlowTest(unittest.TestCase):
         decisions = [c for c in s["inbox"] if c["kind"] == "decision"]
         self.assertEqual([c["id"] for c in decisions], [d])                  # one card; the open question is not one
         card = decisions[0]
-        self.assertEqual((card["why"], card["command"]), ("We know it.", "/chef:discover stack"))
+        self.assertEqual((card["why"], card["command"]), ("We know it.", "/chef:discover mvp"))
         self.assertEqual(card["questions"][0]["options"], ["Python", "Go"])  # the options sit with the proposal
         problem = s["builds"][0]["problems"][0]
         self.assertEqual(problem["fixed"], "Fixed the test")                 # a fixed failure is no longer an alarm
@@ -340,24 +344,24 @@ class FlowTest(unittest.TestCase):
         self.ok("init", "--name", "Sample App")
         fill_sections(self.root / "vision.md")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:discover mvp")
-        self.ok("stage", "mvp", "discovering")
+        self.ok("stage", "mvp", "exploring")
+        self.set_stage("mvp", "shaping")
         fill_sections(self.root / "mvp.md")
-        q = self.ok("add-question", "--topic", "stack", "--title", "Which language?", "--blocking")
+        q = self.ok("add-question", "--milestone", "mvp", "--title", "Which language?", "--blocking")
         d = self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q, "--accepted")
-        self.ok("topic", "stack", "covered")
         self.criteria(self.ok("add-feature", "--title", "Sign in", "--label", "MVP", "--goal", "Get in."))
         (self.root / "toolset.json").write_text('{"stack": ["python"]}')
-        self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:discover mvp")   # no map yet
+        self.assertNotEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:approve mvp")   # no checklist yet
         self.ok("map", "mvp")
-        with (self.root / "maps" / "mvp.md").open("a") as fh:
+        with (self.root / "checklists" / "mvp.md").open("a") as fh:
             fh.write(f"- [x] Language ({d})\n- [-] Offline mode (later)\n")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:approve mvp")
-        self.ok("stage", "mvp", "scoped")
+        self.ok("stage", "mvp", "settled")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
         system = self.root / "design" / "system.md"
         system.write_text("# Design system\n\n| Field | Value |\n|---|---|\n| Status | approved |\n")
         self.ok("stage", "mvp", "designing")
-        (self.root / "design" / "home.md").write_text("# Home\n\n| Field | Value |\n|---|---|\n| Item | mvp |\n| Status | approved |\n")
+        (self.root / "design" / "home.md").write_text(screen_text("mvp"))
         self.ok("stage", "mvp", "designed")
         self.ok("stage", "mvp", "building")
         self.assertEqual(self.cmd("stage", "mvp", "shipped")[0], 1)            # no build summary yet
@@ -389,7 +393,7 @@ class FlowTest(unittest.TestCase):
         self.assertNotIn("UI reviewer", path.read_text())                                   # no screens, no UI reviewer
         path.unlink()
         (self.root / "design").mkdir(exist_ok=True)
-        (self.root / "design" / "export.md").write_text(f"# Export\n\n| Field | Value |\n|---|---|\n| Item | {fid} |\n| Status | approved |\n")
+        (self.root / "design" / "export.md").write_text(screen_text(fid, name="Export"))
         self.ok("plan", fid)
         self.assertIn("| UI reviewer | chef:a11y-architect | - |", path.read_text())            # the item has screens
         self.assertEqual(self.cmd("plan", fid, "--approve")[0], 1)                          # no model chosen yet
@@ -415,7 +419,7 @@ class FlowTest(unittest.TestCase):
         (self.root / "product.json").write_text(json.dumps(meta))
         self.ok("plan", fid)
         plan = self.root / "build" / fid / "plan.md"
-        plan.write_text(plan.read_text().replace("TODO: small slices", "- S1 Export button - adds export()\n- S2 CSV file - the file\n\nsmall slices"))
+        plan.write_text(plan.read_text().replace("## Items\n", "## Items\n\n- S1 Export button - adds export()\n- S2 CSV file - the file\n", 1))
         self.assertIn("not approved yet", self.cmd("task", fid, "--slice", "S1", "--role", "Tester")[1])
         self.ok("task", fid, "--role", "Planner")                                   # the planner works before the yes
         self.approve_plan(fid)
@@ -431,7 +435,8 @@ class FlowTest(unittest.TestCase):
         self.assertIn(f"Write `product/build/{fid}/reports/S1-tester.md`", text)
         e = self.events()[-1]
         self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["slice"]), ("TESTS", "Tester", "chef:tester", "working", "S1"))
-        self.assertIn("S1", json.loads((self.root / "build" / fid / "slices.json").read_text()))
+        self.assertIn("S1", json.loads((self.root / "build" / fid / "items.json").read_text()))
+        self.assertFalse((self.root / "build" / fid / "slices.json").exists())
         self.ok("task", fid, "--slice", "S1", "--role", "Builder", "--round", "2", "--input", "product/build/x.md")
         text = (self.root / "build" / fid / "tasks" / "S1-builder-r2.md").read_text()
         self.assertIn("Never edit, add or delete a test file", text)
@@ -454,7 +459,7 @@ class FlowTest(unittest.TestCase):
         (self.root / "product.json").write_text(json.dumps(meta))
         self.ok("plan", fid)
         plan = self.root / "build" / fid / "plan.md"
-        plan.write_text(plan.read_text().replace("TODO: small slices", "- S1 Export - adds export()\n\nsmall slices"))
+        plan.write_text(plan.read_text().replace("## Items\n", "## Items\n\n- S1 Export - adds export()\n", 1))
         self.approve_plan(fid)
         self.assertIn("| QA | chef:qa |", plan.read_text())                              # QA is in every crew
         self.ok("task", fid, "--slice", "S1", "--role", "Tester")
@@ -550,7 +555,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(move(), (("the planner writes the plan and picks the crew", True), []))
         self.approve_plan("mvp")
         plan = self.root / "build" / "mvp" / "plan.md"
-        plan.write_text(plan.read_text().replace("## Slices\n", "## Slices\n\n- S1 Sign in - a link\n- S2 List - items\n", 1))
+        plan.write_text(plan.read_text().replace("## Items\n", "## Items\n\n- S1 Sign in - a link\n- S2 List - items\n", 1))
         self.assertEqual(move()[0], ("start slice S1: the tester writes its failing tests", True))
         b = ("--kind", "build", "--item", "mvp", "--slice", "S1")
         self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "working")
@@ -588,9 +593,10 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(p.meta["adopted"]["reason"], "existing code")
         self.assertEqual(chef.next_move(p)[0], f"/chef:discover {fid}")
         self.assertEqual(self.cmd("adopt", "--reason", "again")[0], 1)          # only once
-        self.ok("stage", fid, "discovering")
+        self.ok("stage", fid, "exploring")
+        self.set_stage(fid, "shaping")
         self.criteria(fid)
-        self.ok("stage", fid, "scoped")
+        self.ok("stage", fid, "settled")
         self.assertEqual(chef.next_move(chef.Product(self.dir))[0], "/chef:design system")
         self.assertEqual(self.cmd("check")[0], 0)
         self.assertIn("adopted", chef.render_dashboard(chef.Product(self.dir)))
@@ -598,13 +604,13 @@ class FlowTest(unittest.TestCase):
     def test_journey_continue_names_the_next_move(self):
         self.ok("init", "--name", "Sample App")
         fill_sections(self.root / "vision.md")
-        self.ok("stage", "mvp", "discovering")
-        q = self.ok("add-question", "--topic", "stack", "--title", "Which language?")
+        self.ok("stage", "mvp", "exploring")
+        q = self.ok("add-question", "--milestone", "mvp", "--title", "Which language?")
         self.ok("add-decision", "--title", "Python", "--decision", "Python.", "--answers", q)
         self.assertEqual(self.detect(), "continue")
         out = self.ok("status")
         self.assertIn("waiting on you: D-001", out)
-        self.assertIn("next: /chef:discover stack", out)
+        self.assertIn("next: /chef:discover mvp", out)
 
 
 if __name__ == "__main__":
