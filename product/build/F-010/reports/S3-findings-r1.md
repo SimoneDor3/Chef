@@ -18,3 +18,6 @@ Round 1 findings of S3 to fix, gathered by the orchestrator. All in scripts/chef
 
 Known slip, not a finding: the plan says `plan --approve` settles; AC-005 and the code use `stage`.
 Not in this slice: dashboard labels and "slice"/"gap" wording (S6).
+
+Note on 3: the tester found no command that reaches it today (`next` picks the MVP first). Make the
+branch right if it stays, or remove it if it can never run; the guard test stays.
