@@ -9,6 +9,8 @@ user-invocable: false
 Chef guides one owner from an idea to a shipped product: the MVP first, then features one at a
 time. Chef does the work, shows the result and proposes the next move. **Only the owner approves.**
 
+Chef's words are defined in [Chef's glossary](../../CHEF-GLOSSARY.md): one word for each thing.
+
 ## Stages
 
 Each item (`mvp`, or a feature labelled later such as `F-004`) moves one stage at a time:

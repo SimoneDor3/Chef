@@ -1,7 +1,5 @@
 Result: pass
-- tests/test_glossary.py: 10 tests, AC-001 (6) and AC-002 (4); all fail for the right reason.
-- AC-001: `AssertionError: CHEF-GLOSSARY.md is missing at the repository root` (6 tests).
-- AC-002: `GLOSSARY-MAP.md is missing at the repository root`; DESIGN.md and skills/chef/SKILL.md lack `CHEF-GLOSSARY.md`; DESIGN.md lacks `exploring`.
-- Terms tested (D-011): milestone, feature, item, task, release, backlog, stage, checklist, open question, decision, product, vision, MVP, idea, bug, question, lesson, review, acceptance criteria, design system, screen, journey, dashboard, session. Heading match is case-insensitive.
-- Format tested: exactly one `_Avoid_:` line, last in the section, 1-2 sentences before it. milestone/release/backlog contain "coming with F-011". slice, map, gap, topic appear under some `_Avoid_`; item avoids slice, checklist avoids map, open question avoids gap.
-- Not tested (no criterion): "the MVP/later label" and "size" as terms; DESIGN.md dropping old stage words (S6 drift test covers it).
+
+- tests/test_glossary.py: 18 tests, all pass (AC-001, AC-002). 8 added in VERIFY (class GlossaryEdgeTest): duplicate headings, empty `_Avoid_` entries (`a,,b`), `_Avoid_` word that is also a term, "coming with F-011" only on milestone/release/backlog, exact `_Avoid_:` line form, links in GLOSSARY-MAP.md, DESIGN.md and skills/chef/SKILL.md resolve to a file, no `discovering`/`scoped` in DESIGN.md.
+- Full suite: 92 run, 9 fail. All 9 fail before the slice too (same names, lessons.md:17): test_dashboard_escapes_and_shows_next_move, test_dashboard_has_a_theme_switch, test_every_chef_py_command_named_in_skills_and_design_exists, test_ten_commands_plus_the_shared_rules_skill, test_the_builder_never_edits_a_test, test_deps_reports_missing, test_deps_names_the_fallback, test_each_task_gets_a_packet_for_one_fresh_agent, test_skills_reports_curated_and_unknown_ecc_names. Nothing new fails.
+- Note, not a failure: CHEF-GLOSSARY.md has a bare `_Avoid_:` line (no words) for 22 terms that replace nothing. The packet interface shows `_Avoid_: word, word`. S6's drift test must accept an empty list. My tests accept it.

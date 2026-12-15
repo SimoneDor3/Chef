@@ -1,6 +1,8 @@
 {
   "S1": {
     "base": "5d2724d76c5b12eefbf92702537ca88ca7d23cdf",
-    "started": "2026-12-15"
+    "started": "2026-12-15",
+    "tests_locked": "42d38e72ba5953cb486584d73f5d4ecceafcfa2b",
+    "guarded": "42d38e72ba5953cb486584d73f5d4ecceafcfa2b"
   }
 }

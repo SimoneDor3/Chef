@@ -1,0 +1,12 @@
+Result: pass
+- Files changed: CHEF-GLOSSARY.md (new), GLOSSARY-MAP.md (new), DESIGN.md, skills/chef/SKILL.md (one line linking the glossary).
+- `python -m unittest tests.test_glossary`: 10/10 passed.
+- `python -m unittest discover -s tests`: 75/84 passed. The 9 left are the same 9 that failed before any change (lessons.md, Windows): test_dashboard_escapes_and_shows_next_move, test_dashboard_has_a_theme_switch, test_every_chef_py_command_named_in_skills_and_design_exists, test_ten_commands_plus_the_shared_rules_skill, test_the_builder_never_edits_a_test, test_deps_reports_missing, test_deps_names_the_fallback, test_each_task_gets_a_packet_for_one_fresh_agent, test_skills_reports_curated_and_unknown_ecc_names.
+- With `PYTHONUTF8=1`: 79/84; test_every_chef_py_command_named_in_skills_and_design_exists passes there, because DESIGN.md roadmap step 21 names `checklist`, `add-term` and `move-over` as planned. Marking step 21 done before those commands exist breaks it.
+- CHEF-GLOSSARY.md: `_Avoid_:` is empty for terms that replace no word (D-011 "unchanged"). S6: read the line with `[ \t]*`, not `\s*`, or on the whole file an empty line captures the next heading.
+- CHEF-GLOSSARY.md: avoided words are singular (slice, map, topic, gap); S6 decides whether plurals count. Stage also avoids discovering, scoped, scope locked, design locked (the old values and dashboard labels).
+- CHEF-GLOSSARY.md: Label and Size are included because D-011 lists them; no test covers them.
+- Review, DESIGN.md "Tasks and handoff packets" and "Learning": writes `--item F-004.1` for `--slice S1` and `--feature F-004` for `--item F-004`. This follows D-011 and D-019, but the plan does not name these flags for any slice.
+- Review, DESIGN.md "The flow": reopening `settled` goes back to `shaping`, from the one-step-back rule.
+- Review, DESIGN.md "The crew gate": a change to acceptance criteria "is an open question" (AC-013). D-014 adds that it sends the feature back to exploring, while DESIGN.md keeps a feature at `building` for questions found during build; S4 should settle which applies.
+- DESIGN.md now describes behaviour that S2 to S6 build; skills/chef/SKILL.md keeps the old words apart from the link, until S3 and S6.

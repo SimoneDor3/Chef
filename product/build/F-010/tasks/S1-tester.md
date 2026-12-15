@@ -7,7 +7,7 @@
 | Role | Tester |
 | Agent | chef:tester |
 | Model | sonnet |
-| Step | TESTS |
+| Step | VERIFY |
 | Round | 1 |
 | Report | product\build\F-010\reports\S1-tester.md |
 
@@ -17,7 +17,7 @@
 
 ## What to do
 
-Write tests that fail until this slice works, from the acceptance criteria and the screens only: at least one per criterion, named after its AC id, against the interface the plan names. Run them: each must fail for the right reason. Use the stack's test tools.
+Run every test. Then add tests for the awkward cases the acceptance criteria allow: empty, wrong, too much, twice, at once, without access. Report every failure.
 
 ## Read
 

@@ -3,6 +3,9 @@
 Status: **approved by the owner on 2026-11-17**; the orchestrator refactor approved on 2026-12-06.
 Being built; see the roadmap at the end.
 
+Every word here is the one in [Chef's glossary](CHEF-GLOSSARY.md), used alike in commands, stored
+files, docs, agents and the dashboard. A unit test keeps the words it replaces from coming back.
+
 ## What Chef is
 
 Chef guides one person, working with Claude Code, from a product idea to a shipped and
@@ -21,7 +24,7 @@ each task to the right cook and has the dish tasted by someone who did not cook 
    live on the owner's machine (localhost only), updating the moment any product file or activity
    changes; `chef.py dashboard` writes the same page as a static snapshot. Never hosted anywhere.
 4. **MVP first, then feature by feature.** Incremental work only starts once a base exists.
-5. **Hard stop before code.** No product code until the MVP's scope and design are approved.
+5. **Hard stop before code.** No product code until the MVP is settled and its design approved.
    Every other step can warn instead of block.
 6. **Precise.** Each agent gets one task and only the files and facts it needs (a handoff packet),
    never the whole conversation.
@@ -50,7 +53,7 @@ manifest outside it mean `adopt`; otherwise `new`.
 
 The existing code is the MVP, already shipped. Chef reads it, drafts, and the owner corrects:
 
-1. Map the code (`codebase-onboarding`, or codegraph when installed). `chef.py scan` lists the stack
+1. Read the code (`codebase-onboarding`, or codegraph when installed). `chef.py scan` lists the stack
    it can see from manifest files.
 2. Draft `vision.md` from the README, docs and code, section by section, owner correcting.
 3. Write `toolset.json` from the stack, and propose missing skills (see Skills).
@@ -63,55 +66,76 @@ The existing code is the MVP, already shipped. Chef reads it, drafts, and the ow
 From there every change goes through the normal feature flow. A product folder that already holds
 older notes is initialised with `init --keep`: Chef adds only the files that are missing.
 
+## Moving an old product folder over
+
+A product folder written by an earlier Chef uses older words. Until it is moved, every command but
+`/chef:start` stops and says to run it. `/chef:start` lists every change (`chef.py move-over`) and
+applies them in one commit only on the owner's yes (`chef.py move-over --yes`), then runs `check`:
+
+- stages take their new names, and the old folders and files become `checklists/`;
+- each `### F-NNN.n` section stays an item; a feature with a flat list of acceptance criteria gets
+  one item holding them all; a running build keeps its ids;
+- a question that names a feature keeps it, every other one goes to the MVP. `next` then proposes a
+  short interview that sorts those: stays in the MVP, goes to a feature, or dropped.
+
+Session notes, the activity log and past build reports stay as written.
+
 ## The flow
 
 ```
 /chef:start [new | adopt | continue]
 /chef:vision <brief>
-   └─▶ /chef:discover mvp ─▶ topics labelled MVP or later ─▶ /chef:discover <topic> ...
-          └─▶ /chef:approve mvp            (scope locked: features with acceptance criteria)
+   └─▶ /chef:explore mvp ─▶ /chef:shape mvp     (features labelled MVP or later, cut into items)
+          └─▶ /chef:approve mvp            (settled: every item has acceptance criteria)
                  └─▶ /chef:design system ─▶ /chef:design mvp
-                        └─▶ /chef:approve mvp        (design locked)
-                               └─▶ /chef:build mvp   (plan ▶ your yes ▶ build loop, slice by slice)
+                        └─▶ /chef:approve mvp        (designed)
+                               └─▶ /chef:build mvp   (plan ▶ your yes ▶ build loop, item by item)
                                       └─▶ shipped. From here, feature by feature:
-/chef:idea <text> ─▶ /chef:discover <feature> ─▶ approve ─▶ design ─▶ approve ─▶ build ─▶ shipped
+/chef:idea <text> ─▶ /chef:explore <feature> ─▶ shape ─▶ approve ─▶ design ─▶ approve ─▶ build ─▶ shipped
+                                                        (no screens: approve ─▶ build)
 /chef:bug <text>  ─▶ build (unless the fix changes a decided behaviour: then it becomes an idea)
-during a build, an undecided point ─▶ chef.py gap ─▶ /chef:discover <item> ─▶ the slice resumes
+during a build, an open question ─▶ /chef:explore <feature> ─▶ the paused item resumes
 ```
 
-Each item (the MVP or a feature) moves through these stages, one step per approval:
+The MVP (the first milestone, id `mvp`) and each feature move through these stages:
 
-`idea → discovering → scoped → designing → designed → building → shipped`
+`idea → exploring → shaping → settled → designing → designed → building → shipped`
 
-Starting `/chef:discover`, `/chef:design` or `/chef:build` on an item moves it into the working
-stage (`discovering`, `designing`, `building`); the owner running the command is the approval.
-`/chef:approve` makes the other moves (`scoped`, `designed`, `shipped`). Every move is checked by
-`chef.py` and refused, with the reason, if something required is missing. Features labelled MVP
-travel with the MVP and have no stage of their own.
+Starting `/chef:explore`, `/chef:shape`, `/chef:design` or `/chef:build` moves the MVP or a feature
+into the working stage (`exploring`, `shaping`, `designing`, `building`); the owner running the
+command is the approval. `/chef:approve` makes the other moves (`settled`, `designed`, `shipped`).
+Every move is checked by `chef.py` and refused, with the reason, if something required is missing.
+Features labelled MVP travel with the MVP and have no stage of their own.
 
-A locked stage can be reopened, one step back, with a reason: `chef.py reopen <item> --reason "..."`
-moves `scoped` back to `discovering`, `designed` to `designing`, `shipped` to `building`. Only on
-the owner's word.
+A feature with no screens (`Screens: no`) skips design: on the owner's approval it goes from
+`settled` to `building`, and the dashboard shows designing and designed as not needed.
+
+An approved stage can be reopened, one step back, with a reason:
+`chef.py reopen <milestone | feature> --reason "..."` moves `settled` back to `shaping`, `designed`
+to `designing`, `shipped` to `building`. Only on the owner's word.
 
 Anything labelled **later** is parked with its notes, never lost, and does not block the MVP.
 An idea the owner turns down is dropped: it leaves the stages but its file and id stay.
 
 ## Commands
 
-All commands accept a target: `mvp`, a feature, or (for discover) a topic.
+Commands take `<milestone | feature>`: a feature, or `mvp`, the only milestone until F-011.
 
 | Command | Does |
 |---|---|
 | `/chef:start [new \| adopt \| continue]` | Starts every session: detects the situation, recommends an option, runs it |
 | `/chef:vision <brief>` | Starts a product: writes the vision, creates the product folder and the first dashboard, checks dependencies |
-| `/chef:discover <mvp \| feature \| topic>` | A conversation, one question at a time with options and a recommendation; records decisions and labels everything MVP or later |
-| `/chef:approve <mvp \| feature>` | Shows a recap, asks yes or no, and moves the item one stage on. Refuses if something required is missing, and says what |
-| `/chef:design <system \| mvp \| feature>` | Design system first, then screens per journey; reviewed in the browser |
-| `/chef:build <mvp \| feature>` | Runs the build loop below |
-| `/chef:idea <text>` | Inbox: captures an idea or change request and helps decide whether it is worth a discovery |
+| `/chef:explore <milestone \| feature>` | An interview, one question at a time with options and a recommendation, that finds every problem and edge case; records decisions and the checklist |
+| `/chef:shape <milestone \| feature>` | Cuts it into items with acceptance criteria, and records whether it has screens. Refused while the checklist has an open point, and lists them |
+| `/chef:approve <milestone \| feature>` | Shows a recap, asks yes or no, and moves it one stage on. Refuses if something required is missing, and says what |
+| `/chef:design <system \| milestone \| feature>` | Design system first, then screens per journey; reviewed in the browser |
+| `/chef:build <milestone \| feature>` | Runs the build loop below |
+| `/chef:idea <text>` | Inbox: captures an idea or change request and helps decide: explore now, park or drop. Exploring starts only on the owner's yes |
 | `/chef:bug <text>` | Short path from a bug to a fix |
 | `/chef:status` | Where things stand, what waits on the owner, the suggested next move; opens the live dashboard |
 | `/chef:skills` | Checks the skills the product needs, proposes missing ones, installs only on the owner's yes |
+
+`/chef:discover` stays for one release as a signpost: it says it is now `/chef:explore` and runs it.
 
 The conversation is the main interface: commands are shortcuts to start or resume. Every step
 ends by naming the next one.
@@ -125,62 +149,74 @@ Plain markdown, small files, versioned in the product's own repository.
 | `product.json` | name, and the stage of the MVP and of each feature |
 | `vision.md` | problem, people, promise, experience, non-goals, constraints, success |
 | `mvp.md` | the MVP: goal, what is in, what is out, how we know it works |
-| `topics.md` | areas to discuss, each labelled MVP or later, with status |
-| `questions/Q-001-*.md` | one open point each |
+| `questions/Q-001-*.md` | one question each, tied to its `Milestone:` or `Feature:` |
 | `decisions/D-001-*.md` | one answer each; accepted decisions are never edited, only superseded |
-| `features/F-001-*.md` | goal, scope, acceptance criteria, label, size (`small` or `complex`), stage |
-| `maps/<item>.md` | the discovery map: every point the item needs settled, open or settled |
+| `features/F-001-*.md` | goal, scope, items with their acceptance criteria, label, size (`small` or `complex`), whether it has screens |
+| `checklists/<mvp \| F-001>.md` | every point the MVP or a feature needs settled: open, settled or out |
 | `toolset.json` | the stack, its test and run commands, and the catalogue entries chosen for it |
 | `lessons.md` | what past builds taught, read by every plan |
-| `design/` | the design system and one file per screen, linked to its mockup |
-| `build/F-001/` | the plan (slices, risks, the crew), one handoff packet per task, reports, summary, retro |
+| `design/` | the design system and one file per screen, tied to its `Milestone:` or `Feature:` and linked to its mockup |
+| `build/F-001/` | the plan (items, risks, the crew), one handoff packet per task, reports, summary, retro |
 | `sessions/` | a few lines per working session, so the next one can resume |
 | `activity.jsonl` | what Chef is doing, one line per event; feeds the live dashboard; not committed |
 | `dashboard.html` | generated; never edited; not committed |
 
-IDs (`Q-`, `D-`, `F-` plus three digits) never change and are never reused.
+IDs (`Q-`, `D-`, `F-` plus three digits) never change and are never reused. Items are numbered
+within their feature: `F-001.1`, `F-001.2`.
 
-## Discovery
+A product's own words live in `PRODUCT-GLOSSARY.md` at the root of its repository, beside a
+`GLOSSARY-MAP.md` that points other skills to it.
 
-`/chef:discover mvp` always comes first after the vision. It settles the MVP's goal, its
-must-have features, what is out, and how success is measured. Every topic it surfaces is labelled
-MVP or later; MVP topics are then discussed one by one. **The tech stack is a required MVP
-topic**: its decision produces `toolset.json`, which the Build loop uses. At that point Chef tells the
+## Exploring and shaping
+
+`/chef:explore mvp` always comes first after the vision. It settles the MVP's goal, its
+must-have features, what is out, and how success is measured. Every feature it surfaces is labelled
+MVP or later. **The tech stack is a required point of the MVP's checklist**: its decision produces
+`toolset.json`, which the build loop uses. At that point Chef tells the
 owner, in plain words, what the catalogue can add for this stack (ECC's reviewers, pattern and test
 skills for the language and framework, and the rest below), and installs only on their yes.
 
-`/chef:discover mvp` opens with a few forcing questions before any feature talk: who exactly has the
+`/chef:explore mvp` opens with a few forcing questions before any feature talk: who exactly has the
 problem, what they do today, the narrowest version they would use, how we will know it works, and
 what would make it fail.
 
-**The discovery map.** Discovery finishes before build. Before going question by question, Chef maps
-the whole item in `maps/<item>.md`: every point it needs settled (people and journeys, data, screens,
-rules, outside services, the stack, failure cases, migration), one line each:
+Chef runs the interview itself, in the same conversation: `grilling` for the questions and
+`domain-modeling` for the words, recorded in Chef's own questions and decisions. A term of the
+product's own, once agreed, goes to its `PRODUCT-GLOSSARY.md` (`chef.py add-term`).
+
+**The checklist.** Exploring finishes before shaping. Before going question by question, Chef lists
+in `checklists/<mvp | F-NNN>.md` (`chef.py checklist`) every point that needs settling (people and
+journeys, data, screens, rules, outside services, the stack, failure cases, migration), one line each:
 
 ```
 - [ ] Payment provider (Q-004)        open: a question
 - [x] Sign-in method (D-002)          settled: an accepted decision
-- [-] Offline mode (later: F-009)     out of this item, with where it went
+- [-] Offline mode (later: F-009)     out, with where it went
 ```
 
-A map is required for the MVP and for every **complex** feature. A feature is **small** when it adds
-no screen, no data change, no outside service and fits one slice (a button colour, a label); the
-owner agrees the size, and anything unclear is complex. For an item too big for one session, the
-owner runs `/mattpocock-skills:wayfinder` to chart it and the map links its decisions.
+A checklist is required for the MVP and for every **complex** feature. A feature is **small** when it
+adds no screen, no data change, no outside service and fits one item (a button colour, a label); the
+owner agrees the size, and anything unclear is complex. For a feature too big for one session, the
+owner runs `/mattpocock-skills:wayfinder` to chart it and the checklist links its decisions.
 
-**Gaps found during build.** If a build reaches a point nobody decided, the agent stops and reports
-it; `chef.py gap <item> "..." --slice S2` records a blocking question tied to the item, adds it to the
-map and pauses that slice. `/chef:discover <item>` settles it (the item stays `building`); then the
-slice resumes. Build never decides scope.
+**Items.** `/chef:shape` cuts a feature into items with the owner, in the Items section of the feature
+file, each a `### F-NNN.n Title` with its own acceptance criteria. A small feature is one item.
 
-`/chef:approve mvp` passes when the vision and `mvp.md` are filled in, every MVP topic is
-settled, no blocking question is open, every MVP feature has acceptance criteria, `toolset.json`
-exists, the map has no open point, and no proposal is waiting for the owner. A complex feature needs
-the same map check to be `scoped`.
+**Questions found during build.** If a build reaches a point nobody decided, the agent stops and
+reports it; `chef.py add-question --feature F-004` records it as a blocking question, adds it to the
+checklist and pauses the item it blocks. `/chef:explore <feature>` settles it (the feature stays
+`building`); then the item resumes. Build never decides scope.
 
-The other checks: `designed` needs an approved design system and every screen of the item
-approved, except for a feature whose file says `Screens: no`, which needs neither; `building` needs the item designed, and for a feature the MVP shipped; `shipped` needs
-the build summary and the retro in `build/<item>/`, and no open gap.
+`/chef:approve mvp` settles the MVP when the vision and `mvp.md` are filled in, its checklist has no
+open point, no blocking question is open, every item of every MVP feature has acceptance criteria,
+`toolset.json` exists, and no proposal is waiting for the owner. A feature is settled when its
+checklist (if complex) has no open point, every item has acceptance criteria and its file says
+whether it has screens.
+
+The other checks: `designed` needs an approved design system and every screen of the MVP or
+feature approved; `building` needs `designed`, or `settled` for a feature whose file says
+`Screens: no`, and for a feature the MVP shipped; `shipped` needs the build summary and the retro in
+`build/<mvp | F-NNN>/`, and no open question.
 
 ## The dashboard
 
@@ -200,21 +236,21 @@ disconnected) and the light/dark switch.
 it and the command that answers it. The kind is named after the title, never above it:
 
 - a proposed decision, with the questions it answers (context and options), the proposal and why;
-- a plan and crew to approve, with the slices, the risks and the crew as a flow;
-- a point found undecided during the build, with the slice it pauses;
-- a slice that failed its checks three times, with the last report: the owner's call;
-- an item ready for its next stage, with its checks.
+- a plan and crew to approve, with the items, the risks and the crew as a flow;
+- an open question found during the build, with the item it pauses;
+- an item that failed its checks three times, with the last report: the owner's call;
+- the MVP or a feature ready for its next stage, with its checks.
 
 The next move sits on top: copper when it is the owner's, basil while agents work and nothing waits
-on the owner. It is always right for where the item is: during a build it comes from the plan and
-the agents' log (the planner's turn, the plan to approve, the next slice and step, a fix round, or
+on the owner. It is always right for where the MVP or the feature is: during a build it comes from the plan and
+the agents' log (the planner's turn, the plan to approve, the next item and step, a fix round, or
 the summary and retro). The nav badge counts only the cards.
 
 **Live** (the build as a factory):
 
-- **The factory**, on top: the queue in the owner's order; the item at work, each slice of its plan
+- **The factory**, on top: the queue in the owner's order; the feature at work, each item of its plan
   as a loop (tests, build, verify, review); the owner's review gate; what shipped, with the tokens
-  each item cost, oldest first; and the lessons, with a line back to the queue, because every plan
+  each feature cost, oldest first; and the lessons, with a line back to the queue, because every plan
   reads them. When the cost bars shrink, Chef is learning.
 - **The line**: the six build steps (plan, tests first, build, verify, review, done) as stations,
   each with the crew members who work there. Chef, the orchestrator, runs above the line, with a
@@ -230,23 +266,24 @@ The line shows only what the log records. There are no progress bars, percentage
 because Chef knows when an agent starts and ends, not how far along it is. An agent card shows its
 role, agent, model, what it is doing and for how long; when it ends, its result and tokens. Lines
 of agents at work flow slowly; a result shows as an icon and a word as well as a colour. On a
-phone the factory becomes the list of slices and the line a list of stations. In a snapshot,
+phone the factory becomes the list of items and the line a list of stations. In a snapshot,
 nothing moves. For screen readers, the stations and cards are lists; the lines are decoration.
 
-**Board**: every feature by stage (the seven stages as columns), one lane per milestone, so a
-vision reads as milestones, features and their items. A card shows its title, id and one flag:
-basil while building, copper when it waits on the owner, tomato when blocked. Moving a card is a
-command, never a drag. On a phone the lanes stack, and each card names its stage.
+**Board**: every feature by stage (the eight stages as columns, each named with the stage's own
+word), one lane per milestone, so a vision reads as milestones, features and their items. A card
+shows its title, id and one flag: basil while building, copper when it waits on the owner, tomato
+when blocked. Moving a card is a command, never a drag. On a phone the lanes stack, and each card
+names its stage.
 
 **Roadmap**: Now, Next and Later in the owner's order, and a timeline by milestone with shipped,
 building, planned and forecast bars, and today marked. Dates are forecast from how long past
 builds took, never typed in; until two builds are logged, the roadmap shows the order only.
 
-**Item page**, from the Board or anywhere an id appears: goal, scope, acceptance criteria, its
-items (the slices of its plan), open points and decisions, and the checks before the next stage in
+**Feature page**, from the Board or anywhere an id appears: goal, scope, its items with their
+acceptance criteria, open points and decisions, and the checks before the next stage in
 plain words, each with the command that closes it.
 
-**Decisions**: open questions by topic, blocking first, each with its context and options and,
+**Decisions**: open questions by milestone or feature, blocking first, each with its context and options and,
 when there is one, the proposal that answers it; then what was decided, each with its why.
 
 **Activity**, linked from Live and the footer: everything logged, by day, filtered by kind.
@@ -259,7 +296,7 @@ cast iron when dark (the default), paper when light (one click away, remembered 
 Ink and rules between things instead of boxes; serif headings, the system sans for text, ids,
 commands and numbers in the system monospace, tabular; three weights; system faces only, so the
 page loads nothing. One meaning per colour: basil is only what is happening now (the current
-stage, step and slice, an agent at work); copper is only the owner's move (the next move, the
+stage, step and item, an agent at work); copper is only the owner's move (the next move, the
 Inbox, the gates, the badge); tomato is only a problem. Everything else, focus and emphasis
 included, is ink. Motion is state, never decoration: lines of agents at work flow, an agent at work
 breathes, events slide in, folded lists open softly; all of it stops when the system asks for less
@@ -277,10 +314,10 @@ is announced. Commands record activity with `chef.py log`; stage moves, decision
 themselves. During a build every agent logs when it starts and when it ends (`--agent --role
 --model --status`); when the role is left out, it is the agent's role in the plan's crew, else
 guessed from its name the same way as the default crew. For the line, each crew member in the
-state also carries its slice, step, result, end time and tokens.
+state also carries its item, step, result, end time and tokens.
 
 Milestones, the order of the backlog and forecast dates need F-011 and F-012; tokens per shipped
-item and the lessons in the factory need F-014. Until they are built, the dashboard shows the
+feature and the lessons in the factory need F-014. Until they are built, the dashboard shows the
 screens it has the data for.
 
 ## The bundle and the catalogue
@@ -291,7 +328,7 @@ screens it has the data for.
 |---|---|
 | Chef's own agents | `builder`, `tester`, `qa`: written for Chef's build loop |
 | Agents and skills copied from ECC (MIT, pinned release, `NOTICE-ECC.md`) | `planner`, `architect`, `security-reviewer`, `code-reviewer`, `a11y-architect`, `build-error-resolver`, `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`; the skills `browser-qa`, `codebase-onboarding` |
-| `mattpocock-skills` | discovery and vision: `grilling`, `domain-modeling`, `research`, `prototype`; `diagnosing-bugs` in `/chef:bug`; `wayfinder` and `to-tickets`, which the owner starts |
+| `mattpocock-skills` | vision and exploring: `grilling`, `domain-modeling`, `research`, `prototype`; `diagnosing-bugs` in `/chef:bug`; `wayfinder` and `to-tickets`, which the owner starts |
 | Ponytail | the simplest code that works, during Build |
 | caveman | terse output for worker agents only, on trial (see Tokens) |
 | ui-ux-pro-max | the design system and screens: styles, palettes, type, UX rules |
@@ -311,7 +348,7 @@ by category and shows which are installed.
 | QA | gstack (`/qa-only`: a browser QA report with evidence) |
 | A second opinion | the Codex plugin (`/codex:adversarial-review`): a checker on another model |
 | Test discipline | tdd-guard (blocks code written before a failing test) |
-| Tokens (on trial) | context-mode (tool output kept out of the context; Elastic licence), codegraph (a code map, for large codebases; telemetry off) |
+| Tokens (on trial) | context-mode (tool output kept out of the context; Elastic licence), codegraph (an index of the code, for large codebases; telemetry off) |
 | Product | Product-Manager-Skills |
 | Finding skills and safety | `find-skills`, `git-guardrails-claude-code` |
 
@@ -336,9 +373,9 @@ Chef's session is the **orchestrator**: it plans with the planner, hands each ta
 runs the checks, commits and talks to the owner. It never writes product code or tests itself.
 
 ```
-PLAN    planner: slices, order, risks, and the crew (agent and model per role)  ▶ owner approves
+PLAN    planner: order of the items, risks, and the crew (agent and model per role)  ▶ owner approves
 TESTS   tester writes failing tests from the acceptance criteria, before any code
-BUILD   builder makes them pass, one slice at a time; never edits a test
+BUILD   builder makes them pass, one item at a time; never edits a test
 VERIFY  tester runs everything and adds edge cases; QA tests the running product ─┐ problems go back
 REVIEW  reviewers in parallel, independent of the builder                          ─┘ to BUILD; after 3
 DONE    summary, tokens, shortcuts taken, retro  ▶ owner approves  ▶ commit          rounds the owner decides
@@ -347,25 +384,25 @@ DONE    summary, tokens, shortcuts taken, retro  ▶ owner approves  ▶ commit 
 | Role | Default agent | Sees | Model |
 |---|---|---|---|
 | Planner | `planner` (+ `architect` for structural changes) | everything, and `lessons.md` | always the strongest |
-| Tester | Chef `tester` with the stack's test skills | the acceptance criteria, the screens, the slice and its interface, existing tests; never the builder's work | chosen by the planner |
-| Builder | Chef `builder` with the stack's pattern skills; `build-error-resolver` (or the stack's build fixer) when builds break | the slice, its failing tests (read only), the code | chosen by the planner |
+| Tester | Chef `tester` with the stack's test skills | the acceptance criteria, the screens, the item and its interface, existing tests; never the builder's work | chosen by the planner |
+| Builder | Chef `builder` with the stack's pattern skills; `build-error-resolver` (or the stack's build fixer) when builds break | the item, its failing tests (read only), the code | chosen by the planner |
 | QA | Chef `qa` | the acceptance criteria, the approved screens, how to run the product; never the code, the diff or the builder's notes | chosen by the planner |
-| Security reviewer | `security-reviewer`, every slice | the diff | always strong |
+| Security reviewer | `security-reviewer`, every item | the diff | always strong |
 | Code reviewer | Ponytail `ponytail-review` | the diff | chosen by the planner |
 | Language reviewer | the stack's reviewer from `toolset.json` (ECC), else `code-reviewer` | the diff | chosen by the planner |
-| UI reviewer | `a11y-architect` with `browser-qa` and `/hallmark audit`: the built screens against the approved mockups, states, accessibility. Required when the item has screens | the screens and mockups | chosen by the planner |
+| UI reviewer | `a11y-architect` with `browser-qa` and `/hallmark audit`: the built screens against the approved mockups, states, accessibility. Required when the feature has screens | the screens and mockups | chosen by the planner |
 | Extra reviewers | `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | the diff | chosen by the planner |
 
-**Tasks and handoff packets.** For every task the orchestrator runs `chef.py task <item> --slice S1
---role Tester`. It writes `build/<item>/tasks/S1-tester.md`: the task, the agent and model from the
+**Tasks and handoff packets.** For every task the orchestrator runs `chef.py task <feature> --item F-004.1
+--role Tester`. It writes `build/F-004/tasks/F-004.1-tester.md`: the task, the agent and model from the
 crew, what to read, what not to read, where to write the report, and when it is done. It logs the
 start, so the dashboard shows who works on what. The orchestrator starts a fresh agent with just the
-packet; the agent writes its report to `build/<item>/reports/` with a `Result: pass` or `fail` line.
+packet; the agent writes its report to `build/F-004/reports/` with a `Result: pass` or `fail` line.
 Then the orchestrator logs the end with the tokens the agent used. Each round a failing check
 becomes a new builder task with the report as its input.
 
-**Independence, enforced.** The tests of a slice are committed before its builder task can start;
-`chef.py task` records that commit. `chef.py guard <item> --slice S1` fails if any test file changed
+**Independence, enforced.** The tests of an item are committed before its builder task can start;
+`chef.py task` records that commit. `chef.py guard <feature> --item F-004.1` fails if any test file changed
 since then, and every task after BUILD refuses to start until the guard passes. Checkers run in a
 fresh context by default; the planner can put a checker on another model (the Codex plugin) for a
 second opinion.
@@ -373,32 +410,36 @@ second opinion.
 - **Ponytail** is on for every Build agent and off in every other phase: products set
   `PONYTAIL_DEFAULT_MODE=off`, `/chef:build` switches it on (`/ponytail full`) and off again at DONE.
 - Reviewers flag defects, not missing abstractions; the planner settles disagreements.
-- An agent that hits an undecided point stops and reports it; the orchestrator runs `chef.py gap`.
+- An agent that hits an undecided point stops and reports it; the orchestrator records it with
+  `chef.py add-question`.
 
-**The crew gate.** The owner decides who builds. `chef.py plan <item>` writes `build/<item>/plan.md`
-with a **Crew** table already listing every required role and its default agent (the UI reviewer
-when the item has screens); the planner fills the slices (one line each, an id and a title: `- S1 Export button - what it does`)
-and risks, a model and a reason for each
-role, and adds extra reviewers. The owner sees the plan and the crew and says yes
-(`/chef:approve <item>`, which runs `chef.py plan <item> --approve`). Approval is refused while a
-required role has no agent or model. Until it is given, `chef.py log` refuses every step after
-PLAN for that item, the item cannot ship, and the next move is the approval. Changing the crew
-after approval takes it back: the owner approves the new crew.
+**The crew gate.** The owner decides who builds. `chef.py plan <milestone | feature>` writes
+`plan.md` in its build folder, with a **Crew** table already listing every required role and its
+default agent (the UI reviewer when there are screens); the planner orders the items (one line each,
+an id and a title: `- F-004.1 Export button - how it is built`), writes the risks, a model and a
+reason for each role, and adds extra reviewers. It may split an item that is too big, with the same
+acceptance criteria (`- F-004.1a Title - ... (split of F-004.1, AC-001)`): the owner's yes on the
+plan approves the split. The planner never adds, drops or changes acceptance criteria: that is an
+open question. The owner sees the plan and the crew and says yes (`/chef:approve <feature>`, which
+runs `chef.py plan <feature> --approve`). Approval is refused while a required role has no agent or
+model. Until it is given, `chef.py log` refuses every step after PLAN for that feature, it cannot
+ship, and the next move is the approval. Changing the crew after approval takes it back: the owner
+approves the new crew.
 
 ## Tokens
 
 Worker agents (builder, tester, QA, reviewers) write terse: they load the caveman skill, while
 everything the owner reads stays in plain words (`CAVEMAN_DEFAULT_MODE=off` for the session). Every
-agent's end is logged with its tokens (`chef.py log ... --tokens N`); `chef.py cost <item>` and the
-dashboard show them by role and by slice, and the build summary carries the totals. Tools marked
+agent's end is logged with its tokens (`chef.py log ... --tokens N`); `chef.py cost <milestone | feature>` and the
+dashboard show them by role and by item, and the build summary carries the totals. Tools marked
 "on trial" (caveman, context-mode, codegraph) stay only if the numbers show they save: each retro
 says keep or drop, with the numbers.
 
 ## Learning
 
-At DONE, `chef.py retro <item>` writes `build/<item>/retro.md` with the facts from the build: what
-each checker caught, the gaps that reached build, the rounds, the tokens by role, and the trials.
-Chef adds a few lessons in plain words: `chef.py lesson "..." --item F-004` adds one to `lessons.md`,
+At DONE, `chef.py retro <milestone | feature>` writes `retro.md` in its build folder with the facts from the build: what
+each checker caught, the open questions that reached build, the rounds, the tokens by role, and the trials.
+Chef adds a few lessons in plain words: `chef.py lesson "..." --feature F-004` adds one to `lessons.md`,
 which every plan reads. A lesson about Chef itself (`--about chef`) is a proposal for the owner to
 take to Chef's repository; Chef never changes its own rules on its own.
 
@@ -412,7 +453,7 @@ take to Chef's repository; Chef never changes its own rules on its own.
   `/chef:start` checks what is missing.
 - **If a bundled plugin did not install** (an older Claude Code, a refused download), Chef still works
   and says what it does instead: no Ponytail, `code-reviewer` reviews; no mattpocock-skills, Chef asks
-  its questions itself and plans large items as discovery topics; no caveman, workers write plainly;
+  its questions itself and plans large features as checklist points; no caveman, workers write plainly;
   no ui-ux-pro-max or hallmark, Chef designs and checks with its own skills; no browser (a cloud
   session), mockups are HTML files whose path or screenshot is shown in the conversation.
 - **Project settings** written by `/chef:start` into the product's `.claude/settings.json`
@@ -443,12 +484,12 @@ The separation check does not apply to it, because the product is Chef.
 9. ECC, Ponytail and mattpocock-skills (wayfinder) bundled with Chef as pinned dependencies. *(done)*
    Released as open source under the MIT licence, v0.4.0. *(done)*
 10. In the first product's repository: install Chef, `/chef:start adopt`, convert its notes.
-11. Run `/chef:discover` on its next feature.
+11. Run `/chef:explore` on its next feature.
 
 The orchestrator refactor (v0.6), one commit per step:
 
 12. This design: principles, the cast, the bundle and the catalogue. *(done)*
-13. Discovery finishes before build: forcing questions, the discovery map, `chef.py gap`. *(done)*
+13. Exploring finishes before build: forcing questions, the checklist, questions raised during build. *(done)*
 14. The orchestrator: `chef.py task`, handoff packets, Chef's `builder` agent. *(done)*
 15. Independent checks: Chef's `tester` and `qa`, `chef.py guard`. *(done)*
 16. The bundle and the catalogue: ECC parts copied, `catalogue.json`, design plugins, ECC hooks off. *(done)*
@@ -460,6 +501,8 @@ From here, Chef's roadmap is its own backlog in `product/` (`/chef:status`).
 19. Chef adopted into itself: `product/` with its vision, the MVP as shipped and the backlog. *(done)*
 20. The dashboard redesigned from the decisions: two sides, five screens, the recipe-book look;
     approved as a design on 2026-12-09, built through Chef's own features (F-011, F-012, F-014).
+21. One vocabulary (F-010): the glossary, then `chef.py checklist`, `chef.py add-term`, `chef.py move-over`
+    and the rest of Chef in its words.
 
 ## Not in the first version
 
