@@ -212,9 +212,10 @@ class TestAwkwardQuestions(Base):
         self.ok("add-question", "--milestone", "mvp", "--title", "Same")
         self.assertEqual(len(list((self.root / "questions").glob("Q-*.md"))), 2)
 
-    def test_ac_020_a_title_with_table_pipes_keeps_the_file_valid(self):
+    def test_ac_020_a_title_with_table_pipes_is_refused_and_the_file_stays_valid(self):
         self.new_product()
-        self.ok("add-question", "--milestone", "mvp", "--title", "A | B?")
+        code, out = self.cmd("add-question", "--milestone", "mvp", "--title", "A | B?")
+        self.assertNotEqual(code, 0, out)
         self.assertEqual(self.cmd("check")[0], 0)
 
     def test_ac_020_gap_on_an_unknown_feature_is_refused(self):

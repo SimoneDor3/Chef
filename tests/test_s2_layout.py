@@ -629,6 +629,9 @@ class TestMoveOver(OldLayout):
         for path in (self.root / "questions").glob("Q-*.md"):
             text = path.read_text(encoding="utf-8").replace("| Milestone | mvp |", "| Feature | F-001 |")
             path.write_text(text, encoding="utf-8")
+        mvp = self.root / "checklists" / "mvp.md"      # the open later topic is still to sort (D-029): take it away too
+        mvp.write_text("".join(x for x in mvp.read_text(encoding="utf-8").splitlines(True) if "(to sort)" not in x),
+                       encoding="utf-8")
         code, out = self.cmd("next")
         self.assertEqual(code, 0, out)
         self.assertNotIn("sort", out.lower())
