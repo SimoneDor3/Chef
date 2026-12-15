@@ -48,6 +48,16 @@ def set_screens(path, value="no"):
     path.write_text(body.replace("| Decisions |", f"| Screens | {value} |\n| Decisions |", 1), encoding="utf-8")
 
 
+def write_plan(cmd, root, item, ids=("S1", "S2")):
+    """The planner's plan for `item` (mvp or F-NNN, at building) lists items `ids`, and the owner approves it (F-010 S3 round 3)."""
+    code, out = cmd("plan", item)
+    assert code == 0, out
+    path = Path(root) / "build" / item / "plan.md"
+    text = path.read_text(encoding="utf-8").replace("## Items\n", "## Items\n\n" + "".join(f"- {i} Item {i} - a thing\n" for i in ids), 1)
+    path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", text, flags=re.M), encoding="utf-8")
+    cmd("plan", item, "--approve")                       # best effort: the plan lists the items either way
+
+
 def screen_text(item, status="approved", name="Home"):
     """A screen file for the MVP (`mvp`) or a feature (`F-001`), stored as Milestone: or Feature: (AC-020)."""
     key = "Milestone" if item == "mvp" else "Feature"
@@ -296,6 +306,7 @@ class ChefTest(unittest.TestCase):
     def test_a_question_found_during_build_pauses_the_item_until_settled(self):
         fill_sections(self.root / "vision.md")
         self.set_stage("mvp", "building")
+        write_plan(self.cmd, self.root, "mvp")                   # a plan that lists S1 and S2: --item is for a running build
         self.assertNotEqual(self.cmd("add-question", "--milestone", "mvp", "--item", "S2", "--title", "a|b")[0], 0)
         code, out = self.cmd("add-question", "--milestone", "mvp", "--item", "S2", "--title", "What happens on a refund?")
         self.assertEqual(code, 0, out)

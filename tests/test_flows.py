@@ -520,6 +520,8 @@ class FlowTest(unittest.TestCase):
         self.ok("log", "Empty name accepted", *b, "--phase", "VERIFY", "--agent", "chef:qa", "--status", "failed", "--tokens", "4000")
         self.ok("log", "Fixed", *b, "--phase", "BUILD", "--agent", "chef:builder", "--status", "done", "--round", "2")
         self.ok("log", "Clean", *b, "--phase", "REVIEW", "--agent", "chef:security-reviewer", "--status", "done")
+        plan = self.root / "build" / "mvp" / "plan.md"            # --item is for a running build: the plan lists S1
+        plan.write_text(plan.read_text().replace("## Items\n", "## Items\n\n- S1 Sign in - a link\n", 1))
         self.ok("add-question", "--milestone", "mvp", "--item", "S1", "--title", "What happens to a duplicate name?")
         self.ok("retro", "mvp")
         retro = (self.root / "build" / "mvp" / "retro.md").read_text()

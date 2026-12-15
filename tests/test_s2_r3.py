@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import chef  # noqa: E402
 from test_s2_layout import Base, OldLayout, git, snapshot, write  # noqa: E402
+from test_chef import write_plan  # noqa: E402
 
 
 def dirs(project):
@@ -161,7 +162,9 @@ class TestAddQuestionTitle(Base):
 
     def test_ac_020_gap_refuses_the_same_titles(self):
         self.new_product()
-        self.set_stage("F-001", "settled")
+        self.set_stage("mvp", "shipped")
+        self.set_stage("F-001", "building")
+        write_plan(self.cmd, self.root, "F-001")                 # the item is real: the title is the only fault
         for title in ("", "a\nb", "a | b"):
             code, out = self.cmd("add-question", "--feature", "F-001", "--item", "S1", "--title", title)
             self.assertNotEqual(code, 0, f"{title!r}: {out}")

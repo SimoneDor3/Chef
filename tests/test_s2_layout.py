@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import chef  # noqa: E402
-from test_chef import fill_sections, run  # noqa: E402
+from test_chef import fill_sections, run, write_plan  # noqa: E402
 
 KIT = Path(__file__).resolve().parents[1]
 GUARD_MESSAGE = "Run /chef:start"
@@ -323,7 +323,9 @@ class TestMilestoneOrFeature(Base):
 
     def test_ac_020_a_question_found_during_build_stores_feature(self):
         self.new_product()
-        self.set_stage("F-001", "settled")
+        self.set_stage("mvp", "shipped")
+        self.set_stage("F-001", "building")
+        write_plan(self.cmd, self.root, "F-001")
         out = self.ok("add-question", "--feature", "F-001", "--item", "S1", "--title", "Which format?")
         f = chef.fields(next((self.root / "questions").glob(f"{out.splitlines()[0]}*.md")).read_text(encoding="utf-8"))
         self.assertEqual(f.get("Feature"), "F-001")
@@ -336,17 +338,23 @@ class TestMilestoneOrFeature(Base):
             self.set_stage("F-001", stage)
             self.assertEqual(self.cmd("add-question", "--feature", "F-001", "--title", f"Which format at {stage}?")[0], 0, stage)
 
-    def test_ac_020_a_question_with_an_item_is_accepted_at_settled_or_later(self):
+    def test_ac_020_a_question_with_an_item_is_accepted_only_at_building_with_a_plan_that_lists_it(self):
         self.new_product()
-        for stage in ("settled", "building"):
-            self.set_stage("F-001", stage)
-            code, out = self.cmd("add-question", "--feature", "F-001", "--item", "S1", "--title", f"Which format at {stage}?")
-            self.assertEqual(code, 0, f"{stage}: {out}")
+        self.set_stage("mvp", "shipped")
+        self.set_stage("F-001", "settled")
+        code, out = self.cmd("add-question", "--feature", "F-001", "--item", "S1", "--title", "Which format at settled?")
+        self.assertNotEqual(code, 0, out)
+        self.set_stage("F-001", "building")
+        write_plan(self.cmd, self.root, "F-001")
+        code, out = self.cmd("add-question", "--feature", "F-001", "--item", "S1", "--title", "Which format at building?")
+        self.assertEqual(code, 0, out)
 
     def test_ac_020_a_question_found_during_build_stays_open_and_blocks(self):
         self.new_product()
         fill_sections(self.root / "vision.md")
+        self.set_stage("mvp", "shipped")
         self.set_stage("F-001", "building")
+        write_plan(self.cmd, self.root, "F-001")
         self.ok("add-question", "--feature", "F-001", "--item", "S1", "--title", "Which format?")
         code, out = self.cmd("next")
         self.assertEqual(code, 0, out)

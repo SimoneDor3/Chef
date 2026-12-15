@@ -100,12 +100,14 @@ class TestQuestionWithoutItemEdges(Building):
 
 
 class TestShapingChecklistEdges(Base):
-    def test_ac_004_an_empty_checklist_file_does_not_crash_or_block_shaping(self):
+    def test_ac_004_an_empty_checklist_file_does_not_crash_and_blocks_shaping_like_a_missing_one(self):
         fid, _ = self.feature(size="complex", stage="exploring", screens=None, criteria=False)
         self.checklist(fid)
         code, out = self.cmd("stage", fid, "shaping")
         self.assertNotIn("Traceback", out)
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"chef.py checklist {fid}", out)
+        self.assertEqual(self.stage(fid), "exploring")
 
     def test_ac_004_a_checklist_file_that_is_a_folder_is_refused_without_a_traceback(self):
         fid, _ = self.feature(size="complex", stage="exploring", screens=None, criteria=False)
