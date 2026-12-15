@@ -14,7 +14,7 @@
   "S3": {
     "base": "d57b20d923ef7ffb76a56d9e65cc05a42c080048",
     "started": "2026-12-15",
-    "tests_locked": "02eed97794e678c188155c8d582dc398d3ea77ee",
-    "guarded": "02eed97794e678c188155c8d582dc398d3ea77ee"
+    "tests_locked": "aaa61971b839d5910166a395cda880c5737f43d5",
+    "guarded": "aaa61971b839d5910166a395cda880c5737f43d5"
   }
 }
