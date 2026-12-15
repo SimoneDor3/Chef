@@ -220,12 +220,12 @@ class TestAwkwardQuestions(Base):
 
     def test_ac_020_gap_on_an_unknown_feature_is_refused(self):
         self.new_product()
-        code, out = self.cmd("gap", "F-099", "--title", "X")
+        code, out = self.cmd("add-question", "--feature", "F-099", "--item", "S1", "--title", "X")
         self.assertNotEqual(code, 0, out)
 
     def test_ac_020_gap_on_the_mvp_is_not_a_crash(self):
         self.new_product()
-        code, out = self.cmd("gap", "mvp", "--title", "X")
+        code, out = self.cmd("add-question", "--milestone", "mvp", "--item", "S1", "--title", "X")
         self.assertNotIn("Traceback", out)
 
 

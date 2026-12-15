@@ -270,8 +270,8 @@ class TestProductFolder(Base):
 
     def test_ac_011_the_checklist_lives_in_checklists_not_maps(self):
         self.new_product()
-        self.ok("map", "mvp")
-        self.ok("map", "F-001")
+        self.ok("checklist", "mvp")
+        self.ok("checklist", "F-001")
         self.assertTrue((self.root / "checklists" / "mvp.md").exists())
         self.assertTrue((self.root / "checklists" / "F-001.md").exists())
         self.assertFalse((self.root / "maps").exists())
@@ -324,31 +324,30 @@ class TestMilestoneOrFeature(Base):
     def test_ac_020_a_question_found_during_build_stores_feature(self):
         self.new_product()
         self.set_stage("F-001", "settled")
-        out = self.ok("gap", "F-001", "Which format?", "--slice", "S1")
+        out = self.ok("add-question", "--feature", "F-001", "--item", "S1", "--title", "Which format?")
         f = chef.fields(next((self.root / "questions").glob(f"{out.splitlines()[0]}*.md")).read_text(encoding="utf-8"))
         self.assertEqual(f.get("Feature"), "F-001")
         self.assertNotIn("Item", f)
         self.assertNotIn("Topic", f)
 
-    def test_ac_020_gap_before_settled_is_refused(self):
+    def test_ac_020_a_plain_question_is_accepted_at_every_stage(self):
         self.new_product()
         for stage in ("idea", "exploring", "shaping"):
             self.set_stage("F-001", stage)
-            code, out = self.cmd("gap", "F-001", "Which format?")
-            self.assertEqual(code, 1, f"{stage}: {out}")
-        self.assertEqual(list((self.root / "questions").glob("Q-*.md")), [])
+            self.assertEqual(self.cmd("add-question", "--feature", "F-001", "--title", f"Which format at {stage}?")[0], 0, stage)
 
-    def test_ac_020_gap_at_settled_or_later_is_accepted(self):
+    def test_ac_020_a_question_with_an_item_is_accepted_at_settled_or_later(self):
         self.new_product()
         for stage in ("settled", "building"):
             self.set_stage("F-001", stage)
-            self.assertEqual(self.cmd("gap", "F-001", f"Which format at {stage}?")[0], 0, stage)
+            code, out = self.cmd("add-question", "--feature", "F-001", "--item", "S1", "--title", f"Which format at {stage}?")
+            self.assertEqual(code, 0, f"{stage}: {out}")
 
     def test_ac_020_a_question_found_during_build_stays_open_and_blocks(self):
         self.new_product()
         fill_sections(self.root / "vision.md")
         self.set_stage("F-001", "building")
-        self.ok("gap", "F-001", "Which format?", "--slice", "S1")
+        self.ok("add-question", "--feature", "F-001", "--item", "S1", "--title", "Which format?")
         code, out = self.cmd("next")
         self.assertEqual(code, 0, out)
         self.assertIn("Q-001", out)
@@ -390,12 +389,12 @@ class TestItems(Base):
         text = re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", text, flags=re.M)
         path.write_text(text, encoding="utf-8")
         self.ok("plan", "F-001", "--approve")
-        self.ok("task", "F-001", "--slice", "S1", "--role", "Tester")
+        self.ok("task", "F-001", "--item", "S1", "--role", "Tester")
         folder = self.root / "build" / "F-001"
         self.assertTrue((folder / "items.json").exists(), "items.json missing")
         self.assertFalse((folder / "slices.json").exists(), "slices.json written")
         self.assertIn("S1", json.loads((folder / "items.json").read_text(encoding="utf-8")))
-        code, out = self.cmd("task", "F-001", "--slice", "S9", "--role", "Tester")
+        code, out = self.cmd("task", "F-001", "--item", "S9", "--role", "Tester")
         self.assertEqual(code, 1)
         self.assertIn("S1", out)
 
@@ -414,7 +413,7 @@ class TestGuard(Base):
         "build_with_slices_json": lambda t: write(t.root / "build" / "F-001" / "slices.json", "{}\n"),
     }
     COMMANDS = [["status"], ["check"], ["next"], ["dashboard"], ["stage", "mvp"], ["plan", "F-001"],
-                ["add-question", "--milestone", "mvp", "--title", "x"], ["map", "mvp"],
+                ["add-question", "--milestone", "mvp", "--title", "x"], ["checklist", "mvp"],
                 ["add-feature", "--title", "Y", "--label", "later"]]
 
     def test_ac_015_a_new_layout_is_not_old(self):

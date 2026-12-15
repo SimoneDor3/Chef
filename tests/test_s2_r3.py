@@ -163,7 +163,7 @@ class TestAddQuestionTitle(Base):
         self.new_product()
         self.set_stage("F-001", "settled")
         for title in ("", "a\nb", "a | b"):
-            code, out = self.cmd("gap", "F-001", title)
+            code, out = self.cmd("add-question", "--feature", "F-001", "--item", "S1", "--title", title)
             self.assertNotEqual(code, 0, f"{title!r}: {out}")
 
 
