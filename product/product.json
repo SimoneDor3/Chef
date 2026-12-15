@@ -18,5 +18,11 @@
   "adopted": {
     "date": "2026-12-09",
     "reason": "existing code (v0.6.2), adopted 2026-12-09"
+  },
+  "plans": {
+    "F-010": {
+      "date": "2026-12-15",
+      "crew": "6fc149b0dc5a"
+    }
   }
 }
