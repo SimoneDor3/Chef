@@ -1,28 +1,19 @@
-Result: pass
+Result: fail
 
-TESTS step, round 1. Tests written; each fails for the missing behaviour (old STAGES, no `old_layout`, no `move-over` subcommand, no `--milestone`/`--feature`, templates still `Topic`/`Item`, no `checklists/`, `## Slices`). Old `check` passes on the old-layout fixture, so a fixture fault is ruled out.
+VERIFY, round 1. Full suite: 166 tests, 11 not passing. 9 are the known Windows baseline (lessons.md:17); 2 are new findings below. All 49 tests in tests/test_s2_layout.py pass. Nothing was run with `move-over --yes` on c:\Dev\Chef; every move ran in temp folders.
 
-- tests/test_s2_layout.py:TestStages - AC-003 stored values: `chef.STAGES` is the eight words; `stage F-001` shows exploring/shaping/settled; new product stages are `{mvp: idea, F-001: idea}`.
-- tests/test_s2_layout.py:TestProductFolder - AC-011: `init` (and `init --keep`) makes `checklists/`, no `topics.md` or `maps/`; fresh product passes `check`; `add-topic` and `topic` fail; `map mvp|F-001` writes `checklists/<item>.md`.
-- tests/test_s2_layout.py:TestMilestoneOrFeature - AC-020: `add-question --milestone mvp | --feature F-NNN` stores `Milestone`/`Feature`, never `Item`/`Topic`; exactly one of the two, `--topic` refused; question and screen templates; `gap` stores `Feature`, refused below `settled`, accepted at `settled` and `building`.
-- tests/test_s2_layout.py:TestItems - criteria read under `## Items` only (`chef.has_criteria`); plan has `## Items`, not `## Slices`; running build keeps ids S1/S2 and `task` writes `build/F-001/items.json`, not `slices.json`.
-- tests/test_s2_layout.py:TestGuard - AC-015: `chef.old_layout(p)` for each of 7 marks (maps/, topics.md, `discovering`, `scoped`, `Item:`, `Topic:`, `slices.json`); status, check, next, dashboard, stage, plan, add-question, map, add-feature exit 1 with "Run /chef:start" and write nothing; `move-over` not stopped.
-- tests/test_s2_layout.py:TestMoveOver - AC-016/017/021 on a hand-built old product in a git repo: no-`--yes` lists all changes and writes nothing; `--yes` makes exactly one commit, clean tree, `check` ends "0 problem(s)"; stage, maps, topics (covered `[x]` naming D-001, open `[ ]`), `Item:` lines, `### F-NNN.n` kept, flat list becomes `F-001.1`, build `## Items` and `items.json`; dirty tree refused with nothing written; second `--yes` no new commit; sessions, activity log, build reports and tasks byte-identical; every question has one of Milestone/Feature (Q-001, Q-002, Q-004 mvp; Q-003 F-002); `next` after the move mentions mvp and "sort", and not when no question is on the MVP.
+New tests: tests/test_s2_verify.py (30 tests: move-over twice, no git, dirty or stray file, write error halfway, CRLF, UTF-8, maps and checklists both present, topics without an MVP map, mixed flat and numbered criteria, empty criteria, guard on detect, corrupt product.json, bad `add-question` values).
 
-Current failures (expected, 45 failures and 10 errors counting subtests), exact first errors:
-- `AttributeError: module 'chef' has no attribute 'old_layout'` (TestGuard marks, fixture, fresh-product test)
-- `AssertionError: 2 != 0 : ('move-over', '--yes')` (argparse: no such command) across TestMoveOver
-- `AssertionError: 0 != 1 : the sample product: MVP idea` (guard does not stop `status`)
-- `AssertionError: Lists differ: ['idea', 'discovering', 'scoped', ...] != ['idea', 'exploring', 'shaping', 'settled', ...]`
-- `AssertionError: False is not true : checklists/ missing`
-- `AssertionError: 2 != 0 : ('add-question', '--milestone', 'mvp', ...)`
-- `AssertionError: '| Topic |' unexpectedly found` (templates/question.md); `'| Item |'` in templates/screen.md
-- `AssertionError: '## Items' not found` (plan template)
+Failures
+- tests/test_s2_verify.py:test_ac_020_an_empty_title_is_refused - AC-020: `add-question --milestone mvp --title ""` exits 0 and writes a question ("Q-001"). Expected refusal. Low: old behaviour may be the same; the owner decides.
+- tests/test_s2_verify.py:test_ac_021_a_question_naming_an_unknown_feature_still_names_something_valid - AC-016 "then check passes": a question with `Item: F-099` (no such feature) moves to `Feature: F-099`; `check` then fails with "Feature 'F-099' is not the MVP or a feature" and "refers to unknown F-099". Move-over neither refuses nor sorts it to the MVP. Edge: needs the owner's call (refuse in the list, or move it to `Milestone: mvp`).
 
-Assumptions the builder must match (not stated in the plan; say if wrong):
-1. `chef.old_layout(p)` takes a `Product`; `chef.has_criteria(text)` keeps its name and now reads `## Items`.
-2. `map` keeps its name in S2 and writes `checklists/<item>.md`.
-3. `move-over` without `--yes` exits 0; `--yes` on a dirty tree or a second time exits non-zero or does nothing, with no new commit.
-4. `next` after the move prints "sort" and "mvp" while a question sits on the MVP.
-5. Guard test covers `status check next dashboard stage plan add-question map add-feature`; `detect` and `init` are not tested.
-6. Old tests in tests/test_chef.py and tests/test_flows.py use `--topic`, `topics.md`, `discovering`: they must be updated in the build step; not touched here.
+Baseline (9, unchanged, none caused by S2 tests)
+- test_chef.ChefTest.test_dashboard_escapes_and_shows_next_move, test_dashboard_has_a_theme_switch, SkillsTest.test_every_chef_py_command_named_in_skills_and_design_exists, test_ten_commands_plus_the_shared_rules_skill, test_flows.FlowTest.test_the_builder_never_edits_a_test: cp1252 UnicodeDecodeError / WinError 5.
+- test_each_task_gets_a_packet_for_one_fresh_agent: path separators `\` against `/`.
+- test_skills_reports_curated_and_unknown_ecc_names: bundled plugins found, not missing.
+- test_deps_reports_missing, test_deps_names_the_fallback: still baseline, but their output now is the guard text "product is in the layout of an earlier Chef. Run /chef:start..." because `deps` run with no `--dir` reads `./product` of c:\Dev\Chef, which is still the old layout. `deps` does not need a product, yet the guard blocks it (tests/test_chef.py:409, tests/test_flows.py:171). Goes away after the move-over on Chef's own folder; check again then.
+
+Notes
+- Guard, one error before argparse: `add-question` with no arguments exits 2 with usage, not the guard text. Argparse runs first; no fix asked.
+- Not tested: AC-021 `next` interview on Chef's own folder (S2 ends with the owner's yes to `move-over --yes`, not mine to run).

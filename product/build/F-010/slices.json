@@ -7,6 +7,8 @@
   },
   "S2": {
     "base": "6754d17f6d7259d8c5a07ccdb90cacdf5e956422",
-    "started": "2026-12-15"
+    "started": "2026-12-15",
+    "tests_locked": "54351f1bb7a5946881dfffac0e7991ab363bf84e",
+    "guarded": "54351f1bb7a5946881dfffac0e7991ab363bf84e"
   }
 }

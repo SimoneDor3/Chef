@@ -6,7 +6,7 @@
 | Size | complex |
 | Screens | no |
 | Journeys | - |
-| Decisions | D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-016, D-017, D-018, D-019, D-020, D-021, D-023, D-024, D-025, D-026, D-027, D-028 |
+| Decisions | D-007, D-008, D-009, D-010, D-011, D-012, D-013, D-014, D-015, D-016, D-017, D-018, D-019, D-020, D-021, D-023, D-024, D-025, D-026, D-027, D-028, D-029 |
 
 ## Goal
 
@@ -60,7 +60,7 @@ By item (D-019). Chef 0.6.2 reads criteria only under this heading; F-010 rename
 - **AC-015** Given a product folder in the old layout, when any Chef command other than `/chef:start` runs, then it stops and says to run `/chef:start`.
 - **AC-016** Given a product folder in the old layout, when `/chef:start` runs, then it lists every change (stage values, `maps/` to `checklists/`, topics to checklist points, `Item:` lines to `Milestone:` or `Feature:`, each `### F-NNN.n` section kept as an item, one item for a feature with a flat list; a running build's `## Slices` and `slices.json` renamed to `## Items` and `items.json`), and applies them in one commit only on the owner's yes, then `check` passes.
 - **AC-017** Given the move, when it is done, then session notes, the activity log and past build reports are unchanged.
-- **AC-021** Given the move, when it is done, then every question names a feature or `Milestone: mvp`, topics are points on the MVP's checklist (covered ones settled with their decisions), stages map `discovering` to `exploring` and `scoped` to `settled`, and `next` proposes an interview that sorts each question moved to the MVP: stays, goes to a feature, or dropped.
+- **AC-021** Given the move, when it is done, then every question names a feature or `Milestone: mvp`, topics are points on the MVP's checklist (covered ones settled with their decisions), stages map `discovering` to `exploring` and `scoped` to `settled`, and `next` proposes an interview that sorts each question moved to the MVP that still needs an answer: stays, goes to a feature, or dropped (decided and dropped ones stay as history).
 
 ### F-010.6 Keeping the words
 
