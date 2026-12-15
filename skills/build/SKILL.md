@@ -96,7 +96,7 @@ Reviewers run in parallel: one task each, one log line each.
 - Reviewers flag defects, not missing abstractions. The planner settles disagreements.
 - **Build never decides scope.** An agent that reaches a point nobody decided reports `gap`.
   Run `chef.py gap <item> "<the point, as a question>" --slice S2 --context "..."`: it records a
-  blocking question, puts it on the map and pauses that slice. Work on other slices that do not
+  blocking question, puts it on the checklist and pauses that slice. Work on other slices that do not
   depend on it; the owner settles it with `/chef:discover <item>`.
 - Commit after each green, reviewed slice. Packets and reports stay in `build/<item>/`.
 

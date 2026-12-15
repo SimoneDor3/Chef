@@ -7,7 +7,7 @@
 | Role | Tester |
 | Agent | chef:tester |
 | Model | sonnet |
-| Step | TESTS |
+| Step | VERIFY |
 | Round | 2 |
 | Report | product\build\F-010\reports\S2-tester-r2.md |
 
@@ -17,14 +17,14 @@
 
 ## What to do
 
-Write tests that fail until this slice works, from the acceptance criteria and the screens only: at least one per criterion, named after its AC id, against the interface the plan names. Run them: each must fail for the right reason. Use the stack's test tools.
+Run every test. Then add tests for the awkward cases the acceptance criteria allow: empty, wrong, too much, twice, at once, without access. Report every failure.
 
 ## Read
 
 - product\build\F-010\plan.md (slice S2)
 - product\toolset.json (the test tools)
 - product\features\F-010-one-vocabulary-for-chef.md
-- product/build/F-010/reports/S2-tester-tests.md (input for this round)
+- product/build/F-010/reports/S2-note-r2.md (input for this round)
 
 ## Do not read
 

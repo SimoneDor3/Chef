@@ -15,33 +15,32 @@ Chef's words are defined in [Chef's glossary](../../CHEF-GLOSSARY.md): one word 
 
 Each item (`mvp`, or a feature labelled later such as `F-004`) moves one stage at a time:
 
-`idea → discovering → scoped → designing → designed → building → shipped`
+`idea → exploring → shaping → settled → designing → designed → building → shipped`
 
-- `/chef:discover`, `/chef:design`, `/chef:build` move an item into `discovering`, `designing`,
-  `building` when they start. The owner running the command is the approval.
-- `/chef:approve` makes the other moves (`scoped`, `designed`, `shipped`), after the owner's yes.
+- `/chef:discover`, `/chef:design`, `/chef:build` move an item into `exploring` (then
+  `shaping`), `designing`, `building` when they start. The owner running the command is the approval.
+- `/chef:approve` makes the other moves (`settled`, `designed`, `shipped`), after the owner's yes.
 - Every move goes through `chef.py stage <item> <stage>`, which refuses and lists what is missing.
   Never edit stages in `product.json` by hand.
 - Features labelled MVP travel with the MVP and have no stage of their own.
 - A project already under way is adopted (`/chef:start adopt`): its code is the MVP, `shipped`.
 - A locked stage goes back one step only on the owner's word: `chef.py reopen <item> --reason "..."`.
 - **Hard stop before code:** no product code until the item is `designed` and moved to `building`.
-- **Discovery finishes before build.** The MVP and every complex feature have a map
-  (`maps/<item>.md`) with nothing open before scope locks. A point found undecided during build is a
+- **Discovery finishes before build.** The MVP and every complex feature have a checklist
+  (`checklists/<item>.md`) with nothing open before they are settled. A point found undecided during build is a
   gap (`chef.py gap`): the slice pauses until the owner settles it.
 
 ## The product folder (default `product/`)
 
-`product.json` (name, stages), `vision.md`, `mvp.md`, `topics.md` (labelled MVP or later),
-`questions/Q-*`, `decisions/D-*`, `features/F-*` (with a size: small or complex), `maps/<item>.md`
-(the discovery map), `toolset.json`, `design/` (`system.md` and one
-file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl` and
+`product.json` (name, stages), `vision.md`, `mvp.md`,
+`questions/Q-*` (each with its `Milestone` or `Feature`), `decisions/D-*`, `features/F-*` (items with
+their acceptance criteria, a size: small or complex), `checklists/<item>.md`, `toolset.json`, `design/` (`system.md` and one
+file per screen with its `Milestone` or `Feature`), `build/<item>/`, `sessions/`, `activity.jsonl` and
 `dashboard.html` (generated, not committed). Templates are in Chef's `templates/` folder.
 
 ## Rules
 
-1. Propose freely (`add-decision` without `--accepted`). Accepting a decision, covering a topic,
-   approving a screen or a stage needs the owner's explicit word. Silence is not a yes.
+1. Propose freely (`add-decision` without `--accepted`). Accepting a decision, approving a screen or a stage needs the owner's explicit word. Silence is not a yes.
 2. A question is decided only by an accepted decision that lists it under Answers.
 3. Accepted decisions are never edited; a new decision supersedes them.
 4. Facts about the outside world carry their source; unverified ones become questions.
@@ -61,7 +60,7 @@ file per screen with `Item` set), `build/<item>/`, `sessions/`, `activity.jsonl`
    exact command (`/mattpocock-skills:wayfinder ...`) and say why.
 9. **A missing dependency is never a dead end.** Say what is missing (`chef.py deps`), then use the
    fallback: no Ponytail, Chef's `code-reviewer` reviews; no mattpocock-skills, ask the questions
-   yourself and plan large items as discovery topics; no caveman, workers write plainly; no
+   yourself and plan large items as points on the checklist; no caveman, workers write plainly; no
    ui-ux-pro-max or hallmark, design from the vision and the stack and check against the design
    system; no browser, show mockups as file paths or screenshots in the conversation.
 
@@ -76,23 +75,22 @@ chef.py init --name "..." [--keep]
 chef.py adopt --reason "..."       # the existing code is the MVP: shipped
 chef.py reopen F-004 --reason "..."
 chef.py log "..." [--kind build --item F-004 --phase TESTS --slice 2/5 --round 1 --tests 12/14]
-chef.py add-topic --id sync --name "Sync" --label MVP|later --scope "..."
-chef.py add-question --topic sync --title "..." --context "..." [--blocking]
+chef.py add-question --milestone mvp|--feature F-004 --title "..." --context "..." [--blocking]
 chef.py add-decision --title "..." --decision "..." --why "..." --answers "Q-004" [--accepted]
 chef.py accept D-007
 chef.py add-feature --title "..." --label MVP|later --goal "..." [--size small]
-chef.py map F-004                  # the discovery map: write it, show what is open
+chef.py map F-004                  # the checklist: write it, show what is open
 chef.py gap F-004 "..." --slice S2 # an undecided point found during build
-chef.py topic stack covered      # open | "in progress" | covered
 chef.py drop F-007 --reason "..."  # an idea the owner turned down; the file stays
 chef.py stage mvp                 # where it is, and the checks for the next move
-chef.py stage mvp scoped          # move it, or refuse with what is missing
+chef.py stage mvp settled         # move it, or refuse with what is missing
 chef.py plan F-004 [--approve]     # the build plan and its crew; --approve on the owner's yes
 chef.py task F-004 --slice S1 --role Tester   # a handoff packet for one fresh agent
 chef.py guard F-004 --slice S1     # fail if the builder changed a test file
 chef.py cost F-004                 # tokens by role, slice, agent and model
 chef.py retro F-004                # at DONE: build/F-004/retro.md with the facts from the log
 chef.py lesson "..." --item F-004 [--about chef]   # a lesson for lessons.md; about Chef: a proposal
+chef.py move-over [--yes]         # an old product folder: list what moves; --yes on the owner's yes
 chef.py next | status | check
 chef.py dashboard [--open]        # a static snapshot
 chef.py serve [--open]            # the live dashboard on localhost; run it in the background
@@ -103,7 +101,7 @@ chef.py deps | settings | skills
 
 One question at a time, with two to four concrete options and your recommendation. Plain words:
 the owner does not need to know how a software factory works. The first time a word comes up,
-say what it means: "scope locked" (what it does is agreed), "acceptance criteria" (how we check it
+say what it means: "settled" (what it does is agreed), "acceptance criteria" (how we check it
 works), "MVP" (the smallest version worth using), "slice" (a small piece built and checked on its
-own). Use the dashboard's stage names: Idea, Exploring, Scope locked, Designing, Design locked,
+own). Use the dashboard's stage names: Idea, Exploring, Shaping, Settled, Designing, Design locked,
 Building, Shipped. End every step with the next move, as a command the owner can copy.

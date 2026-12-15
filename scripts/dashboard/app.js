@@ -490,10 +490,7 @@
 
   /* ---------------------------------------------------------------- decisions */
   function Decisions(p) {
-    var s = p.s, groups = {};
-    s.questions.forEach(function (g) { groups[g.topic] = g.items; });
-    var named = s.topics.map(function (t) { return t.name; });
-    var orphan = s.questions.filter(function (g) { return named.indexOf(g.topic) < 0; });
+    var s = p.s;
     function Q(q) {
       return html`<details key=${q.id} id=${q.id} class="q" open=${q.blocking || !!q.proposed}><summary><${Title} text=${q.title} id=${q.id} />
         ${q.blocking ? html` <span class="flag bad">blocking</span>` : null}${q.proposed ? html` <span class="flag turn">proposal waits on you</span>` : null}</summary>
@@ -506,16 +503,9 @@
       <header class="phead"><h1 tabindex="-1">Decisions</h1>
         <p class="sub">${plural(s.summary.open, "open question")}${s.summary.blocking ? ", " + s.summary.blocking + " blocking" : ""} · ${s.accepted_total} decided${s.proposed.length ? html` · <a href="#inbox">${plural(s.proposed.length, "proposal")} in your Inbox</a>` : null}</p></header>
       <section aria-labelledby="t-h" class="block"><h2 id="t-h">Open questions</h2>
-        ${s.topics.length || orphan.length ? html`<ul class="topics" role="list">${s.topics.map(function (t) {
-          var qs = groups[t.name] || [];
-          return html`<li key=${t.name}>
-            <div class="thead"><b>${t.name}</b>${t.later ? html`<span class="flag">later</span>` : null}
-              <span class="prog muted">${t.total ? t.decided + " of " + t.total + " decided" : "no questions yet"}</span></div>
-            ${t.scope ? html`<p class="muted">${t.scope}</p>` : null}
-            ${qs.length ? qs.map(Q) : html`<p class="muted small">Nothing open.</p>`}
-          </li>`;
-        })}${orphan.map(function (g) { return html`<li key=${g.topic}><div class="thead"><b>${g.topic}</b></div>${g.items.map(Q)}</li>`; })}</ul>`
-          : html`<p class="empty">No topic yet.</p>`}
+        ${s.questions.length ? html`<ul class="qgroups" role="list">${s.questions.map(function (g) {
+          return html`<li key=${g.home}><div class="thead"><b><${Title} text=${g.title} id=${g.home === "mvp" ? "" : g.home} /></b></div>${g.items.map(Q)}</li>`; })}</ul>`
+          : html`<p class="empty">Nothing open.</p>`}
       </section>
       ${s.accepted_total ? html`<section aria-labelledby="d-h" class="block"><h2 id="d-h">Decided <small>${s.accepted_total}</small></h2>
         <ul class="decided" role="list">${s.accepted.map(function (d) {

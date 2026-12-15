@@ -11,6 +11,10 @@ Load the `chef` skill first. Option: $ARGUMENTS (default: ask, with `chef.py det
 1. Run `chef.py detect`. If no option was given, say what it found in one line and offer the three
    options, recommending its answer. If the owner's option contradicts it (`new` where a product
    exists), say so and stop: never overwrite a product folder.
+   If it found a product, run `chef.py move-over` before any other command. When it lists changes,
+   the folder was written by an earlier Chef: show the owner the whole list and ask one plain yes or
+   no. Only on yes: `chef.py move-over --yes` (one commit; it refuses while the git tree has
+   uncommitted changes), then `chef.py check`. On no, stop: no other command runs until it is moved.
 2. Run the option below. Start the live dashboard early (`chef.py serve --open`, in the background).
    On a machine without a browser (a cloud session), say that it runs on the owner's machine and give
    the command.

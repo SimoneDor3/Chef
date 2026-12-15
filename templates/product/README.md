@@ -8,11 +8,10 @@ to see where things stand and the next move.
 | `product.json` | name, and the stage of the MVP and of each later feature |
 | `vision.md` | problem, people, promise, experience, non-goals, constraints, success |
 | `mvp.md` | the MVP: goal, what is in, what is out, how we know it works |
-| `topics.md` | areas to discuss, labelled MVP or later, with status |
-| `questions/` | one open point each (`Q-001-...md`) |
+| `questions/` | one open point each (`Q-001-...md`), tied to its `Milestone` or `Feature` |
 | `decisions/` | one answer each (`D-001-...md`) |
-| `features/` | goal, scope, acceptance criteria, label, size (`F-001-...md`) |
-| `maps/` | the discovery map of the MVP and of each complex feature |
+| `features/` | goal, scope, items with their acceptance criteria, label, size (`F-001-...md`) |
+| `checklists/` | every point the MVP and each complex feature need settled |
 | `toolset.json` | the stack and the ECC agents and skills that fit it |
 | `journeys/`, `data-sources/` | user journeys and integration dossiers |
 | `design/` | `system.md` and one file per screen |

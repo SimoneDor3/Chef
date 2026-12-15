@@ -1,44 +1,17 @@
-Result: pass
+Result: fail
 
-TESTS step, round 2: tests/test_chef.py and tests/test_flows.py moved to S2's layout. Run against today's chef.py (in a scratch copy), 23 failures and 8 errors in these two files, all from missing S2 behaviour (argparse rejects `settled`/`exploring`/`--milestone`; `checklists/` and `## Items` absent; `Milestone` field missing). 9 of those are the Windows failures that fail before any change (test_dashboard_escapes_and_shows_next_move, test_dashboard_has_a_theme_switch, SkillsTest x2, test_the_builder_never_edits_a_test, test_deps_reports_missing, test_deps_names_the_fallback, test_each_task_gets_a_packet_for_one_fresh_agent, test_skills_reports_curated_and_unknown_ecc_names).
+Suite: 191 tests, 4 failures, 5 errors. All S2 tests (test_s2_layout, test_s2_verify, test_s2_r3, test_s2_r4) pass. Findings 1 to 10 of S2-findings-r1.md hold (r3 tests plus my edge cases).
 
-## Blocker outside my task (fix before the build step)
+Test fixed:
+- tests/test_s2_r3.py:185 test_ac_016_lf_checklists_stay_lf: the note was right. write() (tests/test_s2_layout.py:49) writes CRLF on Windows, so the LF test ran on CRLF input. The test now rewrites maps/*.md to LF bytes and recommits before move-over. Passes.
 
-- product/build/F-010/reports/S2-tester-tests.md and S2-tester.md (round 1) contain the sample product's name. `chef.py check` reports a separation problem ("mentions" the name) for both, so every test that runs `check` on a temp product exits 1 (test_init_creates_skeleton, test_drop_keeps_the_file_and_the_id, test_proposed_then_accepted, test_later_feature_gets_a_stage..., TestProductFolder and TestMoveOver in tests/test_s2_layout.py, and more). With both files removed the baseline is the 9 Windows failures only. I did not edit them: the task does not name them. Reword the name out of them (or have the owner say so) before VERIFY.
+Tests added: tests/test_s2_r4.py (AC-016 move-over twice changes nothing; AC-016 listing writes and commits nothing; AC-020 add-question refuses a tab-only title and a title with a bare CR). All pass.
 
-## Changes
+Failures left (9), none in S2 tests:
+- tests/test_chef.py:411 test_deps_reports_missing, tests/test_flows.py:172 test_deps_names_the_fallback: `deps` runs with cwd c:\Dev\Chef, whose own product/ is still the old layout. Guard (scripts/chef.py:2450) stops it: "product is in the layout of an earlier Chef. Run /chef:start". `deps` and `settings` read only --project, never product/. Passes from another cwd. Question for the owner: should `deps` and `settings` be exempt from the guard? Or is the fix the move-over on Chef's own folder (the slice's last step)? Not a gap for S2 tests, but it blocks `deps` in Chef's own folder until then.
+- tests/test_chef.py:381 test_dashboard_escapes_and_shows_next_move; tests/test_chef.py:533 test_ten_commands_plus_the_shared_rules_skill; tests/test_chef.py:539 test_every_chef_py_command_named_in_skills_and_design_exists: UnicodeDecodeError, cp1252 in `read_text()` with no encoding (Windows). Test side, not S2.
+- tests/test_flows.py:430 test_each_task_gets_a_packet_for_one_fresh_agent: expects `prompt: Read product/build/F-001/tasks/S1-tester.md`, gets backslashes (`product\build\...`). Windows path separator, not S2.
+- tests/test_flows.py:157 test_skills_reports_curated_and_unknown_ecc_names: expects "MISSING grilling", but grilling is installed here. Machine-dependent, not S2.
+- tests/test_flows.py:31 test_the_builder_never_edits_a_test: tearDown `shutil.rmtree` fails on Windows (read-only git files). Not S2.
 
-- tests/test_chef.py: new helpers `set_criteria(path, fid, text)` (writes one item `### F-NNN.1` with one criterion under `## Items`, whatever the template looks like) and `screen_text(item, status, name)` (a screen with `Milestone: mvp` or `Feature: F-NNN`). `q()` uses `--milestone mvp`. `make_scope_ready` no longer touches topics; `write_map` writes `checklists/<item>.md`. `start_discovery` moves to `exploring`; new `start_shaping` sets `shaping` through product.json (S2 states no check for exploring to shaping, so no test depends on one).
-- tests/test_chef.py renamed: test_drop_refused_once_settled, test_settling_passes_when_ready, test_settling_needs_a_checklist_with_nothing_open, test_a_small_feature_needs_no_checklist_a_complex_one_does. Stage words: discovering to exploring, scoped to settled (reached through shaping).
-- tests/test_chef.py:test_check_catches_bad_stage_and_label: the bad label now sits on a feature file (`| Label | soon |`), because the topic label check is gone.
-- tests/test_chef.py:test_a_gap_found_...: question stores `Milestone: mvp`, no `Item`; point lands in `checklists/mvp.md`; the "no checklist" message is checked for `checklists/mvp.md`, not the full old text.
-- tests/test_chef.py:test_settling_needs_...: "no open point on the <word> (Payments" matched by regex, because the word `map` may stay until S6.
-- tests/test_flows.py: imports the two helpers; `criteria()` uses `set_criteria`; new `set_stage` helper; plan text goes under `## Items` (inserted after the heading, not after the old `TODO: small slices` line); `items.json` asserted and `slices.json` asserted absent; screens use `screen_text`; `add-question --milestone mvp`; stage steps `exploring`, then shaping by product.json, then `settled`.
-- Board test: the old assertion for the label "Scope locked" is now `[st["stage"] for st in board] == chef.STAGES` (labels belong to S6, AC-003 dashboard labels).
-
-## Assertions dropped (topic behaviour S2 removes)
-
-1. tests/test_chef.py:test_init_creates_skeleton: `Product.topics()` is `["stack"]`.
-2. test_unknown_topic_refused (whole test).
-3. test_add_topic_with_label (whole test).
-4. test_topic_status (whole test).
-5. test_add_topic_refuses_table_breaking_text (whole test).
-6. test_topic_status_only_changes_its_own_row (whole test).
-7. test_scope_refused_says_what_is_missing: `"not yet: stack"` (topic check).
-8. test_check_catches_bad_stage_and_label: the topic label `soon` check (replaced by the feature-label check above).
-9. test_next_move_follows_the_flow: `next` is `/chef:discover stack` while exploring (a topic).
-10. tests/test_flows.py:test_journey_new_product...: `topic stack covered`.
-
-## Assumptions the builder must match (say if wrong)
-
-1. `next` and the inbox card name the question's milestone or feature where they named the topic: `/chef:discover mvp` for a question on the MVP (test_next_move_puts_waiting_decision_first, test_dashboard_inbox..., test_journey_continue_names_the_next_move).
-2. `waiting_on_owner` and `next` keep the wording `ready to be settled` / `/chef:approve mvp` for shaping to settled, and `/chef:design system` after settled.
-3. `drop` allows idea and exploring only.
-4. `gap mvp` stores `Milestone: mvp` (AC-020); `gap F-NNN` stores `Feature:` (round 1).
-5. Settling the MVP keeps the old checks minus topics (vision, mvp.md, MVP feature with criteria, toolset.json, checklist, no blocking question, no proposed decision).
-6. `add-feature` may keep `## Acceptance criteria` in its template until S4; `has_criteria` reads only `## Items`, so the tests write criteria with `set_criteria`.
-7. The plan template has an `## Items` heading followed by `## Risks`.
-8. Dashboard state keys (`slices`, `items`, `board[].stage`) keep their names in S2.
-9. `map`, `gap`, `/chef:discover`, `lesson --item` and `--slice` keep their names (orchestrator's note).
-
-Files: C:\Dev\Chef\tests\test_chef.py, C:\Dev\Chef\tests\test_flows.py.
+Observation, not a failure: a checklist with mixed line endings (first line CRLF, rest LF) is written all CRLF. AC-016 and finding 8 do not say what mixed input should do.

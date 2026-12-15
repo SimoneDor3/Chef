@@ -19,11 +19,11 @@ the browser. Set `Status` to `approved` only on their yes.
 
 ## `mvp` or a feature
 
-1. If `design/system.md` is not approved, do `system` first. If the item is `scoped`, run
+1. If `design/system.md` is not approved, do `system` first. If the item is `settled`, run
    `chef.py stage <item> designing` (if refused, say what is missing and stop). If it is already
    `designing`, resume: read its screens and their review notes.
 2. List the journeys the item needs (write any missing ones in `journeys/`), then the screens.
-3. For each screen: a file from `templates/screen.md` with `Item` set to the item, and a mockup
+3. For each screen: a file from `templates/screen.md` with `Milestone: mvp` or `Feature: F-NNN` as its row, and a mockup
    next to it (plain HTML, from the design system). States: default, empty, loading, error. Plain
    words on every label and message; check contrast, focus order and labels for accessibility; then
    `/hallmark audit <mockup>` and fix what it flags before showing.

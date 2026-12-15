@@ -76,7 +76,7 @@ applies them in one commit only on the owner's yes (`chef.py move-over --yes`), 
 - each `### F-NNN.n` section stays an item; a feature with a flat list of acceptance criteria gets
   one item holding them all; a running build keeps its ids;
 - a question that names a feature keeps it, every other one goes to the MVP. `next` then proposes a
-  short interview that sorts those: stays in the MVP, goes to a feature, or dropped.
+  short interview that sorts those still open: stays in the MVP, goes to a feature, or dropped.
 
 Session notes, the activity log and past build reports stay as written.
 

@@ -8,16 +8,14 @@ Commands
   scan [--project DIR]          the stack visible from the project's manifest files
   init --name NAME [--keep]     create a product folder from Chef's templates
   adopt --reason ...            mark the MVP shipped: the existing code is the MVP
-  reopen ITEM --reason ...      move a locked item one stage back (scoped, designed, shipped)
+  reopen ITEM --reason ...      move a locked item one stage back (settled, designed, shipped)
   log TEXT [--phase --agent ...] record what Chef and its agents are doing, for the live dashboard
-  add-topic ...                 add a topic to topics.md, labelled MVP or later
-  add-question ...              record a new open question (prints its id)
+  add-question ...              record a new open question on the MVP or a feature (prints its id)
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
   accept D-001                  accept a decision; questions it answers become decided
   add-feature ...               write a feature file; a later feature starts at stage idea
-  map ITEM                      the item's discovery map: write it if missing, show what is still open
+  map ITEM                      the item's checklist: write it if missing, show what is still open
   gap ITEM TITLE [--slice S2]   an undecided point found during build: a blocking question, the slice paused
-  topic ID STATUS               set a topic to open, in progress or covered
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
   stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
   plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
@@ -26,6 +24,7 @@ Commands
   cost ITEM                     the tokens the item's agents used, by role, slice and agent
   retro ITEM                    at the end of a build: build/ITEM/retro.md with the facts from the log
   lesson TEXT --item ITEM [--about chef]  add a lesson to lessons.md, read by every plan
+  move-over [--yes]             list what moves an old product folder to today's layout; --yes applies it in one commit
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
   check                         validate every file, every link, and the Chef/product separation
@@ -54,27 +53,26 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
-STAGES = ["idea", "discovering", "scoped", "designing", "designed", "building", "shipped"]
+STAGES = ["idea", "exploring", "shaping", "settled", "designing", "designed", "building", "shipped"]
 # moves that start work (made by discover/design/build); every other move needs /chef:approve
-STARTED_BY = {"discovering": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}
+STARTED_BY = {"exploring": "/chef:discover", "shaping": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}
 LABELS = ["MVP", "later"]
 Q_STATUSES = ["open", "discussing", "decided", "dropped"]
 D_STATUSES = ["proposed", "accepted", "superseded", "rejected"]
-TOPIC_STATUSES = ["open", "in progress", "covered"]
-SIZES = ["small", "complex"]                    # a small feature needs no discovery map
+SIZES = ["small", "complex"]                    # a small feature needs no checklist
 MAP_MARKS = {" ": "open", "x": "settled", "-": "out"}
-GAP_TOPIC = "gaps"                              # where questions found during build are filed
 # plain words for every stage: (label, what it means), shown on the dashboard
 STAGE_WORDS = {
     "idea": ("Idea", "captured, not explored yet"),
-    "discovering": ("Exploring", "working out what it should do"),
-    "scoped": ("Scope locked", "what it does is agreed"),
+    "exploring": ("Exploring", "working out what it should do"),
+    "shaping": ("Shaping", "cutting it into items"),
+    "settled": ("Settled", "what it does is agreed"),
     "designing": ("Designing", "screens being drawn"),
     "designed": ("Design locked", "screens approved"),
     "building": ("Building", "tests, code and reviews"),
     "shipped": ("Shipped", "done and in use"),
 }
-REOPEN = {"scoped": "discovering", "designed": "designing", "shipped": "building"}
+REOPEN = {"settled": "shaping", "designed": "designing", "shipped": "building"}
 PHASES = ["PLAN", "TESTS", "BUILD", "VERIFY", "REVIEW", "DONE"]
 PHASE_WORDS = {"PLAN": "Plan", "TESTS": "Tests first", "BUILD": "Build", "VERIFY": "Verify", "REVIEW": "Review", "DONE": "Done"}
 # each build step in plain words: (what happens, who does it)
@@ -139,7 +137,7 @@ BUNDLED_SKILLS = [
 # what Chef does when a dependency is missing
 FALLBACKS = {
     "plugin ponytail": "Chef's code-reviewer reviews instead of Ponytail",
-    "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as discovery topics",
+    "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as points on the checklist",
     "plugin caveman": "worker agents write plainly",
     "plugin ui-ux-pro-max": "Chef proposes the design system from the vision and the stack itself",
     "plugin hallmark": "the UI reviewer checks the look against the design system alone",
@@ -230,7 +228,12 @@ def unfilled(text):
 
 
 def has_criteria(text):
-    return bool(re.search(r"^- \*\*AC-\d+\*\* (?!Given \.\.\.)", section(text, "Acceptance criteria"), re.M))
+    return bool(re.search(r"^- \*\*AC-\d+\*\* (?!Given \.\.\.)", section(text, "Items"), re.M))
+
+
+def home_of(record):
+    """What a question or a screen belongs to: `mvp` or a feature id, from its Milestone or Feature field."""
+    return record.get("Feature") or record.get("Milestone")
 
 
 class Product:
@@ -269,14 +272,6 @@ class Product:
         nums = [int(i["id"][2:]) for i in self.items(kind)]
         return f"{kind}-{(max(nums) if nums else 0) + 1:03d}"
 
-    def topics(self):
-        rows = []
-        for line in self.read("topics.md").splitlines():
-            cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.startswith("|") else []
-            if len(cells) >= 5 and re.match(r"^[a-z0-9][a-z0-9-]*$", cells[0]) and cells[0] != "id":
-                rows.append({"id": cells[0], "name": cells[1], "label": cells[2], "status": cells[3], "scope": cells[4]})
-        return rows
-
     def screens(self):
         return [{"path": s, **fields(s.read_text(encoding="utf-8"))} for s in sorted((self.root / "design").glob("**/*.md"))
                 if s.name not in ("README.md", "system.md")]
@@ -298,16 +293,13 @@ def move_checks(p, item, target):
     """List of (passed, description) that must all pass before `item` moves to `target`."""
     out = []
     if item == "mvp":
-        if target == "discovering":
+        if target == "exploring":
             left = unfilled(p.read("vision.md"))
             out.append((not left, "vision filled in" + (f" (still empty: {', '.join(left)})" if left else "")))
-        elif target == "scoped":
+        elif target == "settled":
             for name in ("vision.md", "mvp.md"):
                 left = unfilled(p.read(name))
                 out.append((not left, f"{name} filled in" + (f" (still empty: {', '.join(left)})" if left else "")))
-            mvp_topics = [t for t in p.topics() if t["label"] == "MVP"]
-            left = [t["id"] for t in mvp_topics if t["status"] != "covered"]
-            out.append((not left, f"all {len(mvp_topics)} MVP topics covered" + (f" (not yet: {', '.join(left)})" if left else "")))
             feats = [f for f in p.items("F") if f.get("Label") == "MVP"]
             no_ac = [f["id"] for f in feats if not has_criteria(f["text"])]
             out.append((bool(feats) and not no_ac, "every MVP feature has acceptance criteria"
@@ -315,14 +307,14 @@ def move_checks(p, item, target):
             out.append(((p.root / "toolset.json").exists(), "toolset.json written from the stack decision"))
     else:
         f = p.feature(item)
-        if target == "scoped":
+        if target == "settled":
             out.append((not unfilled(f["text"]) and has_criteria(f["text"]), f"{item} has a goal and acceptance criteria"))
             live = {q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing")}
             still = [q for q in ids(section(f["text"], "Open points")) if q in live]
             out.append((not still, f"no open point left in {item}" + (f" ({', '.join(still)})" if still else "")))
-    if target == "scoped" and needs_map(p, item):
+    if target == "settled" and needs_map(p, item):
         out += map_checks(p, item)
-    if target == "scoped":
+    if target == "settled":
         blocking = [q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing") and q.get("Blocking") == "yes"]
         out.append((not blocking, "no blocking question open" + (f" ({', '.join(blocking)})" if blocking else "")))
         proposed = [d["id"] for d in p.items("D") if d.get("Status") == "proposed"]
@@ -331,7 +323,7 @@ def move_checks(p, item, target):
         pass  # no screens: nothing to design
     elif target == "designed":
         out.append((fields(p.read("design/system.md")).get("Status") == "approved", "design system approved"))
-        mine = [s for s in p.screens() if s.get("Item") == item]
+        mine = [s for s in p.screens() if home_of(s) == item]
         pending = [s["path"].stem for s in mine if s.get("Status") != "approved"]
         out.append((bool(mine) and not pending, f"every screen for {item} approved"
                     + (f" (pending: {', '.join(pending)})" if pending else "" if mine else " (no screen yet)")))
@@ -346,13 +338,13 @@ def move_checks(p, item, target):
     return out
 
 
-# ------------------------------------------------------------------ the discovery map and gaps
+# ------------------------------------------------------------------ the checklist and gaps
 def map_path(p, item):
-    return p.root / "maps" / f"{item}.md"
+    return p.root / "checklists" / f"{item}.md"
 
 
 def needs_map(p, item):
-    """The MVP and every complex feature are mapped before scope locks; a small feature is not."""
+    """The MVP and every complex feature need a checklist before they are settled; a small feature does not."""
     if item == "mvp":
         return True
     f = p.feature(item)
@@ -360,7 +352,7 @@ def needs_map(p, item):
 
 
 def map_points(p, item):
-    """The points of maps/<item>.md: [{state: open|settled|out, text, refs}]."""
+    """The points of checklists/<item>.md: [{state: open|settled|out, text, refs}]."""
     path = map_path(p, item)
     out = []
     for line in (path.read_text(encoding="utf-8") if path.exists() else "").splitlines():
@@ -371,22 +363,26 @@ def map_points(p, item):
 
 
 def map_checks(p, item):
-    """(passed, description): the map exists, nothing on it is open, every settled point names its decision."""
+    """(passed, description): the checklist exists, nothing on it is open, every settled point names its decision."""
     if not map_path(p, item).exists():
-        return [(False, f"maps/{item}.md written: every point the item needs settled (chef.py map {item})")]
+        return [(False, f"checklists/{item}.md written: every point the item needs settled (chef.py map {item})")]
     points = map_points(p, item)
     accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
     left = [pt["text"] for pt in points if pt["state"] == "open"]
     loose = [pt["text"] for pt in points if pt["state"] == "settled" and not set(pt["refs"]) & accepted]
-    return [(bool(points), f"maps/{item}.md lists the points to settle" + ("" if points else " (none yet)")),
-            (not left, "no open point on the map" + (f" ({'; '.join(left[:3])})" if left else "")),
+    return [(bool(points), f"checklists/{item}.md lists the points to settle" + ("" if points else " (none yet)")),
+            (not left, "no open point on the checklist" + (f" ({'; '.join(left[:3])})" if left else "")),
             (not loose, "every settled point names an accepted decision" + (f" ({'; '.join(loose[:3])})" if loose else ""))]
 
 
 def open_gaps(p, item):
     """Questions found during the build of `item` that nobody has decided yet."""
-    return [q for q in p.items("Q") if q.get("Item") == item and q.get("Found in", "-") != "-"
+    return [q for q in p.items("Q") if home_of(q) == item and q.get("Found in", "-") != "-"
             and q.get("Status") in ("open", "discussing")]
+
+
+def home_key(item):
+    return "Milestone" if item == "mvp" else "Feature"
 
 
 def cmd_map(args):
@@ -396,10 +392,10 @@ def cmd_map(args):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         name = "the MVP" if args.item == "mvp" else f"{args.item}: {p.feature(args.item)['title']}"
-        path.write_text(fill("map.md", ITEM=args.item, NAME=name), encoding="utf-8")
+        path.write_text(fill("map.md", ITEM=args.item, NAME=name, KEY=home_key(args.item)), encoding="utf-8")
         print(f"wrote {path}")
     if not needs_map(p, args.item):
-        print(f"{args.item} is small: its map is optional")
+        print(f"{args.item} is small: its checklist is optional")
     points = map_points(p, args.item)
     counts = {s: sum(pt["state"] == s for pt in points) for s in MAP_MARKS.values()}
     print(f"{args.item}: {counts['open']} open, {counts['settled']} settled, {counts['out']} out")
@@ -412,27 +408,30 @@ def cmd_map(args):
         print(("PASS   " if ok else "OPEN   ") + text)
 
 
+def require_title(text, also=""):
+    """A question's title is one line above the field table, so nothing in it may break that line or the table."""
+    if not text.strip() or text.splitlines() != [text] or any(c in text for c in "|" + also):
+        raise SystemExit("the question's title cannot be empty or contain "
+                         + ", ".join(f"'{c}'" for c in "|" + also) + " or line breaks")
+
+
 def cmd_gap(args):
-    """An undecided point found during build: a blocking question tied to the item, on its map."""
+    """An undecided point found during build: a blocking question tied to the item, on its checklist."""
     p = Product(args.dir)
     check_item(p, args.item)
-    if STAGES.index(p.stage(args.item)) < STAGES.index("scoped"):
-        raise SystemExit(f"{args.item} is {p.stage(args.item)}: still in discovery, add a question instead")
-    if any(c in args.title for c in "|\n\r[]"):
-        raise SystemExit("the gap's title cannot contain '|', '[', ']' or line breaks")
-    if GAP_TOPIC not in {t["id"] for t in p.topics()}:
-        row = f"| {GAP_TOPIC} | Gaps found during build | later | open | points nobody decided before the build |"
-        (p.root / "topics.md").write_text(p.read("topics.md").rstrip("\n") + "\n" + row + "\n", encoding="utf-8")
+    if STAGES.index(p.stage(args.item)) < STAGES.index("settled"):
+        raise SystemExit(f"{args.item} is {p.stage(args.item)}: not settled yet, add a question instead")
+    require_title(args.title, also="[]")
     qid = p.next_id("Q")
     found = f"build {args.slice}" if args.slice else f"{p.stage(args.item)}"
-    body = fill("question.md", ID=qid, TITLE=args.title, TOPIC=GAP_TOPIC, BLOCKING="yes", DATE=today(),
-                CONTEXT=args.context or "", OPTIONS=args.options or "-")
-    body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Item | {args.item} |\n| Found in | {found} |")
+    body = fill("question.md", ID=qid, TITLE=args.title, KEY=home_key(args.item), ITEM=args.item, BLOCKING="yes",
+                DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
+    body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Found in | {found} |")
     (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
     path = map_path(p, args.item)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(fill("map.md", ITEM=args.item, NAME=args.item), encoding="utf-8")
+        path.write_text(fill("map.md", ITEM=args.item, NAME=args.item, KEY=home_key(args.item)), encoding="utf-8")
     path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + f"\n- [ ] {args.title} ({qid})\n", encoding="utf-8")
     log_event(p, "gap", f"{qid} found during {found}: {args.title}", item=args.item, slice=args.slice)
     print(qid)
@@ -441,7 +440,7 @@ def cmd_gap(args):
 
 # ------------------------------------------------------------------ the build plan and its crew
 def has_screens(p, item):
-    return any(s.get("Item") == item for s in p.screens())
+    return any(home_of(s) == item for s in p.screens())
 
 
 def crew_roles(p, item):
@@ -591,18 +590,23 @@ def work_kind(role):
     return role if role in ROLE_WORK else "Reviewer"
 
 
-def git(project, *argv):
-    """A git command in the product's repository: its output, or '' when git or the repository is missing."""
+def git(project, *argv, must=False, ok=(0,)):
+    """A git command in the product's repository: its output, or '' when it fails; with `must`, a stop in git's own words."""
     import subprocess
     try:
-        r = subprocess.run(["git", "-C", str(project), *argv], capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
+        r = subprocess.run(["git", "-C", str(project), *argv], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=None if must else 20)       # a commit may run slow hooks
+    except (OSError, subprocess.SubprocessError) as exc:
+        if must:
+            raise SystemExit(f"git {argv[0]} failed: {exc}")
         return ""
-    return r.stdout.strip() if r.returncode == 0 else ""
+    if must and r.returncode not in ok:
+        raise SystemExit(f"git {argv[0]} failed: {(r.stderr or r.stdout).strip()}")
+    return r.stdout.strip() if r.returncode in ok else ""
 
 
 def slices_meta(p, item):
-    path = p.root / "build" / item / "slices.json"
+    path = p.root / "build" / item / "items.json"
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except ValueError:
@@ -610,13 +614,13 @@ def slices_meta(p, item):
 
 
 def save_slices_meta(p, item, data):
-    path = p.root / "build" / item / "slices.json"
+    path = p.root / "build" / item / "items.json"
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def slice_line(p, item, sid):
     """The full line of a slice in the plan, as the planner wrote it."""
-    for line in section(plan_path(p, item).read_text(encoding="utf-8"), "Slices").splitlines():
+    for line in section(plan_path(p, item).read_text(encoding="utf-8"), "Items").splitlines():
         if re.match(r"^\s*(?:[-*+]|\d+[.)]|#{3,}|\|)\s*[*`_]*" + re.escape(sid) + r"\b", line):
             return line.strip()
     return sid
@@ -629,7 +633,7 @@ def item_files(p, item):
         docs = [p.root / "mvp.md"] + [f["path"] for f in p.items("F") if f.get("Label") == "MVP"]
     else:
         docs = [p.feature(item)["path"]]
-    screens = [s["path"] for s in p.screens() if s.get("Item") == item]
+    screens = [s["path"] for s in p.screens() if home_of(s) == item]
     return [rel(x) for x in docs], [rel(x) for x in screens], rel
 
 
@@ -796,7 +800,7 @@ def cmd_retro(args):
         found = caught.get(role, [])
         lines.append(f"- {role}: {len(found)} " + ("problem" if len(found) == 1 else "problems")
                      + "".join(f"\n  - {x}" for x in found))
-    gaps = [q for q in p.items("Q") if q.get("Item") == args.item and q.get("Found in", "-") != "-"]
+    gaps = [q for q in p.items("Q") if home_of(q) == args.item and q.get("Found in", "-") != "-"]
     rounds = {}
     for e in mine:
         if e.get("slice"):
@@ -1015,18 +1019,37 @@ def next_move(p):
     return next_move_full(p)[:2]
 
 
+TO_SORT = "(to sort)"                           # ends the checklist point of a later topic the move-over filed under the MVP
+
+
+def to_sort(p):
+    """Open questions and topics the move-over filed under the MVP, until the owner sorts them: the `Moved from` row
+    or the "(to sort)" mark goes when one stays."""
+    return ([q for q in p.items("Q") if "Moved from" in q and home_of(q) == "mvp" and q.get("Status") in ("open", "discussing")]
+            + [pt for pt in map_points(p, "mvp") if pt["state"] == "open" and TO_SORT in pt["text"]])
+
+
+def settle_command(p, d):
+    """The command that brings a proposed decision back to the owner: on what its question belongs to."""
+    homes = [home_of(q) for q in p.items("Q") if q["id"] in ids(d.get("Answers"))]
+    return f"/chef:discover {(homes[0] if homes else focus(p)) or 'mvp'}"
+
+
 def next_move_full(p):
     """(command, why, yours): the one move Chef suggests now, and whether it is the owner's to make."""
     require_valid_stages(p)
     left = unfilled(p.read("vision.md"))
     if left:
         return "/chef:vision", "finish the vision: " + ", ".join(left), True
+    moved = to_sort(p)
+    if moved:
+        return "/chef:discover mvp", (f"sort the {len(moved)} open question(s) and topic(s) moved to the MVP: each one stays, "
+                                      "goes to a feature, or is dropped"), True
     item = focus(p)
     proposed = [d for d in p.items("D") if d.get("Status") == "proposed"]
     if proposed:
         d = proposed[0]
-        topics = [q.get("Topic") for q in p.items("Q") if q["id"] in ids(d.get("Answers"))]
-        return f"/chef:discover {topics[0] if topics else item or 'mvp'}", f"{d['id']} ({d['title']}) waits for your yes or no", True
+        return settle_command(p, d), f"{d['id']} ({d['title']}) waits for your yes or no", True
     for i in p.open_items():
         gaps = open_gaps(p, i)
         if gaps:
@@ -1044,12 +1067,7 @@ def next_move_full(p):
         return build_move(p, item, failed)
     if not failed:
         return f"/chef:approve {item}", f"{item} is ready to be {nxt}: say yes or no", True
-    if stage == "discovering" and item == "mvp":
-        topics = sorted((t for t in p.topics() if t["label"] == "MVP" and t["status"] != "covered"),
-                        key=lambda t: t["status"] != "in progress")
-        if topics:
-            return f"/chef:discover {topics[0]['id']}", f"settle the MVP topic '{topics[0]['name']}'", True
-    command = {"discovering": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}[stage]
+    command = {"shaping": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}[stage]
     return f"{command} {item}", "still missing: " + failed[0], True
 
 
@@ -1130,7 +1148,7 @@ def cmd_adopt(args):
     """The existing code is the MVP: mark it shipped without the build loop, after the owner's word."""
     p = Product(args.dir)
     require_valid_stages(p)
-    if p.stage("mvp") not in ("idea", "discovering"):
+    if p.stage("mvp") not in ("idea", "exploring"):
         raise SystemExit(f"the MVP is {p.stage('mvp')}; adopt is only for a product folder just created")
     missing = []
     left = unfilled(p.read("vision.md"))
@@ -1225,27 +1243,15 @@ def fill(template, **values):
     return text
 
 
-def cmd_add_topic(args):
-    p = Product(args.dir)
-    if not re.match(r"^[a-z0-9][a-z0-9-]*$", args.id):
-        raise SystemExit("topic id: lowercase letters, digits and dashes only")
-    if args.id in {t["id"] for t in p.topics()}:
-        raise SystemExit(f"topic {args.id!r} already exists")
-    if any(c in (args.name + (args.scope or "")) for c in "|\n\r"):
-        raise SystemExit("topic name and scope cannot contain '|' or line breaks")
-    row = f"| {args.id} | {args.name} | {args.label} | open | {args.scope or '-'} |"
-    (p.root / "topics.md").write_text(p.read("topics.md").rstrip("\n") + "\n" + row + "\n", encoding="utf-8")
-    print(args.id)
-
-
 def cmd_add_question(args):
     p = Product(args.dir)
-    known = {t["id"] for t in p.topics()}
-    if args.topic not in known:
-        raise SystemExit(f"unknown topic {args.topic!r}; add it first with add-topic ({', '.join(sorted(known))})")
+    if args.feature and not p.feature(args.feature):
+        raise SystemExit(f"{args.feature} not found")
+    require_title(args.title)
+    home = args.feature or args.milestone
     qid = p.next_id("Q")
-    body = fill("question.md", ID=qid, TITLE=args.title, TOPIC=args.topic, BLOCKING="yes" if args.blocking else "no",
-                DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
+    body = fill("question.md", ID=qid, TITLE=args.title, KEY=home_key(home), ITEM=home,
+                BLOCKING="yes" if args.blocking else "no", DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
     (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
     log_event(p, "question", f"{qid} raised: {args.title}")
     print(qid)
@@ -1314,24 +1320,12 @@ def cmd_add_feature(args):
     print(fid)
 
 
-def cmd_topic(args):
-    p = Product(args.dir)
-    text = p.read("topics.md")
-    pattern = re.compile(r"^(\|\s*" + re.escape(args.id) + r"\s*\|[^|]*\|[^|]*\|\s*)([^|]*?)(\s*\|)", re.M)
-    if not pattern.search(text):
-        raise SystemExit(f"unknown topic {args.id!r}")
-    (p.root / "topics.md").write_text(pattern.sub(lambda m: m.group(1) + args.status + m.group(3), text, count=1),
-                                      encoding="utf-8")
-    log_event(p, "topic", f"topic {args.id}: {args.status}")
-    print(f"{args.id}: {args.status}")
-
-
 def cmd_drop(args):
     """Park a later feature for good. The file stays, so its id is never reused."""
     p = Product(args.dir)
     check_item(p, args.id)
-    if p.stage(args.id) not in ("idea", "discovering"):
-        raise SystemExit(f"{args.id} is {p.stage(args.id)}; only an idea or a feature in discovery can be dropped")
+    if p.stage(args.id) not in ("idea", "exploring"):
+        raise SystemExit(f"{args.id} is {p.stage(args.id)}; only an idea or a feature being explored can be dropped")
     del p.meta["stages"][args.id]
     p.meta.setdefault("dropped", {})[args.id] = f"{today()}: {args.reason}"
     p.save()
@@ -1361,25 +1355,21 @@ def separation_problems(p):
 
 def problems(p, separation=True):
     errs = []
-    topics = p.topics()
-    for t in topics:
-        if t["status"] not in TOPIC_STATUSES:
-            errs.append(f"topics.md: {t['id']} has status {t['status']!r}, expected one of {TOPIC_STATUSES}")
-        if t["label"] not in LABELS:
-            errs.append(f"topics.md: {t['id']} has label {t['label']!r}, expected one of {LABELS}")
-    known_topics = {t["id"] for t in topics}
     qs, ds, fs = p.items("Q"), p.items("D"), p.items("F")
     known = {i["id"] for i in qs + ds + fs}
+    items = {"mvp"} | {f["id"] for f in fs}
     accepted = {d["id"] for d in ds if d.get("Status") == "accepted"}
     for q in qs:
         where = q["path"].name
-        for key in ("Status", "Topic", "Blocking", "Raised", "Answered by"):
+        for key in ("Status", "Blocking", "Raised", "Answered by"):
             if key not in q:
                 errs.append(f"{where}: missing field {key}")
         if q.get("Status") not in Q_STATUSES:
             errs.append(f"{where}: status {q.get('Status')!r} not in {Q_STATUSES}")
-        if q.get("Topic") not in known_topics:
-            errs.append(f"{where}: topic {q.get('Topic')!r} is not in topics.md")
+        if ("Milestone" in q) == ("Feature" in q):
+            errs.append(f"{where}: needs a Milestone or a Feature field, and only one")
+        elif home_of(q) not in items or ("Milestone" in q) != (home_of(q) == "mvp"):
+            errs.append(f"{where}: {'Milestone' if 'Milestone' in q else 'Feature'} {home_of(q)!r} is not the MVP or a feature")
         if q.get("Status") == "decided" and not (set(ids(q.get("Answered by"))) & accepted):
             errs.append(f"{where}: decided, but no accepted decision answers it")
     for d in ds:
@@ -1397,17 +1387,13 @@ def problems(p, separation=True):
             errs.append(f"product.json: {f['id']} is labelled later but has no stage")
         if f.get("Size", "complex") not in SIZES:
             errs.append(f"{f['path'].name}: size {f.get('Size')!r} not in {SIZES}")
-    items = {"mvp"} | {f["id"] for f in fs}
-    for q in qs:
-        if q.get("Item", "-") not in items | {"-"}:
-            errs.append(f"{q['path'].name}: item {q.get('Item')!r} is not the MVP or a feature")
-    for path in sorted((p.root / "maps").glob("*.md")) if (p.root / "maps").exists() else []:
+    for path in sorted((p.root / "checklists").glob("*.md")):
         if path.stem != "README" and path.stem not in items:
-            errs.append(f"maps/{path.name}: no item called {path.stem}")
+            errs.append(f"checklists/{path.name}: no item called {path.stem}")
         elif path.stem != "README":
             for ref in ids(path.read_text(encoding="utf-8")):
                 if ref not in known:
-                    errs.append(f"maps/{path.name}: refers to unknown {ref}")
+                    errs.append(f"checklists/{path.name}: refers to unknown {ref}")
     for item in qs + ds + fs:
         for ref in ids(item["text"]):
             if ref not in known:
@@ -1419,7 +1405,7 @@ def problems(p, separation=True):
             errs.append(f"product.json: stage for unknown item {item}")
     if "mvp" not in p.meta["stages"]:
         errs.append("product.json: no stage for mvp")
-    for name in ("vision.md", "mvp.md", "topics.md"):
+    for name in ("vision.md", "mvp.md"):
         if not (p.root / name).exists():
             errs.append(f"{name} is missing")
     toolset = p.root / "toolset.json"
@@ -1454,6 +1440,255 @@ def cmd_status(args):
         print(f"waiting on you: {w}")
     command, why = next_move(p)
     print(f"next: {command}  ({why})")
+
+
+# ------------------------------------------------------------------ moving an old product folder over
+OLD_STAGES = {"discovering": "exploring", "scoped": "settled"}
+
+
+def old_layout(p):
+    """True when the product folder was written by an earlier Chef and has not been moved over."""
+    return ((p.root / "maps").exists() or (p.root / "topics.md").exists()
+            or any(stage in OLD_STAGES for stage in p.meta["stages"].values())
+            or any("Item" in q or "Topic" in q for q in p.items("Q"))
+            or any("Item" in s for s in p.screens())
+            or any((p.root / "build").glob("*/slices.json")))
+
+
+def row_pattern(key):
+    return re.compile(r"^\|[ \t]*" + re.escape(key) + r"[ \t]*\|[^|\n]*\|[ \t]*(?:\n|\Z)", re.M)
+
+
+def swap_row(text, key, new, where):
+    """The text with the field row of `key` replaced by `new`; a row that cannot be matched stops the move, never skipped."""
+    text = row_pattern(key).sub(lambda m: new, text, count=1)
+    if key in fields(text):
+        raise SystemExit(f"{where}: cannot replace the row '{key}': fix it by hand (one row, | {key} | value |), "
+                         "then run move-over again")
+    return text
+
+
+def old_home(value):
+    """The new row for an old `Item` value: a feature keeps its id, anything else is the MVP's."""
+    return f"| Feature | {value} |" if re.fullmatch(r"F-\d{3}", value or "") else "| Milestone | mvp |"
+
+
+def rename_heading(text, old, new, where):
+    """`## old` becomes `## new`. Both in one file would hide one of them: the owner merges them first."""
+    pattern = re.compile(r"^## " + re.escape(old) + r"[ \t]*$", re.M)
+    if not pattern.search(text):
+        return text
+    if re.search(r"^## " + re.escape(new) + r"[ \t]*$", text, re.M):
+        raise SystemExit(f"{where} has both '## {old}' and '## {new}': merge them by hand, then run move-over again")
+    return pattern.sub(f"## {new}", text, count=1)
+
+
+def old_topics(p):
+    """The rows of topics.md; a row that cannot be read stops the move, so no topic is lost."""
+    rows = []
+    for line in p.read("topics.md").splitlines():
+        if not line.startswith("|") or re.match(r"^\|[\s|:-]*$", line):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells[0] == "id":
+            continue
+        if len(cells) != 5 or not cells[0]:
+            raise SystemExit(f"topics.md: cannot read the row {line!r}: fix it by hand (id, topic, label, status, scope), "
+                             "then run move-over again")
+        rows.append(dict(zip(("id", "name", "label", "status", "scope"), cells)))
+    return rows
+
+
+def topic_point(p, topic):
+    """One line of the MVP's checklist for a topic: settled with its decisions when it was covered, else open;
+    an open later topic is marked to sort."""
+    mine = [q for q in p.items("Q") if q.get("Topic") == topic["id"]]
+    accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
+    covered = topic["status"] == "covered"
+    if covered:
+        refs = {r for q in mine for r in ids(q.get("Answered by")) if r in accepted}
+    else:
+        refs = {q["id"] for q in mine if q.get("Status") in ("open", "discussing")}
+    scope = "" if topic["scope"] in ("", "-") else f": {topic['scope']}"
+    return (f"- [{'x' if covered else ' '}] {topic['name']}{scope}" + (f" ({', '.join(sorted(refs))})" if refs else "")
+            + (f" {TO_SORT}" if topic["label"] == "later" and not covered else ""))
+
+
+def move_over_plan(p):
+    """Everything the move-over does, worked out before anything is written:
+    (the lines to show the owner, {path: new bytes, or None to delete})."""
+    lines, files, came_from = [], {}, {}
+    rel = lambda path: path.relative_to(p.root).as_posix()
+
+    stages = {i: OLD_STAGES.get(s, s) for i, s in p.meta["stages"].items()}
+    if stages != p.meta["stages"]:
+        lines += [f"product.json: {i} {s} -> {stages[i]}" for i, s in p.meta["stages"].items() if s != stages[i]]
+        files[p.root / "product.json"] = json.dumps({**p.meta, "stages": stages}, indent=2) + "\n"
+
+    maps, checklists = p.root / "maps", p.root / "checklists"
+    if not (checklists / "README.md").exists():
+        files[checklists / "README.md"] = fill("product/checklists/README.md")
+        lines.append("checklists/README.md: added")
+    for path in sorted(x for x in maps.rglob("*") if x.is_file()):
+        files[path] = None
+        if path == maps / "README.md":
+            lines.append("maps/README.md: deleted, checklists/README.md replaces it")
+            continue
+        new = checklists / path.relative_to(maps)
+        if new.exists():
+            raise SystemExit(f"{rel(path)} and {rel(new)} both exist: merge them by hand, then run move-over again")
+        files[new], came_from[new] = path.read_bytes(), path
+        if path.suffix == ".md":
+            text = path.read_text(encoding="utf-8")
+            item = fields(text).get("Item")
+            files[new] = text if item is None else swap_row(text, "Item", old_home(item or path.stem) + "\n", rel(path))
+        lines.append(f"{rel(path)} -> {rel(new)}")
+    if maps.exists():
+        lines.append("maps/: removed")
+
+    if (p.root / "topics.md").exists():
+        points = [topic_point(p, t) for t in old_topics(p)]
+        target = checklists / "mvp.md"
+        if points:
+            text = files.get(target) or p.read("checklists/mvp.md") or fill("map.md", ITEM="mvp", NAME="the MVP", KEY="Milestone")
+            files[target] = text.rstrip("\n") + ("\n" if re.match(r"\s*- \[", text.rstrip("\n").rsplit("\n", 1)[-1]) else "\n\n") \
+                + "\n".join(points) + "\n"
+        files[p.root / "topics.md"] = None
+        lines += [f"topics.md -> checklists/mvp.md: {point}" for point in points] + ["topics.md: deleted"]
+
+    features = {f["id"] for f in p.items("F")}
+    for q in p.items("Q"):
+        old = [k for k in ("Topic", "Item") if k in q]
+        if not old:
+            continue
+        new = ""
+        if not ("Milestone" in q or "Feature" in q):
+            new = old_home(q.get("Item") if q.get("Item") in features else "mvp") + "\n"
+            if "Milestone" in new and q.get("Item") != "mvp" and q.get("Status") in ("open", "discussing"):
+                new += f"| Moved from | topic {q.get('Topic') or '-'} |\n"     # next proposes to sort these
+        text = swap_row(q["text"], old[0], new, rel(q["path"]))
+        files[q["path"]] = swap_row(text, old[1], "", rel(q["path"])) if old[1:] else text
+        was = ", ".join(f"{k}: {q[k]}" for k in old)
+        now = ", ".join(f"{k}: {v}" for k, v in fields(files[q["path"]]).items() if k in ("Milestone", "Feature"))
+        lines.append(f"{rel(q['path'])}: {was} -> {now}" + (f" {TO_SORT}" if "Moved from" in new else ""))
+
+    for s in p.screens():
+        if "Item" in s:
+            files[s["path"]] = swap_row(s["path"].read_text(encoding="utf-8"), "Item", old_home(s["Item"]) + "\n", rel(s["path"]))
+            lines.append(f"{rel(s['path'])}: Item: {s['Item']} -> {old_home(s['Item']).strip('| ').replace(' | ', ': ')}")
+
+    for f in p.items("F"):
+        text = rename_heading(f["text"], "Acceptance criteria", "Items", rel(f["path"]))
+        if text == f["text"]:
+            continue
+        numbered = r"^### (" + re.escape(f["id"]) + r"\.\d+)\b"
+        kept = re.findall(numbered, section(text, "Items"), re.M)
+        if not kept and section(text, "Items"):
+            text = re.sub(r"^## Items[ \t]*\n\s*", lambda m: f"## Items\n\n### {f['id']}.1 {f['title']}\n\n", text, count=1, flags=re.M)
+        lines.append(f"{rel(f['path'])}: Acceptance criteria -> Items, " + (
+            f"keeps {', '.join(kept)}" if kept else f"one item {f['id']}.1 holding them all" if section(text, "Items") else "empty"))
+        files[f["path"]] = text
+
+    for path in sorted((p.root / "build").glob("*/plan.md")):
+        text = path.read_text(encoding="utf-8")
+        new = rename_heading(text, "Slices", "Items", rel(path))
+        if new != text:
+            files[path] = new
+            lines.append(f"{rel(path)}: ## Slices -> ## Items")
+    for path in sorted((p.root / "build").glob("*/slices.json")):
+        new = path.with_name("items.json")
+        if new.exists():
+            raise SystemExit(f"{rel(path)} and {rel(new)} both exist: merge them by hand, then run move-over again")
+        files[path], files[new] = None, path.read_bytes()
+        lines.append(f"{rel(path)} -> {rel(new)}")
+
+    outside = [rel(x) for x in files if p.root.resolve() not in x.resolve().parents]
+    if outside:
+        raise SystemExit(f"{', '.join(outside)} leads outside the product folder: nothing was moved")
+    for path, new in files.items():
+        if isinstance(new, str):
+            old = came_from.get(path, path)
+            crlf = old.exists() and b"\r\n" in old.read_bytes()               # keep the file's own line endings
+            files[path] = new.encode("utf-8").replace(b"\n", b"\r\n" if crlf else b"\n")
+    return lines, files
+
+
+def apply_move_over(p, files):
+    """Write every change and commit them together; on any error put every file back as it was."""
+    before = {path: path.read_bytes() if path.exists() else None for path in files}
+    made = {folder for path in files for folder in path.parents if not folder.exists()}
+    try:
+        for path, new in files.items():
+            if new is None:
+                path.unlink()
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(new)
+        if (p.root / "maps").exists():
+            for folder in sorted((x for x in (p.root / "maps").rglob("*") if x.is_dir()), reverse=True):
+                folder.rmdir()
+            (p.root / "maps").rmdir()
+        if old_layout(Product(p.root)):
+            raise SystemExit("the folder would still be in the old layout")
+        git(p.root, "add", "-A", "--", ".", must=True)
+        if git(p.root, "status", "--porcelain", must=True):         # nothing to commit when only ignored or empty paths moved
+            git(p.root, "commit", "-q", "-m", "Chef: product folder moved to the new layout", must=True)
+    except BaseException as exc:
+        stuck = []
+        for path, data in before.items():
+            try:
+                if data is None:
+                    path.unlink(missing_ok=True)
+                elif not path.exists() or path.read_bytes() != data:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            except OSError as err:
+                stuck.append(f"{path}: {err}")
+        for folder in sorted(made, reverse=True):                   # the inner ones first
+            try:
+                if folder.exists():
+                    folder.rmdir()
+            except OSError as err:
+                stuck.append(f"{folder}: {err}")
+        try:
+            git(p.root, "reset", "-q", must=True)                   # the index was clean before
+        except SystemExit as err:
+            stuck.append(str(err))
+        why = str(exc) if isinstance(exc, SystemExit) else f"{type(exc).__name__}: {exc}"
+        if stuck:
+            raise SystemExit(f"move-over failed: {why}\nthe restore failed too:\n" + "\n".join(stuck)
+                             + f"\nfix that, then run: git -C \"{p.root}\" reset -q, and: git -C \"{p.root}\" checkout HEAD -- .") from exc
+        raise SystemExit(f"move-over failed, every file is back as it was: {why}") from exc
+
+
+def require_way_back(p, files):
+    """Stop, before anything is written, on a file git could not bring back or would leave out of the commit."""
+    rel = lambda path: path.relative_to(p.root).as_posix()
+    if git(p.root, "status", "--porcelain", "--untracked-files=normal", must=True):
+        raise SystemExit("refused: the git tree has uncommitted changes; commit them first, so the move is one commit of its own")
+    tracked = set(git(p.root, "ls-files", "-z", must=True).split("\0"))
+    lost = [rel(path) for path in files if path.exists() and rel(path) not in tracked]
+    if lost:
+        raise SystemExit("refused: git does not track these files, so the move could not be undone: " + ", ".join(lost))
+    new = [rel(path) for path in files if not path.exists()]
+    ignored = git(p.root, "check-ignore", "--", *new, must=True, ok=(0, 1)) if new else ""       # 1: none is ignored
+    if ignored:
+        raise SystemExit("refused: git ignores these files, so the move could not commit them: " + ", ".join(ignored.splitlines()))
+
+
+def cmd_move_over(args):
+    """Bring a product folder written by an earlier Chef to today's layout: list the changes, or apply them."""
+    p = Product(args.dir)
+    if not old_layout(p):
+        print("already in the new layout: nothing to move")
+        return
+    lines, files = move_over_plan(p)
+    if args.yes:
+        require_way_back(p, files)
+        apply_move_over(p, files)
+    print("\n".join(lines))
+    print(f"{len(lines)} change(s) " + ("applied; now run check" if args.yes else
+          "to make, nothing written. Only on the owner's yes: chef.py move-over --yes"))
 
 
 # ------------------------------------------------------------------ dependencies and settings
@@ -1709,12 +1944,9 @@ def closer(item, target, text):
         return "/chef:build mvp"
     if text.startswith("plan and crew approved"):
         return f"/chef:approve {item}"
-    if item == "mvp" and target == "discovering":
+    if item == "mvp" and target == "exploring":
         return "/chef:vision"
-    m = re.search(r"MVP topics covered \(not yet: ([a-z0-9-]+)", text)
-    if m:
-        return f"/chef:discover {m.group(1)}"
-    return {"scoped": "/chef:discover", "designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
+    return {"settled": "/chef:discover", "designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
 
 
 DASH = KIT / "scripts" / "dashboard"
@@ -1762,7 +1994,7 @@ def item_state(p, i, feats, adopted):
         f = p.feature(i)
         goal = first_para(section(f["text"], "Goal"), 200)
         out.update(title=f["title"], goal="" if goal.upper().startswith("TODO") else goal,   # never show a template's TODO
-                   scope=bullets(section(f["text"], "Scope")), criteria=bullets(section(f["text"], "Acceptance criteria")),
+                   scope=bullets(section(f["text"], "Scope")), criteria=bullets(section(f["text"], "Items")),
                    refs=ids(section(f["text"], "Open points") + " " + (f.get("Decisions") or "")))
     return out
 
@@ -1775,11 +2007,11 @@ def plan_slices(p, item):
     ### heading or table row; the id is its leading code (S1, S0.3, 2) or else its position."""
     path = plan_path(p, item)
     out = []
-    for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Slices").splitlines():
+    for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Items").splitlines():
         if not re.match(r"^(?:[-*+]|\d+[.)]|#{3,}|\|)\s", line) or re.match(r"^\|[\s|:-]*$", line):
             continue
         text = re.sub(r"[*`_]", "", re.sub(r"^(?:[-*+]|\d+[.)]|#{3,}|\|)\s*", "", line)).strip(" |")
-        if not text or text.lower().startswith(("slice |", "id |", "todo")):
+        if not text or text.lower().startswith(("slice |", "item |", "id |", "todo")):
             continue
         m = SLICE_ID.match(text)
         sid, rest = (m.group(1), m.group(2)) if m and m.group(2) else (str(len(out) + 1), text)
@@ -1900,7 +2132,7 @@ def dashboard_state(p, served=False):
         command, why, yours = next_move_full(p)
     except SystemExit as exc:
         return {**base, "fatal": str(exc.code)}
-    qs, ds, feats, topics = p.items("Q"), p.items("D"), p.items("F"), p.topics()
+    qs, ds, feats = p.items("Q"), p.items("D"), p.items("F")
     open_qs = [q for q in qs if q.get("Status") in ("open", "discussing")]
     accepted = [d for d in ds if d.get("Status") == "accepted"]
     waiting = waiting_on_owner(p)
@@ -1922,12 +2154,7 @@ def dashboard_state(p, served=False):
                 "blocking": q.get("Blocking") == "yes", "proposal": q.get("Status") == "discussing",
                 "proposed": next((d["id"] for d in ds if d.get("Status") == "proposed" and q["id"] in ids(d.get("Answers"))), "")}
 
-    def settle(d):
-        """The command that brings a proposed decision back to the owner: discovery of its topic."""
-        topics = [q.get("Topic") for q in qs if q["id"] in ids(d.get("Answers"))]
-        return f"/chef:discover {topics[0] if topics else focus(p) or 'mvp'}"
-
-    inbox = [{"kind": "decision", "key": d["id"], "command": settle(d), **decision(d),
+    inbox = [{"kind": "decision", "key": d["id"], "command": settle_command(p, d), **decision(d),
               "questions": [question(q) for q in qs if q["id"] in ids(d.get("Answers"))]}
              for d in ds if d.get("Status") == "proposed"]
     for i in items:
@@ -1951,10 +2178,10 @@ def dashboard_state(p, served=False):
                           "from": STAGE_WORDS[p.stage(i)][0], "to": STAGE_WORDS[nxt][0]})
 
     questions = []
-    for t in topics:
-        mine = sorted((q for q in open_qs if q.get("Topic") == t["id"]), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
+    for home, name in [("mvp", "MVP")] + [(f["id"], f["title"]) for f in feats]:
+        mine = sorted((q for q in open_qs if home_of(q) == home), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
         if mine:
-            questions.append({"topic": t["name"], "items": [question(q) for q in mine]})
+            questions.append({"home": home, "title": name, "items": [question(q) for q in mine]})
     moved = {}                                      # when each item last changed stage
     for e in acts:
         if e.get("kind") == "stage" and e.get("item") and e["item"] not in moved:
@@ -1985,11 +2212,7 @@ def dashboard_state(p, served=False):
             "proposed": [decision(d) for d in ds if d.get("Status") == "proposed"],
             "accepted": [decision(d) for d in reversed(accepted[-12:])],
             "accepted_total": len(accepted),
-            "questions": questions,
-            "topics": [{"name": t["name"], "later": t["label"] != "MVP", "status": t["status"], "scope": "" if t["scope"] in ("", "-") else t["scope"],
-                        "total": sum(q.get("Topic") == t["id"] for q in qs),
-                        "decided": sum(q.get("Topic") == t["id"] and q.get("Status") not in ("open", "discussing") for q in qs)}
-                       for t in topics]}
+            "questions": questions}
 
 
 def script_json(data):
@@ -2149,14 +2372,11 @@ def main(argv=None):
     s.add_argument("--model", help="the model it runs on")
     s.add_argument("--status", choices=AGENT_STATUSES, default="working", help="the agent's state (default: working)")
     s.add_argument("--tokens", type=int, help="the tokens the agent used, from its result, when it ends")
-    s = sub.add_parser("add-topic")
-    s.add_argument("--id", required=True)
-    s.add_argument("--name", required=True)
-    s.add_argument("--label", choices=LABELS, required=True)
-    s.add_argument("--scope")
     s = sub.add_parser("add-question")
     s.add_argument("--title", required=True)
-    s.add_argument("--topic", required=True)
+    home = s.add_mutually_exclusive_group(required=True)
+    home.add_argument("--milestone", choices=["mvp"])
+    home.add_argument("--feature", help="a feature id, e.g. F-001")
     s.add_argument("--blocking", action="store_true")
     s.add_argument("--context")
     s.add_argument("--options")
@@ -2175,7 +2395,7 @@ def main(argv=None):
     s.add_argument("--label", choices=LABELS, required=True)
     s.add_argument("--goal")
     s.add_argument("--size", choices=SIZES, default="complex",
-                   help="small: no new screen, data change or outside service, one slice (no discovery map)")
+                   help="small: no new screen, data change or outside service, one slice (no checklist)")
     s = sub.add_parser("map")
     s.add_argument("item")
     s = sub.add_parser("gap")
@@ -2184,9 +2404,6 @@ def main(argv=None):
     s.add_argument("--slice", help="the slice it was found in, e.g. S2")
     s.add_argument("--context")
     s.add_argument("--options")
-    s = sub.add_parser("topic")
-    s.add_argument("id")
-    s.add_argument("status", choices=TOPIC_STATUSES)
     s = sub.add_parser("drop")
     s.add_argument("id")
     s.add_argument("--reason", required=True)
@@ -2215,6 +2432,8 @@ def main(argv=None):
     s = sub.add_parser("plan")
     s.add_argument("item")
     s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
+    s = sub.add_parser("move-over")
+    s.add_argument("--yes", action="store_true", help="only on the owner's explicit yes to the listed changes")
     for name in ("next", "status", "check"):
         sub.add_parser(name)
     s = sub.add_parser("dashboard")
@@ -2227,11 +2446,15 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
-    {"init": cmd_init, "add-topic": cmd_add_topic, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "topic": cmd_topic, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
+    # /chef:start runs detect, then move-over; everything else waits until the folder is moved
+    if args.cmd not in ("detect", "move-over") and (Path(args.dir) / "product.json").exists() and old_layout(Product(args.dir)):
+        raise SystemExit(f"{args.dir} is in the layout of an earlier Chef. Run /chef:start: it shows what will change and "
+                         "moves it over on your yes")
+    {"init": cmd_init, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
-     "serve": cmd_serve, "skills": cmd_skills}[args.cmd](args)
+     "serve": cmd_serve, "move-over": cmd_move_over, "skills": cmd_skills}[args.cmd](args)
 
 
 if __name__ == "__main__":

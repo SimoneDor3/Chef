@@ -79,7 +79,7 @@ Then follow the next move Chef names. The main commands:
 |---|---|
 | `/chef:start [new \| adopt \| continue]` | begins every session |
 | `/chef:vision <brief>` | writes the product's vision with you |
-| `/chef:discover <mvp \| feature \| topic>` | settles what to build, one question at a time |
+| `/chef:discover <mvp \| feature>` | settles what to build, one question at a time |
 | `/chef:approve <mvp \| feature>` | locks scope, design or a finished build, on your yes |
 | `/chef:design <system \| mvp \| feature>` | the look first, then the screens, reviewed in the browser |
 | `/chef:build <mvp \| feature>` | plan, tests, code, verify, review, sign-off |
@@ -100,7 +100,7 @@ and is never published. `chef.py dashboard` writes the same page as a static fil
 
 ### What Chef writes in your repository
 
-A `product/` folder of plain markdown: `vision.md`, `mvp.md`, `topics.md`, one file per question
+A `product/` folder of plain markdown: `vision.md`, `mvp.md`, one file per question
 (`questions/Q-001-...`), decision (`decisions/D-001-...`) and feature (`features/F-001-...`), the
 design, the build plans and reports, and a few lines per session. Chef also merges a few settings
 into `.claude/settings.json`, and never overwrites yours.

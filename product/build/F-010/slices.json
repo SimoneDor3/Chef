@@ -8,7 +8,7 @@
   "S2": {
     "base": "6754d17f6d7259d8c5a07ccdb90cacdf5e956422",
     "started": "2026-12-15",
-    "tests_locked": "54351f1bb7a5946881dfffac0e7991ab363bf84e",
-    "guarded": "54351f1bb7a5946881dfffac0e7991ab363bf84e"
+    "tests_locked": "e87b6d89437847b1d4f3a851d3a2596da7a3c63b",
+    "guarded": "e87b6d89437847b1d4f3a851d3a2596da7a3c63b"
   }
 }

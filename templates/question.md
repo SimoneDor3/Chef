@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | open |
-| Topic | {{TOPIC}} |
+| {{KEY}} | {{ITEM}} |
 | Blocking | {{BLOCKING}} |
 | Raised | {{DATE}} |
 | Answered by | - |

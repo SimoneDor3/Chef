@@ -183,6 +183,10 @@ class TestLineEndings(Finding):
         self.assertIn(b"Billing", (self.root / "checklists" / "mvp.md").read_bytes())
 
     def test_ac_016_lf_checklists_stay_lf(self):
+        for name in ("mvp.md", "F-002.md"):
+            path = self.root / "maps" / name
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+        self.recommit("lf maps")
         self.ok("move-over", "--yes")
         data = (self.root / "checklists" / "mvp.md").read_bytes()
         self.assertNotIn(b"\r", data)
