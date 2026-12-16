@@ -1,0 +1,38 @@
+{
+  "S1": {
+    "base": "5d2724d76c5b12eefbf92702537ca88ca7d23cdf",
+    "started": "2026-12-15",
+    "tests_locked": "42d38e72ba5953cb486584d73f5d4ecceafcfa2b",
+    "guarded": "42d38e72ba5953cb486584d73f5d4ecceafcfa2b"
+  },
+  "S2": {
+    "base": "6754d17f6d7259d8c5a07ccdb90cacdf5e956422",
+    "started": "2026-12-15",
+    "tests_locked": "e87b6d89437847b1d4f3a851d3a2596da7a3c63b",
+    "guarded": "e87b6d89437847b1d4f3a851d3a2596da7a3c63b"
+  },
+  "S3": {
+    "base": "d57b20d923ef7ffb76a56d9e65cc05a42c080048",
+    "started": "2026-12-15",
+    "tests_locked": "f08524c1b321ceefb809c86f91b2d113878701d8",
+    "guarded": "f08524c1b321ceefb809c86f91b2d113878701d8"
+  },
+  "S4": {
+    "base": "840c63fa23372644c93779dd134a5d0a87d04dec",
+    "started": "2026-12-16",
+    "tests_locked": "08cdcb34e0d4685b4f46c6d0ac4bebf206bcafd6",
+    "guarded": "08cdcb34e0d4685b4f46c6d0ac4bebf206bcafd6"
+  },
+  "S5": {
+    "base": "08d3d9528c317a14c25f575d566af29ab70ed14a",
+    "started": "2026-12-16",
+    "tests_locked": "04a205814419c8ad14a1934f83ebfb22a0d7deb2",
+    "guarded": "04a205814419c8ad14a1934f83ebfb22a0d7deb2"
+  },
+  "S6": {
+    "base": "7c1483e5c6571bd0b1e17efbbbb983c06e125152",
+    "started": "2026-12-16",
+    "tests_locked": "cec3184481c64133d023c6138dcea15baca67eac",
+    "guarded": "cec3184481c64133d023c6138dcea15baca67eac"
+  }
+}

@@ -11,6 +11,10 @@ Load the `chef` skill first. Option: $ARGUMENTS (default: ask, with `chef.py det
 1. Run `chef.py detect`. If no option was given, say what it found in one line and offer the three
    options, recommending its answer. If the owner's option contradicts it (`new` where a product
    exists), say so and stop: never overwrite a product folder.
+   If it found a product, run `chef.py move-over` before any other command. When it lists changes,
+   the folder was written by an earlier Chef: show the owner the whole list and ask one plain yes or
+   no. Only on yes: `chef.py move-over --yes` (one commit; it refuses while the git tree has
+   uncommitted changes), then `chef.py check`. On no, stop: no other command runs until it is moved.
 2. Run the option below. Start the live dashboard early (`chef.py serve --open`, in the background).
    On a machine without a browser (a cloud session), say that it runs on the owner's machine and give
    the command.
@@ -32,11 +36,11 @@ The existing code is the MVP, already shipped. Read first, draft, and let the ow
 1. `deps`, `settings`, `skills` and the one-time `setup-matt-pocock-skills`, as in `new`; then
    `chef.py init --name "..."` (add `--keep` if `product/` already holds older notes: Chef adds only
    what is missing).
-2. **Map the code.** Chef's `codebase-onboarding` skill (or codegraph, if the owner installed it from the catalogue). `chef.py scan`
+2. **Read the code.** Chef's `codebase-onboarding` skill (or codegraph, if the owner installed it from the catalogue). `chef.py scan`
    lists the stack from the manifest files. Read the README and docs.
 3. **Vision.** Draft each section of `vision.md` from what the code and docs show; the owner corrects
    each one. Anything you cannot tell from the code becomes a question, not a guess.
-4. **Stack.** Write `toolset.json` from `scan` and the code, as `/chef:discover` describes, record the
+4. **Stack.** Write `toolset.json` from `scan` and the code, as `/chef:explore` describes, record the
    stack as an accepted decision on the owner's yes, and run `/chef:skills` for what is missing.
 5. **What exists.** List what already works, grouped into features. On the owner's yes, record each
    with `add-feature --label MVP` and acceptance criteria that describe today's behaviour.

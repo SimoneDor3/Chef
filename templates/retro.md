@@ -1,4 +1,4 @@
-# Retro: {{ITEM}}
+# Retro: {{TARGET}}
 
 | Field | Value |
 |---|---|
@@ -10,9 +10,9 @@ Written by `chef.py retro` from the activity log. The facts are not edited; Chef
 
 {{CAUGHT}}
 
-## Gaps that reached build
+## Questions that reached build
 
-{{GAPS}}
+{{QUESTIONS}}
 
 ## Rounds
 
@@ -28,5 +28,5 @@ Written by `chef.py retro` from the activity log. The facts are not edited; Chef
 
 ## Lessons
 
-A few lines, in plain words. Add each with `chef.py lesson "..." --item {{ITEM}}`; one about Chef
+A few lines, in plain words. Add each with `chef.py lesson "..." {{FLAG}}`; one about Chef
 itself with `--about chef`.

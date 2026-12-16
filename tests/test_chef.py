@@ -34,6 +34,36 @@ def fill_sections(path):
                               for line in path.read_text().splitlines()) + "\n")
 
 
+def set_criteria(path, fid, text="Given a user, when they sign in, then they see home."):
+    """Give a feature file one item with one real criterion, whatever its template looks like (F-010 S2)."""
+    body = path.read_text(encoding="utf-8")
+    new = f"## Items\n\n### {fid}.1 Item\n\n- **AC-001** {text}\n\n"
+    path.write_text(re.sub(r"^## (?:Acceptance criteria|Items)\n.*?(?=^## )", lambda m: new, body, flags=re.M | re.S),
+                    encoding="utf-8")
+
+
+def set_screens(path, value="no"):
+    """Say in a feature file whether the feature has screens: a `| Screens | yes |` or `| Screens | no |` row (F-010 S3)."""
+    body = re.sub(r"^\| Screens \|.*\n", "", path.read_text(encoding="utf-8"), flags=re.M)
+    path.write_text(body.replace("| Decisions |", f"| Screens | {value} |\n| Decisions |", 1), encoding="utf-8")
+
+
+def write_plan(cmd, root, item, ids=("S1", "S2")):
+    """The planner's plan for `item` (mvp or F-NNN, at building) lists items `ids`, and the owner approves it (F-010 S3 round 3)."""
+    code, out = cmd("plan", item)
+    assert code == 0, out
+    path = Path(root) / "build" / item / "plan.md"
+    text = path.read_text(encoding="utf-8").replace("## Items\n", "## Items\n\n" + "".join(f"- {i} Item {i} - a thing\n" for i in ids), 1)
+    path.write_text(re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", text, flags=re.M), encoding="utf-8")
+    cmd("plan", item, "--approve")                       # best effort: the plan lists the items either way
+
+
+def screen_text(item, status="approved", name="Home"):
+    """A screen file for the MVP (`mvp`) or a feature (`F-001`), stored as Milestone: or Feature: (AC-020)."""
+    key = "Milestone" if item == "mvp" else "Feature"
+    return f"# {name}\n\n| Field | Value |\n|---|---|\n| Status | {status} |\n| {key} | {item} |\n"
+
+
 class ChefTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -55,7 +85,7 @@ class ChefTest(unittest.TestCase):
         return run("--dir", self.dir, *argv)
 
     def q(self, *extra):
-        return self.cmd("add-question", "--topic", "stack", "--title", "Which language?", *extra)[1]
+        return self.cmd("add-question", "--milestone", "mvp", "--title", "Which language?", *extra)[1]
 
     def stage(self, item="mvp"):
         return chef.Product(self.dir).stage(item)
@@ -67,17 +97,13 @@ class ChefTest(unittest.TestCase):
 
     def feature_with_criteria(self, label):
         fid = self.cmd("add-feature", "--title", "Sign in", "--label", label, "--goal", "People get in.")[1]
-        path = next((self.root / "features").glob(f"{fid}*.md"))
-        path.write_text(path.read_text().replace("Given ..., when ..., then ....",
-                                                 "Given a user, when they sign in, then they see home."))
+        set_criteria(next((self.root / "features").glob(f"{fid}*.md")), fid)
         return fid
 
     def make_scope_ready(self):
-        """Everything /chef:approve mvp needs, once the MVP is discovering."""
+        """Everything /chef:approve mvp needs, once the MVP is shaping."""
         fill_sections(self.root / "mvp.md")
         self.feature_with_criteria("MVP")
-        topics = self.root / "topics.md"
-        topics.write_text(topics.read_text().replace("| MVP | open |", "| MVP | covered |"))
         (self.root / "toolset.json").write_text('{"stack": ["python"]}')
         self.write_map("mvp", "- [x] Language (" + self.accepted_decision() + ")")
 
@@ -85,13 +111,17 @@ class ChefTest(unittest.TestCase):
         return self.cmd("add-decision", "--title", "Python", "--decision", "Python.", "--accepted")[1]
 
     def write_map(self, item, *points):
-        self.assertEqual(self.cmd("map", item)[0], 0)
-        path = self.root / "maps" / f"{item}.md"
+        self.assertEqual(self.cmd("checklist", item)[0], 0)
+        path = self.root / "checklists" / f"{item}.md"
         path.write_text(path.read_text() + "\n".join(points) + "\n")
 
     def start_discovery(self):
         fill_sections(self.root / "vision.md")
-        self.assertEqual(self.cmd("stage", "mvp", "discovering")[0], 0)
+        self.assertEqual(self.cmd("stage", "mvp", "exploring")[0], 0)
+
+    def start_shaping(self):
+        self.start_discovery()
+        self.set_stage("mvp", "shaping")
 
     # -------------------------------------------------------------- records
     def test_init_creates_skeleton(self):
@@ -99,21 +129,11 @@ class ChefTest(unittest.TestCase):
         self.assertEqual(meta["stages"], {"mvp": "idea"})
         self.assertIn("Sample App", (self.root / "mvp.md").read_text())
         self.assertFalse((self.root / "gates.md").exists())
-        self.assertEqual([t["id"] for t in chef.Product(self.dir).topics()], ["stack"])
         self.assertEqual(self.cmd("check")[0], 0)
 
     def test_ids_increase(self):
         self.assertEqual(self.q(), "Q-001")
         self.assertEqual(self.q(), "Q-002")
-
-    def test_unknown_topic_refused(self):
-        self.assertNotEqual(self.cmd("add-question", "--topic", "nope", "--title", "x")[0], 0)
-
-    def test_add_topic_with_label(self):
-        self.assertEqual(self.cmd("add-topic", "--id", "sync", "--name", "Sync", "--label", "later")[0], 0)
-        self.assertEqual([t["label"] for t in chef.Product(self.dir).topics()], ["MVP", "later"])
-        self.assertNotEqual(self.cmd("add-topic", "--id", "sync", "--name", "Again", "--label", "MVP")[0], 0)
-        self.assertEqual(self.cmd("check")[0], 0)
 
     def test_proposed_then_accepted(self):
         qid = self.q("--blocking")
@@ -135,13 +155,6 @@ class ChefTest(unittest.TestCase):
         self.assertNotEqual(self.cmd("stage", mvp)[0], 0)
         self.assertEqual(self.cmd("check")[0], 0)
 
-    def test_topic_status(self):
-        self.assertEqual(self.cmd("topic", "stack", "in progress")[0], 0)
-        self.assertEqual(chef.Product(self.dir).topics()[0]["status"], "in progress")
-        self.assertNotEqual(self.cmd("topic", "nope", "covered")[0], 0)
-        self.assertNotEqual(self.cmd("topic", "stack", "done")[0], 0)
-        self.assertEqual(self.cmd("check")[0], 0)
-
     def test_drop_keeps_the_file_and_the_id(self):
         fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
         self.assertEqual(self.cmd("drop", fid, "--reason", "not worth it")[0], 0)
@@ -153,14 +166,14 @@ class ChefTest(unittest.TestCase):
         self.assertEqual(self.cmd("check")[0], 0)
         self.assertIn("dropped", self.cmd("status")[1])
 
-    def test_drop_refused_once_scoped(self):
+    def test_drop_refused_once_settled(self):
         fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
-        self.set_stage(fid, "scoped")
+        self.set_stage(fid, "settled")
         self.assertNotEqual(self.cmd("drop", fid, "--reason", "x")[0], 0)
 
     def test_missing_vision_or_mvp_never_passes(self):
         (self.root / "vision.md").unlink()
-        code, out = self.cmd("stage", "mvp", "discovering")
+        code, out = self.cmd("stage", "mvp", "exploring")
         self.assertEqual(code, 1)
         self.assertIn("file missing", out)
         self.assertEqual(self.next()[0], "/chef:vision")
@@ -186,14 +199,6 @@ class ChefTest(unittest.TestCase):
         did = self.cmd("add-decision", "--title", "Use Python", "--decision", "Python.", "--answers", qid)[1]
         self.assertNotEqual(self.cmd("accept", did)[0], 0)
         self.assertEqual(chef.Product(self.dir).items("D")[0]["Status"], "proposed")
-
-    def test_add_topic_refuses_table_breaking_text(self):
-        self.assertNotEqual(self.cmd("add-topic", "--id", "t2", "--name", "a|b", "--label", "MVP")[0], 0)
-
-    def test_topic_status_only_changes_its_own_row(self):
-        self.cmd("add-topic", "--id", "stack-x", "--name", "More stack", "--label", "later")
-        self.cmd("topic", "stack-x", "covered")
-        self.assertEqual([t["status"] for t in chef.Product(self.dir).topics()], ["open", "covered"])
 
     def test_init_refuses_a_folder_with_files(self):
         other = self.tmp / "notes"
@@ -221,8 +226,9 @@ class ChefTest(unittest.TestCase):
 
     def test_check_catches_bad_stage_and_label(self):
         self.set_stage("mvp", "cooking")
-        topics = self.root / "topics.md"
-        topics.write_text(topics.read_text().replace("| MVP |", "| soon |"))
+        fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
+        path = next((self.root / "features").glob(f"{fid}*.md"))
+        path.write_text(path.read_text().replace("| Label | later |", "| Label | soon |"))
         code, out = self.cmd("check")
         self.assertNotEqual(code, 0)
         self.assertIn("cooking", out)
@@ -231,88 +237,91 @@ class ChefTest(unittest.TestCase):
     # -------------------------------------------------------------- stages
     def test_moves_one_stage_at_a_time(self):
         fill_sections(self.root / "vision.md")
-        code, out = self.cmd("stage", "mvp", "scoped")
+        code, out = self.cmd("stage", "mvp", "settled")
         self.assertNotEqual(code, 0)
         self.assertIn("one stage at a time", out)
         self.assertEqual(self.stage(), "idea")
 
     def test_discovery_needs_a_vision(self):
-        code, out = self.cmd("stage", "mvp", "discovering")
+        code, out = self.cmd("stage", "mvp", "exploring")
         self.assertEqual(code, 1)
         self.assertIn("MISSING vision filled in", out)
         self.start_discovery()
-        self.assertEqual(self.stage(), "discovering")
+        self.assertEqual(self.stage(), "exploring")
 
     def test_scope_refused_says_what_is_missing(self):
-        self.start_discovery()
+        self.start_shaping()
         self.q("--blocking")
-        code, out = self.cmd("stage", "mvp", "scoped")
+        code, out = self.cmd("stage", "mvp", "settled")
         self.assertEqual(code, 1)
-        for missing in ("mvp.md filled in", "not yet: stack", "no MVP feature yet", "toolset.json", "Q-001"):
+        for missing in ("mvp.md filled in", "no MVP feature yet", "toolset.json", "Q-001"):
             self.assertIn(missing, out)
-        self.assertEqual(self.stage(), "discovering")
+        self.assertEqual(self.stage(), "shaping")
 
-    def test_scope_passes_when_ready(self):
-        self.start_discovery()
+    def test_settling_passes_when_ready(self):
+        self.start_shaping()
         self.make_scope_ready()
-        self.assertEqual(self.cmd("stage", "mvp", "scoped")[0], 0)
-        self.assertEqual(self.stage(), "scoped")
+        self.assertEqual(self.cmd("stage", "mvp", "settled")[0], 0)
+        self.assertEqual(self.stage(), "settled")
 
-    # -------------------------------------------------------------- the discovery map and gaps
-    def test_scope_needs_a_map_with_nothing_open(self):
-        self.start_discovery()
+    # -------------------------------------------------------------- the checklist and gaps
+    def test_settling_needs_a_checklist_with_nothing_open(self):
+        self.start_shaping()
         self.make_scope_ready()
-        path = self.root / "maps" / "mvp.md"
+        path = self.root / "checklists" / "mvp.md"
         path.write_text(path.read_text() + "- [ ] Payments (" + self.q() + ")\n")
-        code, out = self.cmd("stage", "mvp", "scoped")
+        code, out = self.cmd("stage", "mvp", "settled")
         self.assertEqual(code, 1)
-        self.assertIn("no open point on the map (Payments", out)
+        self.assertRegex(out, r"no open point on the \w+ \(Payments")
         did = self.cmd("add-decision", "--title", "Card", "--decision", "Cards.", "--answers", "Q-001", "--accepted")[1]
-        self.assertIn(f"Q-001 is decided by {did}: mark it [x]", self.cmd("map", "mvp")[1])
+        self.assertIn(f"Q-001 is decided by {did}: mark it [x]", self.cmd("checklist", "mvp")[1])
         path.write_text(path.read_text().replace("- [ ] Payments (Q-001)", "- [x] Payments (Q-001)"))
-        code, out = self.cmd("stage", "mvp", "scoped")                         # settled, but no decision named
+        code, out = self.cmd("stage", "mvp", "settled")                        # settled, but no decision named
         self.assertIn("every settled point names an accepted decision (Payments", out)
         path.write_text(path.read_text().replace("Payments (Q-001)", f"Payments ({did})"))
-        self.assertEqual(self.cmd("stage", "mvp", "scoped")[0], 0)
+        self.assertEqual(self.cmd("stage", "mvp", "settled")[0], 0)
         path.unlink()
-        self.assertEqual(chef.map_checks(chef.Product(self.dir), "mvp"),
-                         [(False, "maps/mvp.md written: every point the item needs settled (chef.py map mvp)")])
+        self.set_stage("mvp", "shaping")
+        code, out = self.cmd("stage", "mvp", "settled")
+        self.assertEqual(code, 1)
+        self.assertIn("checklists/mvp.md", out)
 
-    def test_a_small_feature_needs_no_map_a_complex_one_does(self):
+    def test_a_small_feature_needs_no_checklist_a_complex_one_does(self):
         self.set_stage("mvp", "shipped")
         small = self.cmd("add-feature", "--title", "Blue button", "--label", "later", "--goal", "Bluer.", "--size", "small")[1]
         big = self.cmd("add-feature", "--title", "Payments", "--label", "later", "--goal", "Pay.")[1]
         for fid in (small, big):
             path = next((self.root / "features").glob(f"{fid}*.md"))
-            path.write_text(path.read_text().replace("Given ..., when ..., then ....", "Given a, when b, then c."))
-            self.set_stage(fid, "discovering")
-        self.assertEqual(self.cmd("stage", small, "scoped")[0], 0)
-        code, out = self.cmd("stage", big, "scoped")
+            set_criteria(path, fid, "Given a, when b, then c.")
+            set_screens(path, "no")
+            self.set_stage(fid, "shaping")
+        self.assertEqual(self.cmd("stage", small, "settled")[0], 0)
+        code, out = self.cmd("stage", big, "settled")
         self.assertEqual(code, 1)
-        self.assertIn(f"maps/{big}.md written", out)
+        self.assertIn(f"checklists/{big}.md written", out)
         self.write_map(big, f"- [x] Provider ({self.accepted_decision()})")
-        self.assertEqual(self.cmd("stage", big, "scoped")[0], 0)
+        self.assertEqual(self.cmd("stage", big, "settled")[0], 0)
         self.assertEqual(self.cmd("check")[0], 0)
 
-    def test_a_gap_found_during_build_pauses_the_item_until_settled(self):
+    def test_a_question_found_during_build_pauses_the_item_until_settled(self):
         fill_sections(self.root / "vision.md")
         self.set_stage("mvp", "building")
-        self.assertNotEqual(self.cmd("gap", "mvp", "a|b")[0], 0)
-        code, out = self.cmd("gap", "mvp", "What happens on a refund?", "--slice", "S2")
+        write_plan(self.cmd, self.root, "mvp")                   # a plan that lists S1 and S2: --item is for a running build
+        self.assertNotEqual(self.cmd("add-question", "--milestone", "mvp", "--item", "S2", "--title", "a|b")[0], 0)
+        code, out = self.cmd("add-question", "--milestone", "mvp", "--item", "S2", "--title", "What happens on a refund?")
         self.assertEqual(code, 0, out)
         qid = out.splitlines()[0]
         p = chef.Product(self.dir)
         q = p.items("Q")[0]
-        self.assertEqual((q["id"], q["Item"], q["Found in"], q["Blocking"]), (qid, "mvp", "build S2", "yes"))
-        self.assertIn(f"- [ ] What happens on a refund? ({qid})", (self.root / "maps" / "mvp.md").read_text())
-        self.assertEqual(chef.next_move(p)[0], "/chef:discover mvp")
+        self.assertEqual((q["id"], q["Milestone"], q["Found in"], q["Blocking"]), (qid, "mvp", "build S2", "yes"))
+        self.assertNotIn("Item", q)
+        self.assertIn(f"- [ ] What happens on a refund? ({qid})", (self.root / "checklists" / "mvp.md").read_text())
+        self.assertEqual(chef.next_move(p)[0], "/chef:explore mvp")
         self.assertTrue(any(qid in w for w in chef.waiting_on_owner(p)))
-        self.assertIn(f"no gap found during build left open ({qid})", self.cmd("stage", "mvp")[1])
+        self.assertIn(qid, self.cmd("stage", "mvp")[1])
         self.cmd("add-decision", "--title", "Refunds", "--decision", "Full refund.", "--answers", qid, "--accepted")
-        self.assertEqual(chef.open_gaps(chef.Product(self.dir), "mvp"), [])
+        self.assertNotIn(qid, self.cmd("stage", "mvp")[1])
         self.assertEqual(self.cmd("check")[0], 0)
-        self.set_stage("mvp", "discovering")
-        self.assertNotEqual(self.cmd("gap", "mvp", "Too early")[0], 0)            # in discovery: a plain question
 
     def test_design_needs_approved_system_and_screens(self):
         self.set_stage("mvp", "designing")
@@ -321,10 +330,18 @@ class ChefTest(unittest.TestCase):
         self.assertIn("design system approved", out)
         design = self.root / "design"
         (design / "system.md").write_text((chef.KIT / "templates" / "design-system.md").read_text().replace("draft", "approved"))
-        (design / "home.md").write_text((chef.KIT / "templates" / "screen.md").read_text())
+        (design / "home.md").write_text(screen_text("mvp", "draft"))
         self.assertIn("pending: home", self.cmd("stage", "mvp", "designed")[1])
-        (design / "home.md").write_text((design / "home.md").read_text().replace("draft", "approved"))
+        (design / "home.md").write_text(screen_text("mvp", "approved"))
         self.assertEqual(self.cmd("stage", "mvp", "designed")[0], 0)
+
+    def test_a_feature_with_screens_no_needs_neither_screens_nor_design_system(self):
+        fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
+        path = next((self.root / "features").glob(f"{fid}*.md"))
+        path.write_text(path.read_text().replace("| Decisions | - |", "| Decisions | - |\n| Screens | no |"))
+        self.set_stage(fid, "designing")
+        code, out = self.cmd("stage", fid, "designed")
+        self.assertEqual(code, 0, out)
 
     def test_feature_build_waits_for_mvp(self):
         fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
@@ -353,13 +370,13 @@ class ChefTest(unittest.TestCase):
     def test_next_move_follows_the_flow(self):
         self.assertEqual(self.next()[0], "/chef:vision")
         fill_sections(self.root / "vision.md")
-        self.assertEqual(self.next()[0], "/chef:discover mvp")
-        self.cmd("stage", "mvp", "discovering")
-        self.assertEqual(self.next()[0], "/chef:discover stack")
+        self.assertEqual(self.next()[0], "/chef:explore mvp")
+        self.cmd("stage", "mvp", "exploring")
+        self.set_stage("mvp", "shaping")
         self.make_scope_ready()
         self.assertEqual(self.next()[0], "/chef:approve mvp")
-        self.assertIn("mvp: ready to be scoped (/chef:approve mvp)", chef.waiting_on_owner(chef.Product(self.dir)))
-        self.cmd("stage", "mvp", "scoped")
+        self.assertIn("mvp: ready to be settled (/chef:approve mvp)", chef.waiting_on_owner(chef.Product(self.dir)))
+        self.cmd("stage", "mvp", "settled")
         self.assertEqual(self.next()[0], "/chef:design system")
 
     def test_next_move_after_mvp_ships(self):
@@ -367,16 +384,16 @@ class ChefTest(unittest.TestCase):
         self.set_stage("mvp", "shipped")
         self.assertEqual(self.next()[0], "/chef:idea")
         fid = self.cmd("add-feature", "--title", "Export", "--label", "later")[1]
-        self.assertEqual(self.next()[0], f"/chef:discover {fid}")
+        self.assertEqual(self.next()[0], f"/chef:explore {fid}")
 
     def test_next_move_puts_waiting_decision_first(self):
         fill_sections(self.root / "vision.md")
         self.cmd("add-decision", "--title", "Use Python", "--decision", "Python.", "--answers", self.q())
-        self.assertEqual(self.next(), ("/chef:discover stack", "D-001 (Use Python) waits for your yes or no"))
+        self.assertEqual(self.next(), ("/chef:explore mvp", "D-001 (Use Python) waits for your yes or no"))
 
     # -------------------------------------------------------------- dashboard
     def test_dashboard_escapes_and_shows_next_move(self):
-        self.cmd("add-question", "--topic", "stack", "--title", "<script>alert(1)</script>")
+        self.cmd("add-question", "--milestone", "mvp", "--title", "<script>alert(1)</script>")
         self.assertEqual(self.cmd("dashboard")[0], 0)
         page = (self.root / "dashboard.html").read_text()
         self.assertNotIn("<script>alert", page)
@@ -528,7 +545,7 @@ class SkillsTest(unittest.TestCase):
     def test_ten_commands_plus_the_shared_rules_skill(self):
         skills = sorted(d.name for d in (chef.KIT / "skills").iterdir() if (d / "SKILL.md").exists())
         self.assertEqual(skills, ["approve", "browser-qa", "bug", "build", "chef", "codebase-onboarding", "design",
-                                  "discover", "idea", "skills", "start", "status", "vision"])
+                                  "discover", "explore", "idea", "shape", "skills", "start", "status", "vision"])
         for name in skills:
             head = (chef.KIT / "skills" / name / "SKILL.md").read_text().split("---")[1]
             self.assertIn(f"name: {name}\n", head)
@@ -536,7 +553,7 @@ class SkillsTest(unittest.TestCase):
 
     def test_every_chef_py_command_named_in_skills_and_design_exists(self):
         import re
-        texts = [(chef.KIT / "DESIGN.md").read_text()] + [f.read_text() for f in (chef.KIT / "skills").glob("*/SKILL.md")]
+        texts = [(chef.KIT / "DESIGN.md").read_text(encoding="utf-8")] + [f.read_text(encoding="utf-8") for f in (chef.KIT / "skills").glob("*/SKILL.md")]
         named = {m for t in texts for m in re.findall(r"chef\.py ([a-z][a-z-]+)", t)} - {"commands"}  # prose
         self.assertTrue(named)
         # the design comes first: a command named in a roadmap step not yet done may not exist yet

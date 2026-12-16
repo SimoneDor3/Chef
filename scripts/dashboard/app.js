@@ -90,20 +90,20 @@
     out.push(text.slice(at));
     return out;
   }
-  function sliceTitles(b) {
-    var o = {}; (b && b.slices || []).forEach(function (x) { if (!/^\d+$/.test(x.id)) o[x.id] = x.title; }); return o;
+  function itemTitles(b) {
+    var o = {}; (b && b.items || []).forEach(function (x) { if (!/^\d+$/.test(x.id)) o[x.id] = x.title; }); return o;
   }
   function Title(p) {        /* "Pantry list F-002": the words first, the id after */
     return html`<span class="title">${p.text}${p.id && p.id !== p.text ? html` <code class="id">${p.id}</code>` : null}</span>`;
   }
 
   /* ---------------------------------------------------------------- shared bits */
-  function itemName(s, id) { return id === "mvp" ? "The MVP" : (s.items[id] || {}).title || id; }
-  function itemId(id) { return id === "mvp" ? "" : id; }
-  function buildOf(s, id) { return s.builds.filter(function (b) { return b.item === id; })[0]; }
+  function homeName(s, id) { return id === "mvp" ? "The MVP" : (s.items[id] || {}).title || id; }
+  function homeId(id) { return id === "mvp" ? "" : id; }
+  function buildOf(s, id) { return s.builds.filter(function (b) { return b.home === id; })[0]; }
   function working(b) { return b && b.started ? b.team.filter(function (m) { return m.state === "working"; }) : []; }
   function stepNow(b) { return b && b.started ? b.steps.filter(function (x) { return x.state === "now"; })[0] : null; }
-  function sliceNow(b) { return b ? (b.slices || []).filter(function (x) { return x.state === "now"; })[0] : null; }
+  function itemNow(b) { return b ? (b.items || []).filter(function (x) { return x.state === "now"; })[0] : null; }
   function Dot(p) { return html`<span class=${"dot " + (p.on ? "on" : "")} aria-hidden="true"></span>`; }
 
   function Problems(p) {
@@ -126,22 +126,22 @@
     })}</ol>`;
   }
 
-  function StageFlow(p) {      /* the seven stages, with their items; the line runs to the focus */
+  function StageFlow(p) {      /* the eight stages, with the MVP and the features in each; the line runs to the focus */
     var s = p.s, cur = (s.items[p.sel] || {}).stage, at = s.board.map(function (st) { return st.stage; }).indexOf(cur);
     var nodes = s.board.map(function (st, i) {
       return {
-        key: st.stage, label: st.label, state: i < at ? "done" : i === at ? "here" : "ahead",
+        key: st.stage, label: st.label, meta: ((s.items[p.sel] || {}).skipped || {})[st.stage], state: i < at ? "done" : i === at ? "here" : "ahead",
         disc: html`<b>${st.items.length}</b>`,
         extra: st.items.length ? html`<span class="chips">${st.items.map(function (id) {
           var live = working(buildOf(s, id)).length;
-          return html`<a key=${id} href=${"#product/" + id} class="chip" title=${itemName(s, id)}>${live ? html`<${Dot} on=${true} />` : null}${itemName(s, id)}</a>`;
+          return html`<a key=${id} href=${"#product/" + id} class="chip" title=${homeName(s, id)}>${live ? html`<${Dot} on=${true} />` : null}${homeName(s, id)}</a>`;
         })}</span>` : null
       };
     });
     return html`<${Flow} cls="pipeline" label="Stages" nodes=${nodes} />`;
   }
 
-  function StepFlow(p) {       /* the six build steps of the current slice */
+  function StepFlow(p) {       /* the six build steps of the current item */
     var b = p.b, st = b.steps;
     var nodes = st.map(function (x, i) {
       var end = (st.slice(i + 1).filter(function (y) { return y.start; })[0] || {}).start, meta = "";
@@ -170,12 +170,12 @@
     return html`<p class="kind">${p.text}${p.next ? html` <span class="flag turn">next move</span>` : null}</p>`;
   }
 
-  function GapCard(p) {
+  function QuestionCard(p) {
     var c = p.c, s = p.s;
     return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
       <${Kind} text="Found during the build" next=${p.next} />
       <h2 id=${c.key + "-h"}><${Title} text=${c.title} id=${c.id} /></h2>
-      <p>Nobody decided this before the build of <a href=${"#build/" + c.item}>${itemName(s, c.item)}</a>${/^build /.test(c.found) ? html`, so slice <b>${c.found.slice(6)}</b> is paused until you settle it` : ""}.</p>
+      <p>Nobody decided this before the build of <a href=${"#build/" + c.home}>${homeName(s, c.home)}</a>${/^build /.test(c.found) ? html`, so item <b>${c.found.slice(6)}</b> is paused until you settle it` : ""}.</p>
       ${c.context ? html`<p class="muted">${c.context}</p>` : null}
       ${c.options.length ? html`<ul class="opts" role="list">${c.options.map(function (o) { return html`<li key=${o}>${o}</li>`; })}</ul>` : null}
       <div class="act"><span>Settle it in Claude Code</span><${Command} text=${c.command} /></div>
@@ -186,9 +186,9 @@
     var c = p.c, s = p.s;
     return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
       <${Kind} text="Your call" next=${p.next} />
-      <h2 id=${c.key + "-h"}>Slice <${Title} text=${c.title} id=${/^\d+$/.test(c.slice) ? "" : c.slice} /> failed its checks 3 times</h2>
+      <h2 id=${c.key + "-h"}>Item <${Title} text=${c.title} id=${/^\d+$/.test(c.item) ? "" : c.item} /> failed its checks 3 times</h2>
       <p>Last report, from <code>${c.agent}</code>: <${Txt} text=${c.text} /></p>
-      <p class="muted">Another round, a smaller slice, or accept it as it is.</p>
+      <p class="muted">Another round, a smaller item, or accept it as it is.</p>
       <div class="act"><span>Decide in Claude Code</span><${Command} text=${c.command} /></div>
     </article>`;
   }
@@ -208,9 +208,9 @@
     var c = p.c, s = p.s;
     return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
       <${Kind} text="Plan and crew to approve" next=${p.next} />
-      <h2 id=${c.key + "-h"}>Build plan for ${itemName(s, c.item)}</h2>
-      ${c.slices.length ? html`<div><p class="lead">${plural(c.slices.length, "slice")}, in order</p>
-        <ol class="plain">${c.slices.map(function (x) { return html`<li key=${x.id}><${Title} text=${x.title} id=${/^\d+$/.test(x.id) ? "" : x.id} /></li>`; })}</ol></div>` : null}
+      <h2 id=${c.key + "-h"}>Build plan for ${homeName(s, c.home)}</h2>
+      ${c.items.length ? html`<div><p class="lead">${plural(c.items.length, "item")}, in order</p>
+        <ol class="plain">${c.items.map(function (x) { return html`<li key=${x.id}><${Title} text=${x.title} id=${/^\d+$/.test(x.id) ? "" : x.id} /></li>`; })}</ol></div>` : null}
       ${c.risks.length ? html`<div><p class="lead">Risks</p><ul class="plain">${c.risks.map(function (r) { return html`<li key=${r}>${r}</li>`; })}</ul></div>` : null}
       ${c.crew.length ? html`<div><p class="lead">Crew</p><${CrewFlow} team=${c.crew} />
         <table class="crewt"><tbody>${c.crew.map(function (r) {
@@ -223,19 +223,19 @@
     var c = p.c, s = p.s;
     return html`<article class="card ask rise" style=${"--i:" + (p.i || 0)} id=${c.key} aria-labelledby=${c.key + "-h"}>
       <${Kind} text="Ready for the next stage" next=${p.next} />
-      <h2 id=${c.key + "-h"}><a href=${"#product/" + c.item}><${Title} text=${itemName(s, c.item)} id=${itemId(c.item)} /></a></h2>
+      <h2 id=${c.key + "-h"}><a href=${"#product/" + c.home}><${Title} text=${homeName(s, c.home)} id=${homeId(c.home)} /></a></h2>
       <p>Every check for <b>${c.to}</b> passes. It moves from ${c.from} to ${c.to} once you say yes.</p>
       <div class="act"><span>Say yes in Claude Code</span><${Command} text=${c.command} /></div>
     </article>`;
   }
 
   function BuildLine(p) {      /* one running build in one line, like a deploy row */
-    var s = p.s, b = p.b, step = stepNow(b), sl = sliceNow(b), crew = working(b);
+    var s = p.s, b = p.b, step = stepNow(b), sl = itemNow(b), crew = working(b);
     var state = !b.plan.approved ? (b.plan.waits ? "plan waits for your yes" : "planner is writing the plan")
       : step ? step.name + (crew.length ? " · " + plural(crew.length, "agent") + " at work" : "") : "starting";
-    return html`<a class="row runhead" href=${"#build/" + b.item}>
+    return html`<a class="row runhead" href=${"#build/" + b.home}>
       <${Dot} on=${crew.length > 0} />
-      <span class="rmain"><b>${itemName(s, b.item)}</b>${sl ? html` <span class="muted">· ${sl.title}</span>` : null}</span>
+      <span class="rmain"><b>${homeName(s, b.home)}</b>${sl ? html` <span class="muted">· ${sl.title}</span>` : null}</span>
       <span class="rmeta">${state}${step && step.start ? " · " + span(secs(step.start, p.now)) : ""}</span>
       <${Icon} name="arrow" /></a>`;
   }
@@ -243,7 +243,7 @@
   function Inbox(p) {
     var s = p.s, cards = s.inbox, nx = s.next, first = cards[0];
     var covered = first && first.command === nx.command;      /* the top card already is the next move */
-    var CARD = { decision: DecisionCard, plan: PlanCard, gap: GapCard, stuck: StuckCard, ready: ReadyCard };
+    var CARD = { decision: DecisionCard, plan: PlanCard, question: QuestionCard, stuck: StuckCard, ready: ReadyCard };
     return html`<div class="wrap page">
       <header class="phead"><h1 tabindex="-1">Inbox</h1>
         <p class="sub">${cards.length ? plural(cards.length, "thing") + " " + (cards.length === 1 ? "waits" : "wait") + " on you"
@@ -258,8 +258,8 @@
         return html`<${Card} key=${c.key} c=${c} d=${c} s=${s} i=${i} next=${i === 0 && covered} />`;
       })}</div>
       ${s.builds.length ? html`<section class="block" aria-labelledby="run-h"><h2 id="run-h">Being built</h2>
-        ${s.builds.map(function (b) { return html`<div class="runbuild" key=${b.item}><${BuildLine} s=${s} b=${b} now=${p.now} />
-          ${b.started ? html`<${LiveMap} s=${s} b=${b} now=${p.now} />` : null}</div>`; })}</section>` : null}
+        ${s.builds.map(function (b) { return html`<div class="runbuild" key=${b.home}><${BuildLine} s=${s} b=${b} now=${p.now} />
+          ${b.started ? html`<${LiveView} s=${s} b=${b} now=${p.now} />` : null}</div>`; })}</section>` : null}
     </div>`;
   }
 
@@ -301,8 +301,8 @@
     </figure>`;
   }
 
-  function SliceRows(p) {
-    return html`<ol class="slices" role="list">${p.rows.map(function (x) {
+  function ItemRows(p) {
+    return html`<ol class="items" role="list">${p.rows.map(function (x) {
       var meta = x.state === "done" ? (x.start && x.end && Date.parse(x.end) - Date.parse(x.start) >= 60000 ? between(x.start, x.end) : "done") : "";
       return html`<li key=${x.id} class=${x.state}>
         <span class="mark" aria-hidden="true">${x.state === "done" ? html`<${Icon} name="check" />` : null}</span>
@@ -312,36 +312,36 @@
     })}</ol>`;
   }
 
-  function SliceList(p) {      /* the slice at work on top; what is next and what is done fold away */
-    var b = p.b, now = sliceNow(b), crew = working(b);
-    var next = b.slices.filter(function (x) { return x.state === "next"; }), done = b.slices.filter(function (x) { return x.state === "done"; });
-    return html`<div class="slicebox">
-      ${now ? html`<div class="slice-now" key=${now.id} aria-current="step">
+  function ItemList(p) {      /* the item at work on top; what is next and what is done fold away */
+    var b = p.b, now = itemNow(b), crew = working(b);
+    var next = b.items.filter(function (x) { return x.state === "next"; }), done = b.items.filter(function (x) { return x.state === "done"; });
+    return html`<div class="itembox">
+      ${now ? html`<div class="item-now" key=${now.id} aria-current="step">
         <span class="mark" aria-hidden="true"></span>
-        <div><p class="lead">${crew.length ? "Being built" : "Current slice"}</p>
+        <div><p class="lead">${crew.length ? "Being built" : "Current item"}</p>
           <p class="st"><${Title} text=${now.title} id=${/^\d+$/.test(now.id) ? "" : now.id} /></p>
           <p class="small muted">${now.phase || "starting"}${now.start ? " · for " + span(secs(now.start, p.now)) : ""}${crew.length ? " · " + crew.map(function (m) { return m.role; }).join(", ") : ""}</p></div></div>` : null}
-      ${next.length ? html`<details class="sgroup" open=${!now}><summary><${Icon} name="chev" />Up next <small>${next.length}</small></summary><${SliceRows} rows=${next} /></details>` : null}
-      ${done.length ? html`<details class="sgroup"><summary><${Icon} name="chev" />Done <small>${done.length}</small></summary><${SliceRows} rows=${done} /></details>` : null}
+      ${next.length ? html`<details class="sgroup" open=${!now}><summary><${Icon} name="chev" />Up next <small>${next.length}</small></summary><${ItemRows} rows=${next} /></details>` : null}
+      ${done.length ? html`<details class="sgroup"><summary><${Icon} name="chev" />Done <small>${done.length}</small></summary><${ItemRows} rows=${done} /></details>` : null}
     </div>`;
   }
 
-  /* the live map: Chef on top, a line to each agent of this step; a line flows while its agent works,
+  /* the live view: Chef on top, a line to each agent of this step; a line flows while its agent works,
      and a result runs back up to Chef when it ends. Only what the log records: no progress, no scores. */
-  var MAP_MAX = 4;
-  function mapCrew(b) {
-    var step = stepNow(b), sl = sliceNow(b);
+  var CREW_MAX = 4;
+  function viewCrew(b) {
+    var step = stepNow(b), sl = itemNow(b);
     if (!step) return [];
     return b.team.filter(function (m) {
       if (m.state === "not started" || m.phase !== step.key) return false;
-      var at = /^(\d+)\s*\//.exec(m.slice);           // "2/5": the slice by its place in the plan
-      return !sl || !m.slice || m.slice.toLowerCase() === sl.id.toLowerCase() || !!(at && b.slice && +at[1] === b.slice[0]);
+      var at = /^(\d+)\s*\//.exec(m.item);           // "2/5": the item by its place in the plan
+      return !sl || !m.item || m.item.toLowerCase() === sl.id.toLowerCase() || !!(at && b.place && +at[1] === b.place[0]);
     });
   }
-  function LiveMap(p) {
-    var s = p.s, b = p.b, step = stepNow(b), sl = sliceNow(b), more = sliceTitles(b);
-    var crew = mapCrew(b), shown = crew.slice(0, MAP_MAX), n = Math.max(shown.length, 1);
-    var waits = b.plan.waits || s.inbox.some(function (c) { return c.item === b.item; });
+  function LiveView(p) {
+    var s = p.s, b = p.b, step = stepNow(b), sl = itemNow(b), more = itemTitles(b);
+    var crew = viewCrew(b), shown = crew.slice(0, CREW_MAX), n = Math.max(shown.length, 1);
+    var waits = b.plan.waits || s.inbox.some(function (c) { return c.home === b.home; });
     var was = useRef(null), seen = useRef(null);
     var states = {}; shown.forEach(function (m) { states[m.agent] = m.state; });
     var back = {};                          // agents that ended since the last render: their result runs back
@@ -350,10 +350,10 @@
     var log = (b.trail || []).slice(0, 4), fresh = {};
     if (seen.current) log.forEach(function (e) { if (!seen.current[e.t + e.text]) fresh[e.t + e.text] = 1; });
     useEffect(function () { var o = {}; (b.trail || []).forEach(function (e) { o[e.t + e.text] = 1; }); seen.current = o; });
-    var where = (step ? step.name : "Starting") + (sl ? " · slice " + (/^\d+$/.test(sl.id) ? sl.id : sl.id + " " + sl.title) : "");
+    var where = (step ? step.name : "Starting") + (sl ? " · item " + (/^\d+$/.test(sl.id) ? sl.id : sl.id + " " + sl.title) : "");
     var kind = function (m) { return { working: "work", failed: "fail", waiting: "wait" }[m.state] || "ok"; };
     var busy = crew.some(function (m) { return m.state === "working"; });
-    return html`<div class="livemap">
+    return html`<div class="liveview">
       <div class=${"mchef" + (waits ? " waits" : busy ? " on" : "")}><b>Chef</b><span>${waits ? "Waits for you" : where}</span></div>
       ${shown.length ? html`<svg class="wires" viewBox="0 0 100 56" preserveAspectRatio="none" aria-hidden="true">${shown.map(function (m, i) {
         var x = (i + 0.5) * 100 / n, d = "M50 0 C50 28 " + x + " 28 " + x + " 56";
@@ -368,7 +368,7 @@
           <p><${Txt} text=${m.doing || m.last} more=${more} /></p>
           <p class="small muted">${k === "work" || k === "wait" ? "for " + span(secs(m.since, p.now)) : between(m.since, m.end) || "ended"}${m.tokens ? " · " + m.tokens.toLocaleString() + " tokens" : ""}${m.model ? " · " + m.model : ""}</p></li>`;
       })}</ul>` : html`<p class="mnone muted">${waits ? "Nothing runs until you answer." : "No agent is at work right now."}</p>`}
-      ${crew.length > MAP_MAX ? html`<p class="small muted mmore">and ${plural(crew.length - MAP_MAX, "more agent")}</p>` : null}
+      ${crew.length > CREW_MAX ? html`<p class="small muted mmore">and ${plural(crew.length - CREW_MAX, "more agent")}</p>` : null}
       ${log.length ? html`<ol class="feed mlog" role="list">${log.map(function (e) {
         return html`<li key=${e.t + e.text} class=${(e.status || "") + (fresh[e.t + e.text] ? " new" : "")}><time datetime=${e.t}>${clock(e.t)}</time>
           <span class="tx"><${Txt} text=${e.text} more=${more} /> <span class="muted">· ${e.agent || "Chef"}${e.status && e.status !== "working" ? ", " + e.status : ""}</span></span></li>`;
@@ -385,28 +385,28 @@
   }
 
   function Build(p) {
-    var s = p.s, b = buildOf(s, p.item) || s.builds[0];
+    var s = p.s, b = buildOf(s, p.home) || s.builds[0];
     if (!b) return html`<div class="wrap page"><header class="phead"><h1 tabindex="-1">Build</h1>
-      <p class="sub">Nothing is being built. An item comes here once its design is locked.</p></header>
-      <p><a class="go" href="#product">See every item <${Icon} name="arrow" /></a></p></div>`;
-    var step = stepNow(b), sl = sliceNow(b), more = sliceTitles(b), crew = working(b);
-    var done = (b.slices || []).filter(function (x) { return x.state === "done"; }).length;
+      <p class="sub">Nothing is being built. The MVP or a feature comes here when its build starts.</p></header>
+      <p><a class="go" href="#product">See the MVP and every feature <${Icon} name="arrow" /></a></p></div>`;
+    var step = stepNow(b), sl = itemNow(b), more = itemTitles(b), crew = working(b);
+    var done = (b.items || []).filter(function (x) { return x.state === "done"; }).length;
     var open = b.problems.filter(function (x) { return !x.fixed; });
-    var others = s.builds.filter(function (x) { return x.item !== b.item; });
+    var others = s.builds.filter(function (x) { return x.home !== b.home; });
     return html`<div class="wrap page">
       <header class="phead">
-        <p class="kicker">Building${others.length ? html` · also ${others.map(function (o, i) { return html`${i ? ", " : ""}<a href=${"#build/" + o.item}>${itemName(s, o.item)}</a>`; })}` : null}</p>
-        <h1 tabindex="-1"><${Title} text=${itemName(s, b.item)} id=${itemId(b.item)} /></h1>
+        <p class="kicker">Building${others.length ? html` · also ${others.map(function (o, i) { return html`${i ? ", " : ""}<a href=${"#build/" + o.home}>${homeName(s, o.home)}</a>`; })}` : null}</p>
+        <h1 tabindex="-1"><${Title} text=${homeName(s, b.home)} id=${homeId(b.home)} /></h1>
         <p class="sub">${!b.plan.approved ? (b.plan.waits ? html`The plan and crew wait for your yes. <a href="#inbox">Open the Inbox</a>` : "The planner is writing the plan and choosing the crew")
-          : step ? html`${crew.length ? html`<${Dot} on=${true} />` : null}${sl ? html`Slice <b>${sl.title}</b> is in ${step.name}` : html`In ${step.name}`}${crew.length ? ", " + plural(crew.length, "agent") + " at work" : ""}`
+          : step ? html`${crew.length ? html`<${Dot} on=${true} />` : null}${sl ? html`Item <b>${sl.title}</b> is in ${step.name}` : html`In ${step.name}`}${crew.length ? ", " + plural(crew.length, "agent") + " at work" : ""}`
           : "The agents log the steps as they start"}</p>
       </header>
-      ${b.started ? html`<section class="stepbox" aria-labelledby="steps-h"><h2 id="steps-h" class="lead">${sl ? "Steps of slice " + (/^\d+$/.test(sl.id) ? sl.id : sl.id + " " + sl.title) : "Steps"}</h2>
+      ${b.started ? html`<section class="stepbox" aria-labelledby="steps-h"><h2 id="steps-h" class="lead">${sl ? "Steps of item " + (/^\d+$/.test(sl.id) ? sl.id : sl.id + " " + sl.title) : "Steps"}</h2>
         <${StepFlow} b=${b} now=${p.now} /></section>` : null}
-      ${b.started ? html`<section class="block" aria-labelledby="now-h"><h2 id="now-h">At work</h2><${LiveMap} s=${s} b=${b} now=${p.now} /></section>` : null}
+      ${b.started ? html`<section class="block" aria-labelledby="now-h"><h2 id="now-h">At work</h2><${LiveView} s=${s} b=${b} now=${p.now} /></section>` : null}
       <div class="buildgrid">
-        <section aria-labelledby="sl-h"><h2 id="sl-h">Slices <small>${b.slices.length ? done + " of " + b.slices.length + " done" : "listed once the plan is written"}</small></h2>
-          ${b.slices.length ? html`<${SliceList} b=${b} now=${p.now} />` : null}</section>
+        <section aria-labelledby="sl-h"><h2 id="sl-h">Items <small>${b.items.length ? done + " of " + b.items.length + " done" : "listed once the plan is written"}</small></h2>
+          ${b.items.length ? html`<${ItemList} b=${b} now=${p.now} />` : null}</section>
         <div>
           ${b.tests || b.round ? html`<section class="block small-block"><h2>Checks</h2><dl class="kv">
             ${b.tests ? html`<div><dt>Tests passing</dt><dd>${b.tests}</dd></div>` : null}
@@ -423,7 +423,7 @@
       </div>
       ${b.team.length ? html`<section class="flowbox" aria-labelledby="cf-h"><h2 id="cf-h">Crew and flow <small>a fresh agent per step; checkers never see the code</small></h2>
         <${CrewFlow} team=${b.team} step=${step ? step.key : ""} /></section>` : null}
-      ${b.trail.length ? html`<details class="fold"><summary>Timeline of ${itemName(s, b.item)} <small>${plural(b.trail.length, "event")}</small></summary>
+      ${b.trail.length ? html`<details class="fold"><summary>Timeline of ${homeName(s, b.home)} <small>${plural(b.trail.length, "event")}</small></summary>
         <${Timeline} rows=${b.trail} more=${more} /><a class="go" href="#activity">All activity <${Icon} name="arrow" /></a></details>` : null}
       ${b.team.length ? html`<details class="fold"><summary>Crew table <small>${b.plan.approved ? "approved by you" : "not approved yet"}</small></summary>
         <table class="crewt"><thead><tr><th scope="col">Role</th><th scope="col">Agent</th><th scope="col">Model</th><th scope="col">State</th></tr></thead><tbody>${b.team.map(function (m, i) {
@@ -433,12 +433,12 @@
   }
 
   /* ---------------------------------------------------------------- product */
-  function ItemRow(p) {
-    var s = p.s, it = s.items[p.id], b = buildOf(s, p.id), step = stepNow(b), sl = sliceNow(b);
+  function HomeRow(p) {
+    var s = p.s, it = s.items[p.id], b = buildOf(s, p.id), step = stepNow(b), sl = itemNow(b);
     var left = it.checks.filter(function (c) { return !c.ok; }).length;
     var status = step ? step.name + (sl ? " · " + sl.title : "") : it.next ? (left ? plural(left, "check") + " before " + it.next : "ready for " + it.next) : "shipped";
-    return html`<li><a class="row item" href=${"#product/" + p.id}>
-      <span class="rmain"><b><${Title} text=${itemName(s, p.id)} id=${itemId(p.id)} /></b>
+    return html`<li><a class="row home" href=${"#product/" + p.id}>
+      <span class="rmain"><b><${Title} text=${homeName(s, p.id)} id=${homeId(p.id)} /></b>
         ${it.goal ? html`<span class="muted">${it.goal}</span>` : null}
         ${it.features && it.features.length ? html`<span class="muted">${it.features.map(function (f) { return f.title; }).join(" · ")}</span>` : null}</span>
       <span class="rmeta">${working(b).length ? html`<${Dot} on=${true} />` : null}${status}</span><${Icon} name="arrow" /></a></li>`;
@@ -452,22 +452,22 @@
       <section class="stagebox" aria-label="Stages"><${StageFlow} s=${s} sel=${s.focus} /></section>
       ${groups.map(function (g) {
         return html`<section key=${g.stage} class="block" aria-labelledby=${"g-" + g.stage}><h2 id=${"g-" + g.stage}>${g.label} <small>${g.hint}</small></h2>
-          <ul class="rows" role="list">${g.items.map(function (id) { return html`<${ItemRow} key=${id} s=${s} id=${id} />`; })}</ul></section>`;
+          <ul class="rows" role="list">${g.items.map(function (id) { return html`<${HomeRow} key=${id} s=${s} id=${id} />`; })}</ul></section>`;
       })}
       ${s.dropped ? html`<p class="muted small block">${plural(s.dropped, "feature")} dropped.</p>` : null}
     </div>`;
   }
 
-  function Item(p) {
+  function HomePage(p) {
     var s = p.s, it = s.items[p.id], b = buildOf(s, p.id), left = it.checks.filter(function (c) { return !c.ok; }).length;
     var refs = (it.refs || []).filter(function (r) { return titles[r]; });
     return html`<div class="wrap page">
       <header class="phead"><p class="kicker"><a href="#product">Product</a> · ${it.label}</p>
-        <h1 tabindex="-1"><${Title} text=${itemName(s, p.id)} id=${itemId(p.id)} /></h1>
+        <h1 tabindex="-1"><${Title} text=${homeName(s, p.id)} id=${homeId(p.id)} /></h1>
         ${it.goal ? html`<p class="sub">${it.goal}</p>` : null}
         ${b ? html`<p><a class="go" href=${"#build/" + p.id}>Follow the build <${Icon} name="arrow" /></a></p>` : null}</header>
       <section class="stagebox" aria-label="Stages"><${StageFlow} s=${s} sel=${p.id} /></section>
-      <div class="itemgrid">
+      <div class="homegrid">
         <div>
           ${it.scope && it.scope.length ? html`<section class="block"><h2>Scope</h2><ul class="plain">${it.scope.map(function (x) { return html`<li key=${x}>${x}</li>`; })}</ul></section>` : null}
           ${it.criteria && it.criteria.length ? html`<section class="block"><h2>Acceptance criteria</h2><ul class="plain">${it.criteria.map(function (x) { return html`<li key=${x}>${x}</li>`; })}</ul></section>` : null}
@@ -490,10 +490,7 @@
 
   /* ---------------------------------------------------------------- decisions */
   function Decisions(p) {
-    var s = p.s, groups = {};
-    s.questions.forEach(function (g) { groups[g.topic] = g.items; });
-    var named = s.topics.map(function (t) { return t.name; });
-    var orphan = s.questions.filter(function (g) { return named.indexOf(g.topic) < 0; });
+    var s = p.s;
     function Q(q) {
       return html`<details key=${q.id} id=${q.id} class="q" open=${q.blocking || !!q.proposed}><summary><${Title} text=${q.title} id=${q.id} />
         ${q.blocking ? html` <span class="flag bad">blocking</span>` : null}${q.proposed ? html` <span class="flag turn">proposal waits on you</span>` : null}</summary>
@@ -506,16 +503,9 @@
       <header class="phead"><h1 tabindex="-1">Decisions</h1>
         <p class="sub">${plural(s.summary.open, "open question")}${s.summary.blocking ? ", " + s.summary.blocking + " blocking" : ""} · ${s.accepted_total} decided${s.proposed.length ? html` · <a href="#inbox">${plural(s.proposed.length, "proposal")} in your Inbox</a>` : null}</p></header>
       <section aria-labelledby="t-h" class="block"><h2 id="t-h">Open questions</h2>
-        ${s.topics.length || orphan.length ? html`<ul class="topics" role="list">${s.topics.map(function (t) {
-          var qs = groups[t.name] || [];
-          return html`<li key=${t.name}>
-            <div class="thead"><b>${t.name}</b>${t.later ? html`<span class="flag">later</span>` : null}
-              <span class="prog muted">${t.total ? t.decided + " of " + t.total + " decided" : "no questions yet"}</span></div>
-            ${t.scope ? html`<p class="muted">${t.scope}</p>` : null}
-            ${qs.length ? qs.map(Q) : html`<p class="muted small">Nothing open.</p>`}
-          </li>`;
-        })}${orphan.map(function (g) { return html`<li key=${g.topic}><div class="thead"><b>${g.topic}</b></div>${g.items.map(Q)}</li>`; })}</ul>`
-          : html`<p class="empty">No topic yet.</p>`}
+        ${s.questions.length ? html`<ul class="qgroups" role="list">${s.questions.map(function (g) {
+          return html`<li key=${g.home}><div class="thead"><b><${Title} text=${g.title} id=${g.home === "mvp" ? "" : g.home} /></b></div>${g.items.map(Q)}</li>`; })}</ul>`
+          : html`<p class="empty">Nothing open.</p>`}
       </section>
       ${s.accepted_total ? html`<section aria-labelledby="d-h" class="block"><h2 id="d-h">Decided <small>${s.accepted_total}</small></h2>
         <ul class="decided" role="list">${s.accepted.map(function (d) {
@@ -539,8 +529,9 @@
         })}</div></header>
       ${days.length ? days.map(function (d) {
         return html`<section key=${d[0]} class="block"><h2>${d[0]}</h2><ol class="feed" role="list">${d[1].map(function (e) {
+          var home = e.feature || e.milestone;
           return html`<li key=${key(e)} class=${(p.fresh.has(key(e)) ? "new " : "") + (e.status || "")}><time datetime=${e.t}>${clock(e.t)}</time>
-            <span class="tx">${e.item ? html`<a href=${"#product/" + e.item}>${itemName(p.s, e.item)}</a> · ` : null}<${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span>` : null}</span></li>`;
+            <span class="tx">${home ? html`<a href=${"#product/" + home}>${homeName(p.s, home)}</a> · ` : null}<${Txt} text=${e.text} />${e.agent ? html` <span class="muted">· ${e.agent}${e.status && e.status !== "working" ? ", " + e.status : ""}</span>` : null}</span></li>`;
         })}</ol></section>`;
       }) : html`<p class="empty block">Nothing of this kind yet.</p>`}
     </div>`;
@@ -568,7 +559,7 @@
   function route() {
     var parts = location.hash.replace(/^#\/?/, "").split("/"), v = OLD[parts[0]] || parts[0];
     var known = VIEWS.some(function (x) { return x[0] === v; }) || v === "activity";
-    return { view: known ? v : "inbox", item: known ? decodeURIComponent(parts[1] || "") : "" };
+    return { view: known ? v : "inbox", target: known ? decodeURIComponent(parts[1] || "") : "" };
   }
 
   function App(p) {
@@ -615,12 +606,12 @@
 
     useEffect(function () {             // a screen change moves focus to its heading, or to the named question
       if (first.current) { first.current = false; return; }
-      if (rt.view === "decisions" && rt.item) {
-        var d = document.getElementById(rt.item);
+      if (rt.view === "decisions" && rt.target) {
+        var d = document.getElementById(rt.target);
         if (d) { if (d.tagName === "DETAILS") d.open = true; d.scrollIntoView({ block: "center" }); var fs = d.querySelector("summary") || d; if (fs.focus) fs.focus(); return; }
       }
       var hd = document.querySelector("main h1"); if (hd) hd.focus();
-    }, [rt.view, rt.item]);
+    }, [rt.view, rt.target]);
 
     function toggleTheme() {
       var t = theme === "light" ? "dark" : "light", root = document.documentElement;
@@ -641,8 +632,8 @@
 
     var body;
     if (!ok) body = html`<div class="wrap page"><header class="phead"><h1 tabindex="-1">${s.name}</h1></header><${Problems} s=${s} /></div>`;
-    else if (rt.view === "build") body = html`<${Build} s=${s} item=${rt.item} now=${now} />`;
-    else if (rt.view === "product") body = rt.item && s.items[rt.item] ? html`<${Item} s=${s} id=${rt.item} />` : html`<${Product} s=${s} />`;
+    else if (rt.view === "build") body = html`<${Build} s=${s} home=${rt.target} now=${now} />`;
+    else if (rt.view === "product") body = rt.target && s.items[rt.target] ? html`<${HomePage} s=${s} id=${rt.target} />` : html`<${Product} s=${s} />`;
     else if (rt.view === "decisions") body = html`<${Decisions} s=${s} />`;
     else if (rt.view === "activity") body = html`<${Activity} s=${s} kind=${kind} setKind=${setKind} fresh=${fresh.current} />`;
     else body = html`<${Inbox} s=${s} now=${now} />`;

@@ -21,4 +21,4 @@ suggest `/chef:start adopt` instead: the vision is then drafted from the code.
    `mattpocock-skills:grilling`: the hard questions first. Anything they cannot answer yet
    becomes a question, not a guess.
 5. When every section is filled, run `check` and `dashboard`, write a session note, commit.
-6. Next move: `/chef:discover mvp`.
+6. Next move: `/chef:explore mvp`.

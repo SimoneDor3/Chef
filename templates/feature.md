@@ -4,6 +4,7 @@
 |---|---|
 | Label | {{LABEL}} |
 | Size | {{SIZE}} |
+| Screens | - |
 | Journeys | - |
 | Decisions | - |
 
@@ -16,7 +17,9 @@
 - In: ...
 - Out: ...
 
-## Acceptance criteria
+## Items
+
+### {{ID}}.1 ...
 
 - **AC-001** Given ..., when ..., then .... Must not .... Verified by ....
 

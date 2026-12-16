@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
+| {{KEY}} | {{TARGET}} |
 | Item | {{ITEM}} |
-| Slice | {{SLICE}} |
 | Role | {{ROLE}} |
 | Agent | {{AGENT}} |
 | Model | {{MODEL}} |
@@ -11,9 +11,9 @@
 | Round | {{ROUND}} |
 | Report | {{REPORT}} |
 
-## The slice
+## The item
 
-{{SLICE_LINE}}
+{{ITEM_LINE}}
 
 ## What to do
 
@@ -29,10 +29,10 @@
 
 ## Report
 
-Write `{{REPORT}}`. First line: `Result: pass`, `Result: fail` or `Result: gap`. Then the findings,
+Write `{{REPORT}}`. First line: `Result: pass`, `Result: fail` or `Result: question`. Then the findings,
 one line each: what, where (file:line, or the screen and step), why. Facts only, no recap.
 
-- `gap`: you reached a point nobody decided. Stop at once; write it as a question and why it blocks.
+- `question`: you reached a point nobody decided. Stop at once; write the question and why it blocks.
 
 ## Rules
 

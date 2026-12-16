@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | draft |
-| Item | mvp |
+| Milestone | mvp |
 | Journeys | - |
 | Mockup | - |
 

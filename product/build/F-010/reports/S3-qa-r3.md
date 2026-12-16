@@ -1,0 +1,18 @@
+Result: fail
+
+Method: temp product in /tmp/tmp.795Crl5FnM/product (Windows: C:\Users\Simone\AppData\Local\Temp\tmp.795Crl5FnM). Drove `chef.py` as a user. Skills read as command text; chat commands themselves not run (no live Claude session). Dashboard snapshot: C:\Users\Simone\AppData\Local\Temp\tmp.795Crl5FnM\dash.html and shot.png (screenshot caught mid-fade, unreadable; "not needed" checked in the page data).
+
+Findings
+- AC-004 pass: `stage F-002 shaping` with `- [ ] Index choice (Q-003)` on checklist: `refused: F-002 cannot move to shaping yet` / `MISSING no open point on the checklist (Index choice (Q-003))`. Lists the point. Settled to `[x]` + accepted decision: `exploring -> shaping`.
+- AC-005 pass at `stage <F> settled`: refused `MISSING F-005 says whether it has screens (Screens: yes or no)` with `Screens: -`; refused `MISSING F-002 has a goal, and every item has acceptance criteria` with placeholder items; allowed with criteria and `Screens: yes|no`.
+- AC-005 fail vs packet interface: `chef.py plan --approve F-002` on a shaping feature does not settle it. It exits 1 with `F-002 is shaping; its plan is written once it is building (/chef:build F-002)`, same text whether Screens/criteria are missing or fine. Settling works only via `stage <F> settled`. If the packet interface ("plan --approve on a shaping feature settles it") is the rule, it is not met. The approve skill uses `stage`, so the owner path works.
+- AC-006 pass: F-004 `Screens: no`, settled: `stage F-004 designing` -> `F-004 is settled; it can only move to building`; `stage F-004 building` works (with MVP shipped). Dashboard page data for F-004: `"skipped": {"designing": "not needed", "designed": "not needed"}`.
+- AC-007 pass (CLI part): `stage F-002 exploring` from idea: `F-002: idea -> exploring`; skipping a stage refused (`it can only move to exploring, one stage at a time`). skills/explore/SKILL.md says the interview runs in the same conversation. Chat run not tested.
+- AC-008 pass (text only): skills/discover/SKILL.md says "this command is now `/chef:explore`" then runs it. Chat run not tested.
+- AC-009 pass: `chef.py --help` lists `checklist`, `add-question`; `map` and `gap` give `invalid choice`; no topic command. `add-question --feature F-001` and `--milestone mvp` work; `--item S1 --blocking` on a non-building target: `mvp is idea, not building: leave out --item`.
+- AC-010 pass (text only): skills/idea/SKILL.md "Only on the owner's yes ... run /chef:explore F-NNN ... Without a yes it waits at idea." Chat run not tested.
+- AC-019 pass: `stage mvp`, `checklist mvp`, `plan` and `add-question --milestone mvp` take `mvp`; `--milestone` only allows `mvp`; unknown ids give `mvp2 not found`. Help text says `milestone|feature`. Skills approve, build, explore, shape, discover, design have `<milestone | feature>` hint. A feature labelled MVP is refused with `F-001 is labelled MVP: it travels with the MVP (use mvp)`.
+- AC-020 pass: Q-003 file has row `| Feature | F-002 |`; `--milestone mvp` writes Milestone row; no `Item:` seen.
+- Minor: `stage F-003 shaping` with a freshly created checklist ("none yet", zero points) is refused with `MISSING checklists/F-003.md written: every point the item needs settled`. Misleading: the file exists; the real need is at least one point. Seen at: `chef.py checklist F-003` then `stage F-003 shaping`.
+- Minor: `add-question --help` shows `--feature ITEM` (metavar ITEM) and `--item ITEM`; confusing next to the "feature" word. Out of scope words "slice"/"gap" in help ("one slice") and approve skill ("show the slices") ignored per S6.
+- Not checked: running `/chef:explore`, `/chef:shape`, `/chef:idea`, `/chef:discover` inside Claude Code.
