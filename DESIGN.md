@@ -521,7 +521,7 @@ From here, Chef's roadmap is its own backlog in `product/` (`/chef:status`).
 20. The dashboard redesigned from the decisions: two sides, five screens, the recipe-book look;
     approved as a design on 2026-12-09, built through Chef's own features (F-011, F-012, F-014).
 21. One vocabulary (F-010): the glossary, then `chef.py checklist`, `chef.py add-term`, `chef.py move-over`
-    and the rest of Chef in its words.
+    and the rest of Chef in its words, v0.7.0. *(done)*
 
 ## Not in the first version
 
