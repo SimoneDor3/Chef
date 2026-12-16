@@ -1,5 +1,34 @@
 Result: pass
 
+VERIFY, round 1. Full suite: 617 tests; only the 8 baseline Windows failures of S4-note.md fail. No criterion broken, no medium defect. No product code written; nothing written in product/ but this report.
+
+## Files
+
+- tests/test_s6_verify.py: 34 tests, all pass. AC-003, AC-018, S6-note.md.
+  - TestOddLines (16): junk lines (blank, not JSON, list, number, null, truncated), missing keys (no t, kind, text, home), odd token values (string, negative, bool, float, null, list, dict, NaN) never counted, old line with only `item` (feature and mvp), line with no home or an unknown feature, both home keys, feature plus milestone (not counted twice), `slice` and new `item` for the same plan item added once, 1,200 lines, missing log, a new `log` only appends after old and junk lines, a home passed as `--item`. cost, next, status, check, retro, stage and the dashboard all run.
+  - TestMovedProductBuilds (8): the old layout moved over, then plan approved, packets, log, cost, retro, next, status, check, dashboard. New words in plan, packet, cost, dashboard state (`items`, `place`), old packet, report and `gap` line unchanged, moving over twice changes nothing, new stage words.
+  - TestEveryMessage (5): help of every command and the top level, 40 command runs (success and error paths), every file the commands write, all eight stage words on the dashboard board, old stored stage words (`discovering`, `scoped`, ...) never printed.
+  - TestExceptionsAreTight (5).
+
+## test_words.py exceptions: few and tight
+
+Judged fine. 16 entries (cap 20). No entry in skills/, templates/, README.md or DESIGN.md; only code syntax (app.js, app.css, one agent file with JavaScript) and old names the move-over reads in chef.py. Each text holds an avoided word, none is a bare word, an unused one fails the test, a word beside an excepted text on the same line is still found.
+- Low: matching is by file, not by line. `gap:` (47 uses in app.css), `.map(` (45 in app.js), `topics.md` (11 in chef.py) and `"slice"` (5 in chef.py) would also hide a new use of the same text anywhere in that file. Acceptable: each is syntax or a quoted old name.
+
+## Low defects (no failing test left)
+
+- scripts/chef.py:817 token_totals: `TypeError: unhashable type: 'list'` when a log line has a list or dict in `role`, `agent` or `model`, or `agent: null`; also `phase` as a list. cost, retro and the dashboard crash. Hand-edited log only; chef.py never writes these.
+- scripts/chef.py:873 cmd_retro: `TypeError: unhashable type: 'list'` for `item` as list or dict or `round` as list; `TypeError: '<' not supported between instances of 'str' and 'int'` at line 878 for an integer `item` beside `S1`; `round: "two"` also crashes. Hand-edited log only.
+- A product.json with a list as a stage value (`["idea"]`): `chef.py status` raises `TypeError: unhashable type: 'list'`. Hand-edited only.
+- A non-UTF-8 byte in activity.jsonl: `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff` from a reader. Hand-edited only.
+- Dashboard state `activity` carries the stored `kind` of an old line unchanged (`gap`, from a moved product). Kept by AC-017 (old lines never rewritten); the word shows only if the page prints the kind. Not checked on screen.
+- A line with `feature` F-001, `item` S2 and `slice` S1 (the two plan-item keys disagree) is counted in no total; no crash.
+- Phase-less lines (no `phase`) are not in a build trail, old and new alike; consistent, not a defect.
+
+---
+
+Result: pass
+
 Tests written; each new test fails for the missing behaviour. Suite: 583 tests, 61 not passing = the 8 Windows failures of S4-note.md + 50 new tests (44 fail, 6 error on a missing key or file) + 3 corrected tests in test_flows.py (they expect the new names). No product code written; nothing written in product/ but this report.
 
 ## Files

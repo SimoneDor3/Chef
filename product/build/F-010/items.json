@@ -31,6 +31,8 @@
   },
   "S6": {
     "base": "7c1483e5c6571bd0b1e17efbbbb983c06e125152",
-    "started": "2026-12-16"
+    "started": "2026-12-16",
+    "tests_locked": "cec3184481c64133d023c6138dcea15baca67eac",
+    "guarded": "cec3184481c64133d023c6138dcea15baca67eac"
   }
 }

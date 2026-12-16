@@ -132,7 +132,7 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .crewt thead th{font-size:0.75rem;color:var(--muted);font-weight:600}
 .crewt tbody th{font-weight:600}
 
-/* ------------------------------------------------ rows: builds and items, like a deploy list */
+/* ------------------------------------------------ rows: builds, the MVP and features, like a deploy list */
 .rows{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .rows li + li{border-top:1px solid var(--line)}
 .row{display:flex;align-items:center;gap:12px;padding:14px 16px;text-decoration:none;transition:background .2s}
@@ -140,29 +140,29 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .row > .icon{color:var(--muted)}
 .rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .rmain .muted{font-size:0.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row:not(.item) .rmain{flex-direction:row;gap:6px;align-items:baseline;overflow:hidden;white-space:nowrap}
+.row:not(.home) .rmain{flex-direction:row;gap:6px;align-items:baseline;overflow:hidden;white-space:nowrap}
 .rmeta{display:flex;align-items:center;font-size:0.8125rem;color:var(--muted);text-align:right;white-space:nowrap}
 
-/* ------------------------------------------------ build: the steps of the current slice, then slices beside the work */
+/* ------------------------------------------------ build: the steps of the current item, then the items beside the work */
 .stepbox,.stagebox{padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .stagebox{margin-bottom:8px}
 .stepbox .lead{margin-bottom:16px}
 .buildgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;margin-top:36px}
-.slices{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
-.slices li{display:flex;align-items:center;gap:10px;padding:11px 14px;font-size:0.875rem}
-.slices li + li{border-top:1px solid var(--line)}
-.slices .mark{display:grid;place-items:center;width:18px;height:18px;padding:0;border-radius:50%;background:none;border:1.5px solid var(--line);color:var(--on-brand)}
-.slices .mark .icon{width:12px;height:12px;stroke-width:3}
-.slices .done .mark{background:var(--ink);border-color:var(--ink);color:var(--ground)}
-.slices .next .st{color:var(--muted)}
+.items{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.items li{display:flex;align-items:center;gap:10px;padding:11px 14px;font-size:0.875rem}
+.items li + li{border-top:1px solid var(--line)}
+.items .mark{display:grid;place-items:center;width:18px;height:18px;padding:0;border-radius:50%;background:none;border:1.5px solid var(--line);color:var(--on-brand)}
+.items .mark .icon{width:12px;height:12px;stroke-width:3}
+.items .done .mark{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.items .next .st{color:var(--muted)}
 .st{flex:1;min-width:0}
 .sm{font-size:0.8125rem;color:var(--muted);white-space:nowrap}
-/* the slice at work sits on top; the others fold into Up next and Done */
-.slicebox{display:grid;gap:10px}
-.slice-now{display:flex;gap:12px;padding:14px 16px;border:1px solid color-mix(in oklab,var(--brand) 45%,var(--line));border-radius:12px;background:var(--brand-soft);animation:fadeup .35s ease-out}
-.slice-now .lead{color:var(--brand);margin-bottom:2px}
-.slice-now .st{font-weight:600}
-.slice-now .mark{flex:none;width:12px;height:12px;margin-top:4px;border-radius:50%;background:var(--brand);animation:pulse 2.4s ease-out infinite}
+/* the item at work sits on top; the others fold into Up next and Done */
+.itembox{display:grid;gap:10px}
+.item-now{display:flex;gap:12px;padding:14px 16px;border:1px solid color-mix(in oklab,var(--brand) 45%,var(--line));border-radius:12px;background:var(--brand-soft);animation:fadeup .35s ease-out}
+.item-now .lead{color:var(--brand);margin-bottom:2px}
+.item-now .st{font-weight:600}
+.item-now .mark{flex:none;width:12px;height:12px;margin-top:4px;border-radius:50%;background:var(--brand);animation:pulse 2.4s ease-out infinite}
 .sgroup{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .sgroup summary{display:flex;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;font-size:0.875rem;font-weight:600;list-style:none}
 .sgroup summary::-webkit-details-marker{display:none}
@@ -170,13 +170,13 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 .sgroup summary .icon{width:14px;height:14px;transition:transform .2s ease}
 .sgroup[open] summary .icon{transform:rotate(90deg)}
 .sgroup summary:hover{background:var(--sunk)}
-.sgroup .slices{border:0;border-top:1px solid var(--line);border-radius:0}
-.sgroup[open] .slices{animation:fadeup .25s ease-out}
-/* the live map: Chef on top, a line to each agent of this step, the last events below */
+.sgroup .items{border:0;border-top:1px solid var(--line);border-radius:0}
+.sgroup[open] .items{animation:fadeup .25s ease-out}
+/* the live view: Chef on top, a line to each agent of this step, the last events below */
 .runbuild{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .runbuild + .runbuild{margin-top:16px}
-.runbuild .livemap{border:0;border-top:1px solid var(--line);border-radius:0}
-.livemap{padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.runbuild .liveview{border:0;border-top:1px solid var(--line);border-radius:0}
+.liveview{padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .mchef{display:flex;flex-direction:column;align-items:center;width:max-content;max-width:100%;margin:0 auto;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--ground);text-align:center;transition:background .4s,border-color .4s}
 .mchef span{font-size:0.8125rem;color:var(--muted)}
 .mchef.on{border-color:color-mix(in oklab,var(--brand) 45%,var(--line));background:var(--brand-soft)}
@@ -238,8 +238,8 @@ section.next{padding:20px 24px;border:1px solid var(--line);border-radius:12px;b
 @media (hover:hover){.filters button:hover{background:var(--sunk)}}
 .filters button[aria-pressed="true"]{background:var(--ink);color:var(--ground);border-color:var(--ink)}
 
-/* ------------------------------------------------ product: item page */
-.itemgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px}
+/* ------------------------------------------------ product: the page of the MVP or a feature */
+.homegrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px}
 .gate{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .gate li{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:0.875rem}
 .gate .ct{flex:1 1 260px;min-width:0}
@@ -309,13 +309,13 @@ section.next .lead{display:flex;align-items:center}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in oklab,var(--brand) 45%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
 
 @media (prefers-reduced-motion: reduce){
-  .feed li.new,.page,.rise,.dot.on,.slice-now,.slice-now .mark,.sgroup[open] .slices,.mcards li,.wires path.work{animation:none}
+  .feed li.new,.page,.rise,.dot.on,.item-now,.item-now .mark,.sgroup[open] .items,.mcards li,.wires path.work{animation:none}
   .wires path.run{display:none}
   .sgroup summary .icon{transition:none}
 }
 
 @media (max-width: 860px){
-  .buildgrid,.itemgrid{grid-template-columns:minmax(0,1fr)}
+  .buildgrid,.homegrid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width: 600px){
   .wires{display:none}
@@ -336,7 +336,7 @@ section.next .lead{display:flex;align-items:center}
   .row{flex-wrap:wrap;gap:4px 10px}
   .row > .icon{display:none}
   .rmain{flex-basis:100%}
-  .row:not(.item) .rmain{white-space:normal;flex-wrap:wrap}
+  .row:not(.home) .rmain{white-space:normal;flex-wrap:wrap}
   .rmeta{text-align:left;white-space:normal}
   .flow.pipeline{--d:34px;grid-template-columns:minmax(0,1fr)}
   .flow.pipeline li{flex-direction:row;align-items:flex-start;text-align:left;gap:14px;padding:0 0 14px}

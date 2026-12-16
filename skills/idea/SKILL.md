@@ -11,7 +11,7 @@ Load the `chef` skill first. The idea: $ARGUMENTS
 1. Check it is new: search `features/`, `questions/` and decisions. If it changes an accepted
    decision, say which one; exploring will need a decision that supersedes it.
 2. Restate it in one sentence: who gets what, and why it matters.
-3. **Size it with the owner.** Small: no new screen, no data change, no outside service, one slice
+3. **Size it with the owner.** Small: no new screen, no data change, no outside service, one item
    (a button colour, a label). Anything else, or anything unclear, is complex and gets a checklist
    before it is settled.
 4. Capture it: `chef.py add-feature --title "..." --label later --goal "..." --size small|complex`.

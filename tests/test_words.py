@@ -35,7 +35,7 @@ EXCEPTIONS = [
     ("scripts/chef.py", '"Slices"', "the old plan heading the move-over renames to Items"),
     ("scripts/chef.py", '"Topic"', "the old question row the move-over reads"),
     ("scripts/chef.py", "# Map:", "the old title line of a moved checklist, which the move-over replaces"),
-    ("scripts/chef.py", '"slice"', "the old activity.jsonl key, read as before and never rewritten (AC-017)"),
+    ("scripts/chef.py", '"slice"', "the old activity.jsonl key, read as before and never rewritten (AC-017), and the old heading row of a plan's table, which is skipped as before"),
 ]
 
 SCANNED_DIRS = ["skills", "agents", "templates"]

@@ -1,4 +1,4 @@
-# Build plan: {{ITEM}}
+# Build plan: {{TARGET}}
 
 ## Items
 
@@ -14,7 +14,7 @@ TODO
 
 ## Crew
 
-Who builds {{ITEM}}, on which model, and why. The owner approves this crew with the plan; a change
+Who builds {{NAME}}, on which model, and why. The owner approves this crew with the plan; a change
 to it after approval needs a new yes.
 
 {{CREW}}

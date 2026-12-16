@@ -12,7 +12,7 @@ it lists. You are the product's first user: you do not know how it was built, an
 
 1. Start the product with the run command in `toolset.json` (or the one the packet gives). If it
    does not start, that is your first finding.
-2. Make a short test plan: for each acceptance criterion of the slice, the steps a user takes, what
+2. Make a short test plan: for each acceptance criterion of the item, the steps a user takes, what
    should happen, and the riskiest variations (bad input, empty state, slow network, going back,
    doing it twice). Most risk first.
 3. Run it as the user would:
@@ -29,9 +29,9 @@ it lists. You are the product's first user: you do not know how it was built, an
   tester. If you need to know how something works inside, that is a finding: the product does not
   tell its user.
 - Never change files of the product. Screenshots and the report go where the packet says.
-- A criterion two people would check differently: report `Result: gap` with the question.
+- A criterion two people would check differently: report `Result: question` and write the question.
 
 ## Report
 
-Where the packet says. First line `Result: pass` (every criterion passed), `fail` or `gap`. Then one
+Where the packet says. First line `Result: pass` (every criterion passed), `fail` or `question`. Then one
 line per criterion: AC id, pass or fail, what you saw, evidence path. Terse.

@@ -72,13 +72,15 @@ A product folder written by an earlier Chef uses older words. Until it is moved,
 `/chef:start` stops and says to run it. `/chef:start` lists every change (`chef.py move-over`) and
 applies them in one commit only on the owner's yes (`chef.py move-over --yes`), then runs `check`:
 
-- stages take their new names, and the old folders and files become `checklists/`;
+- stages take their new names, and the old folders and files become `checklists/`, each file titled
+  Checklist unless the owner gave it a title of its own;
 - each `### F-NNN.n` section stays an item; a feature with a flat list of acceptance criteria gets
   one item holding them all; a running build keeps its ids;
 - a question that names a feature keeps it, every other one goes to the MVP. `next` then proposes a
   short interview that sorts those still open: stays in the MVP, goes to a feature, or dropped.
 
-Session notes, the activity log and past build reports stay as written.
+Session notes, the activity log and past build reports stay as written. Old lines of the activity log
+are read and counted together with new ones.
 
 ## The flow
 
@@ -158,7 +160,7 @@ Plain markdown, small files, versioned in the product's own repository.
 | `design/` | the design system and one file per screen, tied to its `Milestone:` or `Feature:` and linked to its mockup |
 | `build/F-001/` | the plan (items, risks, the crew), one handoff packet per task, reports, summary, retro |
 | `sessions/` | a few lines per working session, so the next one can resume |
-| `activity.jsonl` | what Chef is doing, one line per event; feeds the live dashboard; not committed |
+| `activity.jsonl` | what Chef is doing, one line per event with its `milestone` or `feature` and its `item`; feeds the live dashboard; not committed |
 | `dashboard.html` | generated; never edited; not committed |
 
 IDs (`Q-`, `D-`, `F-` plus three digits) never change and are never reused. Items are numbered
@@ -168,8 +170,8 @@ A product's own words live in `PRODUCT-GLOSSARY.md` at the root of its repositor
 holds `product/`), beside a `GLOSSARY-MAP.md` that points other skills to it. `chef.py add-term` writes
 both. Each term is a `## Term` section: its definition, then the words it replaces on an `_Avoid_:`
 line. A term already there, whatever its capitals, gets the new definition in place; its avoided words
-change only with `--avoid`. Everything else the owner wrote in either file stays as it was. When the
-map points to `CHEF-GLOSSARY.md`, as in Chef's own repository, terms go there and the map stays as it is.
+change only with `--avoid`. Everything else the owner wrote in either file stays as it was. When
+`GLOSSARY-MAP.md` points to `CHEF-GLOSSARY.md`, as in Chef's own repository, terms go there and it stays as it is.
 
 ## Exploring and shaping
 
@@ -295,7 +297,8 @@ acceptance criteria, open points and decisions, and the checks before the next s
 plain words, each with the command that closes it.
 
 **Decisions**: open questions by milestone or feature, blocking first, each with its context and options and,
-when there is one, the proposal that answers it; then what was decided, each with its why.
+when there is one, the proposal that answers it. Questions that belong to no milestone or feature come
+last. Then what was decided, each with its why.
 
 **Activity**, linked from Live and the footer: everything logged, by day, filtered by kind.
 
@@ -408,7 +411,8 @@ DONE    summary, tokens, shortcuts taken, retro  ▶ owner approves  ▶ commit 
 --role Tester`, with an id the plan lists. It writes `build/F-004/tasks/F-004.1-tester.md`: the task, the agent and model from the
 crew, what to read, what not to read, where to write the report, and when it is done. It logs the
 start, so the dashboard shows who works on what. The orchestrator starts a fresh agent with just the
-packet; the agent writes its report to `build/F-004/reports/` with a `Result: pass` or `fail` line.
+packet; the agent writes its report to `build/F-004/reports/` whose first line is
+`Result: pass`, `fail` or `question`.
 Then the orchestrator logs the end with the tokens the agent used. Each round a failing check
 becomes a new builder task with the report as its input.
 
@@ -421,7 +425,7 @@ second opinion.
 - **Ponytail** is on for every Build agent and off in every other phase: products set
   `PONYTAIL_DEFAULT_MODE=off`, `/chef:build` switches it on (`/ponytail full`) and off again at DONE.
 - Reviewers flag defects, not missing abstractions; the planner settles disagreements.
-- An agent that hits an undecided point stops and reports it; the orchestrator records it with
+- An agent that hits an undecided point stops and reports `Result: question`; the orchestrator records it with
   `chef.py add-question`.
 
 **The crew gate.** The owner decides who builds. `chef.py plan <milestone | feature>` writes

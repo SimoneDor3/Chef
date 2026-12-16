@@ -96,6 +96,18 @@ class TestShapingLeadsToShape(w.Base):
         self.set_stage("F-001", "shaping")
         self.assertEqual(self.three_screens(), ("/chef:shape F-001",) * 3)
 
+    def test_s6_r2_f1_a_feature_without_a_goal_and_an_open_checklist_point_leads_to_explore(self):
+        self.ok("init", "--name", "Sample App")
+        fill_sections(self.root / "vision.md")
+        fill_sections(self.root / "mvp.md")
+        self.ok("add-feature", "--title", "Export", "--label", "later")
+        self.set_stage("mvp", "shipped")
+        self.set_stage("F-001", "shaping")
+        self.ok("checklist", "F-001")
+        path = self.root / "checklists" / "F-001.md"
+        path.write_text(path.read_text(encoding="utf-8") + "- [ ] Payment provider (Q-001)\n", encoding="utf-8")
+        self.assertEqual(self.three_screens(), ("/chef:explore F-001",) * 3)
+
 
 # ====================================================================== finding 2: move-over outside a git repository
 class TestMoveOverWithoutGit(s2.OldLayout):

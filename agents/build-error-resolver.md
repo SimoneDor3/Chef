@@ -6,9 +6,9 @@ model: sonnet
 skills: caveman:caveman
 ---
 
-> **In Chef's build loop.** Your task comes as a handoff packet (`build/<item>/tasks/...`): read it
+> **In Chef's build loop.** Your task comes as a handoff packet (`build/<mvp | F-NNN>/tasks/...`): read it
 > first and read only what it lists. Write your report where it says; its first line is
-> `Result: pass`, `fail` or `gap` (a point nobody decided: stop and ask it as a question). Report
+> `Result: pass`, `fail` or `question` (a point nobody decided: stop and ask it). Report
 > defects, not missing abstractions. Terse: facts, file:line, exact errors.
 
 ## Prompt Defense Baseline

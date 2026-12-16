@@ -1,6 +1,6 @@
 ---
 name: bug
-description: Chef's short path from a bug to a fix - reproduce it as a failing test, fix, review, commit. If the fix would change decided behaviour, it becomes an idea instead. Use when the owner reports something broken in a built item.
+description: Chef's short path from a bug to a fix - reproduce it as a failing test, fix, review, commit. If the fix would change decided behaviour, it becomes an idea instead. Use when the owner reports something broken in what was built.
 argument-hint: "<text>"
 ---
 

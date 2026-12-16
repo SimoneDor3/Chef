@@ -15,23 +15,23 @@ a live dashboard shows where things stand and which agent is working on what.
 - **Starts new products or adopts ones already under way.** On an existing codebase, Chef reads
   the code, drafts the vision, the stack and the features that already work, and records the code
   as the shipped MVP once you agree.
-- **Discovery finishes before code.** Chef maps every point an item needs settled, then works
+- **Discovery finishes before code.** Chef lists every point that needs settling on a checklist, then works
   through them one question at a time, each with options and a recommendation, and records every
-  decision. Nothing is built until scope and design are approved; a point found undecided during the
-  build pauses that slice until you settle it.
+  decision. Nothing is built until what it does and how it looks are approved; a point found undecided during the
+  build pauses that item until you settle it.
 - **An orchestrated build with independent checks.** Chef hands every task to a fresh agent with a
-  small handoff packet. A planner splits the work into slices and proposes the crew, which you
+  small handoff packet. A planner puts the items in order and proposes the crew, which you
   approve. A tester writes failing tests from the acceptance criteria without ever seeing the code,
   a builder makes them pass without ever touching a test, QA uses the running product as its user
   would, and independent reviewers check security, the code and the language. You sign off at the end.
 - **A live dashboard on your machine.** An Inbox with only what waits on you, each with what you
-  need to decide; the build, slice by slice; every item by stage; and the decisions with their why.
+  need to decide; the build, item by item; the MVP and every feature by stage; and the decisions with their why.
 - **Pinned tools and a catalogue.** Chef's own agents, Ponytail, caveman, Matt Pocock's skills,
   ui-ux-pro-max and hallmark come with Chef, each pinned to a reviewed release. A catalogue of
   optional tools by category (the full ECC, gstack QA, a Codex second opinion, and more) is offered
   when it fits, and installed only on your yes.
-- **Counts tokens and learns.** Every agent's tokens are logged, by role and slice. Each build ends
-  with a retro of facts (what each checker caught, gaps, rounds, tokens) and a few lessons that the
+- **Counts tokens and learns.** Every agent's tokens are logged, by role and item. Each build ends
+  with a retro of facts (what each checker caught, the questions that reached build, rounds, tokens) and a few lessons that the
   next plan reads.
 
 ## Install
@@ -81,7 +81,7 @@ Then follow the next move Chef names. The only milestone is the MVP, `mvp`. The 
 | `/chef:vision <brief>` | writes the product's vision with you |
 | `/chef:explore <milestone \| feature>` | finds every problem and edge case, one question at a time |
 | `/chef:shape <milestone \| feature>` | cuts it into items, each with its acceptance criteria |
-| `/chef:approve <milestone \| feature>` | locks scope, design or a finished build, on your yes |
+| `/chef:approve <milestone \| feature>` | moves it to settled, designed or shipped, on your yes |
 | `/chef:design <system \| milestone \| feature>` | the look first, then the screens, reviewed in the browser |
 | `/chef:build <milestone \| feature>` | plan, tests, code, verify, review, sign-off |
 | `/chef:idea <text>` | captures a new idea and helps decide if it is worth doing |
@@ -113,7 +113,7 @@ the builder's work, and the builder never edits a test.
 
 ```mermaid
 flowchart LR
-  P["Planner<br/>slices, risks, crew"] --> A{{"You approve"}}
+  P["Planner<br/>items in order, risks, crew"] --> A{{"You approve"}}
   A --> T["Tester<br/>failing tests from the criteria"]
   T --> B["Builder<br/>makes them pass"]
   B --> V["Tester and QA<br/>blind to the code"]
@@ -125,7 +125,7 @@ flowchart LR
 ```
 
 
-[`DESIGN.md`](DESIGN.md) is the reference: the stages every item moves through, the checks between
+[`DESIGN.md`](DESIGN.md) is the reference: the stages the MVP and every feature move through, the checks between
 them, the build roles and the dashboard.
 
 ## Contributing

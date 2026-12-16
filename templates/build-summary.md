@@ -1,4 +1,4 @@
-# Build summary: {{ITEM}}
+# Build summary: {{TARGET}}
 
 | Field | Value |
 |---|---|
@@ -11,6 +11,6 @@
 
 ## Tokens
 
-From `chef.py cost {{ITEM}}`: the total, and the share of each role.
+From `chef.py cost {{TARGET}}`: the total, and the share of each role.
 
 ## Shortcuts taken

@@ -1,8 +1,8 @@
-# Discussion round: topic, date
+# Discussion round: subject, date
 
 | Field | Value |
 |---|---|
-| Topic | - |
+| Subject | - |
 | Date | - |
 
 ## Questions taken

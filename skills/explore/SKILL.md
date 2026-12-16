@@ -7,11 +7,11 @@ argument-hint: "<milestone | feature>"
 # /chef:explore
 
 Load the `chef` skill first. Target: $ARGUMENTS (default: what `chef.py next` suggests). `mvp` is the
-only milestone.
+only milestone; `<id>` below is `mvp` or the feature's id.
 
 ## Start
 
-- **An item** (`mvp` or `F-001`) at `idea`: run `chef.py stage <item> exploring`. If refused,
+- **The MVP or a feature** at `idea`: run `chef.py stage <id> exploring`. If refused,
   say what is missing and stop.
 - **A feature labelled MVP**: no stage of its own; explore it as part of the MVP.
 - **Questions moved to the MVP** (`chef.py next` says to sort them, after an old product folder was
@@ -22,26 +22,26 @@ only milestone.
   stays (delete the mark), goes to a feature (move the point to its checklist, without the mark),
   or is out (`[-]`). Decided and dropped questions are not asked about again. The MVP's stage does
   not change.
-- **An item past exploring with an open question** (`chef.py next` names it, for example one found
-  during a build): settle that question as below; the item keeps its stage. Mark its checklist point
-  `[x]` with the decision. If it paused a build, say that the build can resume (`/chef:build <item>`).
+- **The MVP or a feature past exploring with an open question** (`chef.py next` names it, for example one found
+  during a build): settle that question as below; the stage does not change. Mark its checklist point
+  `[x]` with the decision. If it paused a build, say that the build can resume (`/chef:build <id>`).
 - Read `chef.py status`, the vision, `mvp.md` and the files involved. Summarise what is known.
 - If a decision is waiting for the owner, settle it first.
 
 ## The checklist comes first
 
 Exploring finishes before shaping: an undecided point found later costs a paused build. For the MVP
-and every complex feature, run `chef.py checklist <item>` and, before any question-by-question work, list
-every point the item needs settled: people and journeys, data, screens, rules, outside services,
+and every complex feature, run `chef.py checklist <id>` and, before any question-by-question work, list
+every point that needs settling: people and journeys, data, screens, rules, outside services,
 the stack, failure cases, migration, what is out. Each point is a line on the checklist: an open
 question (`- [ ] ... (Q-NNN)`, after `add-question`; at `building` the command adds this line itself),
 something already decided (`- [x] ... (D-NNN)`),
-or out of this item (`- [-] ... (later: F-NNN)`). Show the owner the checklist and ask what is missing.
-Then work the open points. `chef.py checklist <item>` shows what is left; when a question is decided,
+or out (`- [-] ... (later: F-NNN)`). Show the owner the checklist and ask what is missing.
+Then work the open points. `chef.py checklist <id>` shows what is left; when a question is decided,
 mark its point `[x]` with the decision. `/chef:shape` is refused while a point is open.
 
-A small feature (no new screen, data change or outside service; one item) needs no checklist. An item
-too big for one session: ask the owner to chart it with `/mattpocock-skills:wayfinder <item>`, then
+A small feature (no new screen, data change or outside service; one item) needs no checklist. A feature
+too big for one session: ask the owner to chart it with `/mattpocock-skills:wayfinder <id>`, then
 put its decisions on the checklist.
 
 ## `mvp`
@@ -89,5 +89,5 @@ stack still lacks. Example:
 
 ## End
 
-Keep a round to six to eight questions. `chef.py checklist <item>` before you close the round. Then: `check`,
-`dashboard`, session note, commit, next move: the next open point, or `/chef:shape <item>` when none is left.
+Keep a round to six to eight questions. `chef.py checklist <id>` before you close the round. Then: `check`,
+`dashboard`, session note, commit, next move: the next open point, or `/chef:shape <id>` when none is left.

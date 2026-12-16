@@ -1,6 +1,6 @@
 ---
 name: codebase-onboarding
-description: Analyze an unfamiliar codebase and generate a structured onboarding guide with architecture map, key entry points, conventions, and a starter CLAUDE.md. Use when joining a new project or setting up Claude Code for the first time in a repo.
+description: Analyze an unfamiliar codebase and generate a structured onboarding guide with an architecture overview, key entry points, conventions, and a starter CLAUDE.md. Use when joining a new project or setting up Claude Code for the first time in a repo.
 metadata:
   origin: ECC
 user-invocable: false
@@ -66,7 +66,7 @@ From the reconnaissance data, identify:
 - API style: REST, GraphQL, gRPC, tRPC
 
 **Key Directories**
-Map the top-level directories to their purpose:
+List the top-level directories with their purpose:
 
 <!-- Example for a React project — replace with detected directories -->
 ```
@@ -138,7 +138,7 @@ Produce two outputs:
 - **Database**: `prisma/schema.prisma` — data model source of truth
 - **Config**: `next.config.ts` — build and runtime config
 
-## Directory Map
+## Directory Guide
 [Top-level directory → purpose mapping]
 
 ## Request Lifecycle
@@ -194,7 +194,7 @@ Generate or update a project-specific CLAUDE.md based on detected conventions. I
 - Lint: `[detected lint command]`
 
 ## Project Structure
-[Key directory → purpose map]
+[Key directory → its purpose]
 
 ## Conventions
 - [Commit style if detectable]

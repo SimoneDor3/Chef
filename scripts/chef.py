@@ -62,7 +62,7 @@ LABELS = ["MVP", "later"]
 Q_STATUSES = ["open", "discussing", "decided", "dropped"]
 D_STATUSES = ["proposed", "accepted", "superseded", "rejected"]
 SIZES = ["small", "complex"]                    # a small feature needs no checklist
-MAP_MARKS = {" ": "open", "x": "settled", "-": "out"}
+POINT_MARKS = {" ": "open", "x": "settled", "-": "out"}
 # plain words for every stage: (label, what it means), shown on the dashboard
 STAGE_WORDS = {
     "idea": ("Idea", "captured, not explored yet"),
@@ -70,7 +70,7 @@ STAGE_WORDS = {
     "shaping": ("Shaping", "cutting it into items"),
     "settled": ("Settled", "what it does is agreed"),
     "designing": ("Designing", "screens being drawn"),
-    "designed": ("Design locked", "screens approved"),
+    "designed": ("Designed", "screens approved"),
     "building": ("Building", "tests, code and reviews"),
     "shipped": ("Shipped", "done and in use"),
 }
@@ -79,25 +79,25 @@ PHASES = ["PLAN", "TESTS", "BUILD", "VERIFY", "REVIEW", "DONE"]
 PHASE_WORDS = {"PLAN": "Plan", "TESTS": "Tests first", "BUILD": "Build", "VERIFY": "Verify", "REVIEW": "Review", "DONE": "Done"}
 # each build step in plain words: (what happens, who does it)
 PHASE_INFO = {
-    "PLAN": ("Splits the work into small slices and picks who does what. You approve the plan.", "Planner"),
+    "PLAN": ("Puts the items in order, splits one that is too big, and picks who does what. You approve the plan.", "Planner"),
     "TESTS": ("Writes tests that fail until the feature works, before any code.", "Tester"),
-    "BUILD": ("Writes the code that makes those tests pass, one slice at a time.", "Builder"),
+    "BUILD": ("Writes the code that makes those tests pass, one item at a time.", "Builder"),
     "VERIFY": ("Runs every test and tries the awkward cases; QA uses the product as its user would.", "Tester and QA"),
     "REVIEW": ("Independent reviewers check security, the code and the language. Problems go back to Build.", "Reviewers"),
     "DONE": ("A summary of what was built, for your sign-off, then a commit.", "You"),
 }
 # the build team: role -> (default agent, what it does)
 ROLES = {
-    "Planner": ("chef:planner", "plans the slices and settles disagreements"),
+    "Planner": ("chef:planner", "orders the items and settles disagreements"),
     "Tester": ("chef:tester", "writes the tests from the acceptance criteria, never sees the code being built"),
     "Builder": ("chef:builder", "writes the code, never edits a test"),
     "QA": ("chef:qa", "uses the running product as its user would, never sees the code"),
-    "Security reviewer": ("chef:security-reviewer", "checks every slice for security problems"),
+    "Security reviewer": ("chef:security-reviewer", "checks every item for security problems"),
     "Code reviewer": ("ponytail-review", "checks the code stays simple"),
     "Language reviewer": ("chef:code-reviewer", "checks the code fits the language and framework"),
     "UI reviewer": ("chef:a11y-architect", "checks the built screens against the approved mockups, states and accessibility"),
 }
-UI_ROLE = "UI reviewer"                         # required only when the item has screens
+UI_ROLE = "UI reviewer"                         # required only when there are screens
 AGENT_STATUSES = ["working", "done", "waiting", "failed"]
 
 
@@ -124,13 +124,13 @@ def role_of(event, crew=None):
 # skills Chef uses from the bundled mattpocock-skills plugin: (name, used in)
 # skills Chef uses from its bundled plugins: (name, plugin, used in)
 BUNDLED_SKILLS = [
-    ("wayfinder", "mattpocock-skills", "items too big for one session: a map of decisions (the owner starts it)"),
+    ("wayfinder", "mattpocock-skills", "features too big for one session: a chart of the decisions (the owner starts it)"),
     ("grilling", "mattpocock-skills", "discovery: hard questions, one at a time"),
     ("domain-modeling", "mattpocock-skills", "discovery: the glossary and decision records"),
     ("research", "mattpocock-skills", "facts from outside the repository"),
     ("prototype", "mattpocock-skills", "a rough version to react to"),
     ("diagnosing-bugs", "mattpocock-skills", "/chef:bug"),
-    ("to-tickets", "mattpocock-skills", "cutting a build plan into slices (the owner starts it)"),
+    ("to-tickets", "mattpocock-skills", "cutting a build plan into items (the owner starts it)"),
     ("ponytail-review", "ponytail", "the code reviewer in the build loop"),
     ("caveman", "caveman", "terse output for worker agents (on trial)"),
     ("ui-ux-pro-max", "ui-ux-pro-max", "the design system and screens: styles, palettes, type, UX rules"),
@@ -139,7 +139,7 @@ BUNDLED_SKILLS = [
 # what Chef does when a dependency is missing
 FALLBACKS = {
     "plugin ponytail": "Chef's code-reviewer reviews instead of Ponytail",
-    "plugin mattpocock-skills": "Chef asks its questions itself and plans large items as points on the checklist",
+    "plugin mattpocock-skills": "Chef asks its questions itself and plans large features as points on the checklist",
     "plugin caveman": "worker agents write plainly",
     "plugin ui-ux-pro-max": "Chef proposes the design system from the vision and the stack itself",
     "plugin hallmark": "the UI reviewer checks the look against the design system alone",
@@ -291,28 +291,28 @@ class Product:
         return [{"path": s, **fields(s.read_text(encoding="utf-8"))} for s in sorted((self.root / "design").glob("**/*.md"))
                 if s.name not in ("README.md", "system.md")]
 
-    def stage(self, item):
-        return self.meta["stages"].get(item)
+    def stage(self, home):
+        return self.meta["stages"].get(home)
 
     def state(self, fid):
         """A feature's stage, or 'dropped', or 'with the MVP'."""
         return self.stage(fid) or ("dropped" if fid in self.meta.get("dropped", {}) else "with the MVP")
 
-    def open_items(self):
-        """Items with a stage of their own, in order: the MVP, then later features."""
+    def open_homes(self):
+        """What has a stage of its own, in order: the MVP, then later features."""
         return ["mvp"] + [f["id"] for f in self.items("F") if f["id"] in self.meta["stages"]]
 
 
 # ------------------------------------------------------------------ stages
-def move_checks(p, item, target):
-    """List of (passed, description) that must all pass before `item` moves to `target`."""
+def move_checks(p, home, target):
+    """List of (passed, description) that must all pass before `home` (the MVP or a feature) moves to `target`."""
     out = []
-    if target == "shaping" and needs_map(p, item) and not map_points(p, item):
-        out.append((False, f"checklists/{item}.md has at least one point (chef.py checklist {item})"))
+    if target == "shaping" and needs_checklist(p, home) and not checklist_points(p, home):
+        out.append((False, f"checklists/{home}.md has at least one point (chef.py checklist {home})"))
     elif target == "shaping":
-        left = [pt["text"] for pt in map_points(p, item) if pt["state"] == "open"]
+        left = [pt["text"] for pt in checklist_points(p, home) if pt["state"] == "open"]
         out.append((not left, "no open point on the checklist" + (f" ({'; '.join(left)})" if left else "")))
-    if item == "mvp":
+    if home == "mvp":
         if target == "exploring":
             left = unfilled(p.read("vision.md"))
             out.append((not left, "vision filled in" + (f" (still empty: {', '.join(left)})" if left else "")))
@@ -326,118 +326,118 @@ def move_checks(p, item, target):
                         + (f" (missing: {', '.join(no_ac)})" if no_ac else "" if feats else " (no MVP feature yet)")))
             out.append(((p.root / "toolset.json").exists(), "toolset.json written from the stack decision"))
     else:
-        f = p.feature(item)
+        f = p.feature(home)
         if target == "settled":
-            out.append((not unfilled(f["text"]) and has_criteria(f["text"]), f"{item} has a goal, and every item has acceptance criteria"))
-            out.append((f.get("Screens") in ("yes", "no"), f"{item} says whether it has screens (Screens: yes or no)"))
+            out.append((not unfilled(f["text"]) and has_criteria(f["text"]), f"{home} has a goal, and every item has acceptance criteria"))
+            out.append((f.get("Screens") in ("yes", "no"), f"{home} says whether it has screens (Screens: yes or no)"))
             live = {q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing")}
             still = [q for q in ids(section(f["text"], "Open points")) if q in live]
-            out.append((not still, f"no open point left in {item}" + (f" ({', '.join(still)})" if still else "")))
-    if target == "settled" and needs_map(p, item):
-        out += map_checks(p, item)
+            out.append((not still, f"no open point left in {home}" + (f" ({', '.join(still)})" if still else "")))
+    if target == "settled" and needs_checklist(p, home):
+        out += checklist_checks(p, home)
     if target == "settled":
         blocking = [q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing") and q.get("Blocking") == "yes"]
         out.append((not blocking, "no blocking question open" + (f" ({', '.join(blocking)})" if blocking else "")))
         proposed = [d["id"] for d in p.items("D") if d.get("Status") == "proposed"]
         out.append((not proposed, "no decision waiting for the owner" + (f" ({', '.join(proposed)})" if proposed else "")))
-    elif target == "designed" and item != "mvp" and f and f.get("Screens") == "no":
+    elif target == "designed" and home != "mvp" and f and f.get("Screens") == "no":
         pass  # no screens: nothing to design
     elif target == "designed":
         out.append((fields(p.read("design/system.md")).get("Status") == "approved", "design system approved"))
-        mine = [s for s in p.screens() if home_of(s) == item]
+        mine = [s for s in p.screens() if home_of(s) == home]
         pending = [s["path"].stem for s in mine if s.get("Status") != "approved"]
-        out.append((bool(mine) and not pending, f"every screen for {item} approved"
+        out.append((bool(mine) and not pending, f"every screen for {home} approved"
                     + (f" (pending: {', '.join(pending)})" if pending else "" if mine else " (no screen yet)")))
-    elif target == "building" and item != "mvp":
+    elif target == "building" and home != "mvp":
         out.append((p.stage("mvp") == "shipped", "the MVP is shipped"))
     elif target == "shipped":
-        out += plan_checks(p, item) + split_checks(p, item)
-        out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
-        out.append(((p.root / "build" / item / "retro.md").exists(), f"build/{item}/retro.md written (chef.py retro {item})"))
-        gaps = [q["id"] for q in open_gaps(p, item)]
-        out.append((not gaps, "no question found during build left open" + (f" ({', '.join(gaps)})" if gaps else "")))
+        out += plan_checks(p, home) + split_checks(p, home)
+        out.append(((p.root / "build" / home / "summary.md").exists(), f"build/{home}/summary.md written"))
+        out.append(((p.root / "build" / home / "retro.md").exists(), f"build/{home}/retro.md written (chef.py retro {home})"))
+        questions = [q["id"] for q in open_in_build(p, home)]
+        out.append((not questions, "no question found during build left open" + (f" ({', '.join(questions)})" if questions else "")))
     return out
 
 
 # ------------------------------------------------------------------ the checklist
-def map_path(p, item):
-    return p.root / "checklists" / f"{item}.md"
+def checklist_path(p, home):
+    return p.root / "checklists" / f"{home}.md"
 
 
-def needs_map(p, item):
+def needs_checklist(p, home):
     """The MVP and every complex feature need a checklist before they are settled; a small feature does not."""
-    if item == "mvp":
+    if home == "mvp":
         return True
-    f = p.feature(item)
+    f = p.feature(home)
     return not (f and f.get("Size") == "small")
 
 
-def map_points(p, item):
-    """The points of checklists/<item>.md: [{state: open|settled|out, text, refs}]."""
+def checklist_points(p, home):
+    """The points of checklists/<mvp | F-NNN>.md: [{state: open|settled|out, text, refs}]."""
     try:
-        text = p.read(f"checklists/{item}.md")
+        text = p.read(f"checklists/{home}.md")
     except (OSError, UnicodeError):
-        raise SystemExit(f"cannot read checklists/{item}.md: it is a folder, locked or not a text file; fix it first")
+        raise SystemExit(f"cannot read checklists/{home}.md: it is a folder, locked or not a text file; fix it first")
     out = []
     for line in text.splitlines():
         m = re.match(r"^\s*- \[([ xX-])\] (.+)$", line)
         if m:
-            out.append({"state": MAP_MARKS[m.group(1).lower()], "text": m.group(2).strip(), "refs": ids(m.group(2))})
+            out.append({"state": POINT_MARKS[m.group(1).lower()], "text": m.group(2).strip(), "refs": ids(m.group(2))})
     return out
 
 
-def map_checks(p, item):
+def checklist_checks(p, home):
     """(passed, description): the checklist exists, nothing on it is open, every settled point names its decision."""
-    if not map_path(p, item).exists():
-        return [(False, f"checklists/{item}.md written: every point the item needs settled (chef.py checklist {item})")]
-    points = map_points(p, item)
+    if not checklist_path(p, home).exists():
+        return [(False, f"checklists/{home}.md written: every point that needs settling (chef.py checklist {home})")]
+    points = checklist_points(p, home)
     accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
     left = [pt["text"] for pt in points if pt["state"] == "open"]
     loose = [pt["text"] for pt in points if pt["state"] == "settled" and not set(pt["refs"]) & accepted]
-    return [(bool(points), f"checklists/{item}.md lists the points to settle" + ("" if points else " (none yet)")),
+    return [(bool(points), f"checklists/{home}.md lists the points to settle" + ("" if points else " (none yet)")),
             (not left, "no open point on the checklist" + (f" ({'; '.join(left[:3])})" if left else "")),
             (not loose, "every settled point names an accepted decision" + (f" ({'; '.join(loose[:3])})" if loose else ""))]
 
 
-def open_gaps(p, item):
-    """Questions found during the build of `item` that nobody has decided yet."""
-    return [q for q in found_in_build(p, item) if q.get("Status") in ("open", "discussing")]
+def open_in_build(p, home):
+    """Questions found during the build of `home` that nobody has decided yet."""
+    return [q for q in found_in_build(p, home) if q.get("Status") in ("open", "discussing")]
 
 
-def found_in_build(p, item):
-    """Every question found during the build of `item`; the MVP's build counts those of its features."""
-    return [q for q in p.items("Q") if q.get("Found in", "-") != "-" and built_with(p, home_of(q)) == item]
+def found_in_build(p, home):
+    """Every question found during the build of `home`; the MVP's build counts those of its features."""
+    return [q for q in p.items("Q") if q.get("Found in", "-") != "-" and built_with(p, home_of(q)) == home]
 
 
-def home_key(item):
-    return "Milestone" if item == "mvp" else "Feature"
+def home_key(home):
+    return "Milestone" if home == "mvp" else "Feature"
 
 
-def new_checklist(p, item):
-    """The text of an empty checklists/<item>.md, from its template."""
-    name = "the MVP" if item == "mvp" else f"{item}: {p.feature(item)['title']}"
-    return fill("map.md", ITEM=item, NAME=name, KEY=home_key(item))
+def new_checklist(p, home):
+    """The text of an empty checklists/<mvp | F-NNN>.md, from its template."""
+    name = "the MVP" if home == "mvp" else f"{home}: {p.feature(home)['title']}"
+    return fill("checklist.md", TARGET=home, NAME=name, KEY=home_key(home))
 
 
 def cmd_checklist(args):
     p = Product(args.dir)
-    check_item(p, args.item)
-    path = map_path(p, args.item)
+    check_home(p, args.home)
+    path = checklist_path(p, args.home)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new_checklist(p, args.item), encoding="utf-8")
+        path.write_text(new_checklist(p, args.home), encoding="utf-8")
         print(f"wrote {path}")
-    if not needs_map(p, args.item):
-        print(f"{args.item} is small: its checklist is optional")
-    points = map_points(p, args.item)
-    counts = {s: sum(pt["state"] == s for pt in points) for s in MAP_MARKS.values()}
-    print(f"{args.item}: {counts['open']} open, {counts['settled']} settled, {counts['out']} out")
+    if not needs_checklist(p, args.home):
+        print(f"{args.home} is small: its checklist is optional")
+    points = checklist_points(p, args.home)
+    counts = {s: sum(pt["state"] == s for pt in points) for s in POINT_MARKS.values()}
+    print(f"{args.home}: {counts['open']} open, {counts['settled']} settled, {counts['out']} out")
     decided = {q["id"]: q.get("Answered by") for q in p.items("Q") if q.get("Status") == "decided"}
     for pt in points:
         if pt["state"] == "open":
             done = [f"{r} is decided by {decided[r]}" for r in pt["refs"] if r in decided]
             print(f"OPEN   {pt['text']}" + (f"  ({'; '.join(done)}: mark it [x] with the decision)" if done else ""))
-    for ok, text in map_checks(p, args.item):
+    for ok, text in checklist_checks(p, args.home):
         print(("PASS   " if ok else "OPEN   ") + text)
 
 
@@ -449,13 +449,13 @@ def require_title(text, also=""):
 
 
 # ------------------------------------------------------------------ the build plan and its crew
-def has_screens(p, item):
-    return any(home_of(s) == item for s in p.screens())
+def has_screens(p, home):
+    return any(home_of(s) == home for s in p.screens())
 
 
-def crew_roles(p, item):
-    """The roles every build of this item needs: the UI reviewer only when the item has screens."""
-    return [r for r in ROLES if r != UI_ROLE or has_screens(p, item)]
+def crew_roles(p, home):
+    """The roles every build of `home` needs: the UI reviewer only when it has screens."""
+    return [r for r in ROLES if r != UI_ROLE or has_screens(p, home)]
 
 
 def stack_reviewer(p):
@@ -467,22 +467,22 @@ def stack_reviewer(p):
     return ecc.get("reviewer") if isinstance(ecc, dict) else None
 
 
-def plan_path(p, item):
-    return p.root / "build" / item / "plan.md"
+def plan_path(p, home):
+    return p.root / "build" / home / "plan.md"
 
 
-def crew_of(p, item):
+def crew_of(p, home):
     """Each agent of the plan's crew and its role: {agent: role}; the first role wins."""
     out = {}
-    for r in plan_crew(p, item):
+    for r in plan_crew(p, home):
         if r["agent"] not in ("", "-"):
             out.setdefault(r["agent"], r["role"])
     return out
 
 
-def plan_crew(p, item):
-    """The Crew table of build/<item>/plan.md: [{role, agent, model, why}]."""
-    path = plan_path(p, item)
+def plan_crew(p, home):
+    """The Crew table of build/<mvp | F-NNN>/plan.md: [{role, agent, model, why}]."""
+    path = plan_path(p, home)
     rows = []
     for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Crew").splitlines():
         if not line.strip().startswith("|"):
@@ -498,24 +498,24 @@ def crew_sig(rows):
     return hashlib.sha1(json.dumps(rows, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
-def plan_checks(p, item):
+def plan_checks(p, home):
     """(passed, description) for the plan gate: written, the crew complete, approved by the owner."""
-    rows = plan_crew(p, item)
+    rows = plan_crew(p, home)
     filled = {r["role"] for r in rows if r["agent"] not in ("", "-") and r["model"] not in ("", "-")}
-    missing = [r for r in crew_roles(p, item) if r not in filled]
-    approved = p.meta.get("plans", {}).get(item)
-    changed = [what for what, sig in (("crew", crew_sig(rows)), ("split", split_sig(p, item)))
+    missing = [r for r in crew_roles(p, home) if r not in filled]
+    approved = p.meta.get("plans", {}).get(home)
+    changed = [what for what, sig in (("crew", crew_sig(rows)), ("split", split_sig(p, home)))
                if approved and approved.get(what) != sig]
-    return [(plan_path(p, item).exists(), f"build/{item}/plan.md written"),
+    return [(plan_path(p, home).exists(), f"build/{home}/plan.md written"),
             (bool(rows) and not missing, "the crew names an agent and a model for every role"
              + (f" (missing: {', '.join(missing)})" if missing else "" if rows else " (no Crew table yet)")),
             (bool(approved) and not changed, "plan and crew approved by the owner" + (f" (the {' and the '.join(changed)} changed since)" if changed else ""))]
 
 
-def split_lines(p, item):
+def split_lines(p, home):
     """The plan's lines that split an item: [(id, the item, the criteria it names, its whole line)]."""
     out = []
-    for sid, _, line in plan_lines(p, item):
+    for sid, _, line in plan_lines(p, home):
         mark = re.search(r"\(split of (F-\d{3}\.\d+)\b([^)]*)\)", line, re.I)
         piece = PIECE_ID.fullmatch(sid)
         if mark or piece:
@@ -523,32 +523,32 @@ def split_lines(p, item):
     return out
 
 
-def split_sig(p, item):
+def split_sig(p, home):
     """A fingerprint of the splits, kept at approval like the crew's: the pieces and the criteria each one names, in
     any order. None when the plan splits nothing, as in an approval from before splits."""
-    pieces = sorted((sid, sorted(named)) for sid, _, named, _ in split_lines(p, item))
+    pieces = sorted((sid, sorted(named)) for sid, _, named, _ in split_lines(p, home))
     return crew_sig(pieces) if pieces else None
 
 
-def split_problems(p, item):
-    """What is wrong with the splits of build/<item>/plan.md, or None when it splits nothing. The pieces of an item,
+def split_problems(p, home):
+    """What is wrong with the splits of build/<mvp | F-NNN>/plan.md, or None when it splits nothing. The pieces of an item,
     `- F-001.1a Title - how (split of F-001.1, AC-001)`, together name exactly the criteria of its feature file."""
     errs, seen, splits = [], set(), {}
-    for sid, whole, named, line in split_lines(p, item):
+    for sid, whole, named, line in split_lines(p, home):
         splits.setdefault(whole, set()).update(named)
         if not re.fullmatch(re.escape(whole) + "[a-z]", sid):
             errs.append(f"a piece of {whole} needs the id {whole} and one small letter, like {whole}a: {line[:60]}")
         elif sid in seen:
             errs.append(f"{sid} is listed twice")
         seen.add(sid)
-    listed = {sid for sid, _, _ in plan_lines(p, item)} - seen
+    listed = {sid for sid, _, _ in plan_lines(p, home)} - seen
     for whole, named in splits.items():
         if whole in listed:
             errs.append(f"{whole} is listed whole and also split: its work would be done twice")
         f = p.feature(whole[:5])
-        has = dict(feature_items(f["text"])).get(whole) if f and built_with(p, f["id"]) == item else None
+        has = dict(feature_items(f["text"])).get(whole) if f and built_with(p, f["id"]) == home else None
         if has is None:
-            errs.append(f"split of {whole}: {item} has no such item")
+            errs.append(f"split of {whole}: {home} has no such item")
             continue
         if set(has) - named:
             errs.append(f"split of {whole}: no piece names {', '.join(sorted(set(has) - named))}")
@@ -557,22 +557,22 @@ def split_problems(p, item):
     return errs if splits else None
 
 
-def split_checks(p, item):
+def split_checks(p, home):
     """(passed, description) for the plan's splits; nothing when the plan has none."""
-    errs = split_problems(p, item)
+    errs = split_problems(p, home)
     return [] if errs is None else [(not errs, "every split keeps its item's criteria" + (f" ({'; '.join(errs)})" if errs else ""))]
 
 
-def plan_waits(p, item):
+def plan_waits(p, home):
     """The plan, its splits and its crew are complete and wait for the owner's yes."""
-    written, complete, approved = (ok for ok, _ in plan_checks(p, item))
-    return written and complete and not approved and all(ok for ok, _ in split_checks(p, item))
+    written, complete, approved = (ok for ok, _ in plan_checks(p, home))
+    return written and complete and not approved and all(ok for ok, _ in split_checks(p, home))
 
 
-def crew_table(p, item):
+def crew_table(p, home):
     reviewer = stack_reviewer(p)
     rows = ["| Role | Agent | Model | Why |", "|---|---|---|---|"]
-    for role in crew_roles(p, item):
+    for role in crew_roles(p, home):
         default, does = ROLES[role]
         rows.append(f"| {role} | {reviewer if role == 'Language reviewer' and reviewer else default} | - | {does} |")
     return "\n".join(rows)
@@ -580,34 +580,35 @@ def crew_table(p, item):
 
 def cmd_plan(args):
     p = Product(args.dir)
-    check_item(p, args.item)
-    if p.stage(args.item) != "building":
-        raise SystemExit(f"{args.item} is {p.stage(args.item)}; its plan is written once it is building (/chef:build {args.item})")
-    path = plan_path(p, args.item)
+    check_home(p, args.home)
+    if p.stage(args.home) != "building":
+        raise SystemExit(f"{args.home} is {p.stage(args.home)}; its plan is written once it is building (/chef:build {args.home})")
+    path = plan_path(p, args.home)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(fill("build-plan.md", ITEM=args.item, CREW=crew_table(p, args.item)), encoding="utf-8")
+        path.write_text(fill("build-plan.md", TARGET=args.home, NAME="the MVP" if args.home == "mvp" else args.home,
+                             CREW=crew_table(p, args.home)), encoding="utf-8")
         print(f"wrote {path}")
     elif not re.search(r"^## Crew\s*$", path.read_text(encoding="utf-8"), re.M):
         with path.open("a", encoding="utf-8") as fh:
-            fh.write("\n## Crew\n\n" + crew_table(p, args.item) + "\n")
+            fh.write("\n## Crew\n\n" + crew_table(p, args.home) + "\n")
         print(f"added a Crew table to {path}")
-    checks = plan_checks(p, args.item)
-    splits = split_checks(p, args.item)
+    checks = plan_checks(p, args.home)
+    splits = split_checks(p, args.home)
     if args.approve:
         failed = [t for ok, t in checks[:2] + splits if not ok]
         if failed:
-            print(f"refused: the plan of {args.item} cannot be approved yet")
+            print(f"refused: the plan of {args.home} cannot be approved yet")
             for t in failed:
                 print("MISSING", t)
             sys.exit(1)
-        p.meta.setdefault("plans", {})[args.item] = {"date": today(), "crew": crew_sig(plan_crew(p, args.item)),
-                                                     "split": split_sig(p, args.item)}
+        p.meta.setdefault("plans", {})[args.home] = {"date": today(), "crew": crew_sig(plan_crew(p, args.home)),
+                                                     "split": split_sig(p, args.home)}
         p.save()
-        log_event(p, "build", f"plan and crew of {args.item} approved by the owner", item=args.item)
-        print(f"{args.item}: plan and crew approved")
+        log_event(p, "build", f"plan and crew of {args.home} approved by the owner", home=args.home)
+        print(f"{args.home}: plan and crew approved")
         return
-    for r in plan_crew(p, args.item):
+    for r in plan_crew(p, args.home):
         print(f"{r['role']}: {r['agent']} ({r['model']})")
     for ok, text in checks + splits:
         print(("PASS   " if ok else "OPEN   ") + text)
@@ -620,21 +621,21 @@ ROLE_WORK = {
     "Planner": ("Order the items of the feature file in the plan (`- F-NNN.n Title - how`, with the interface each one "
                 "adds), and write the risks, and a model and a reason for every role of the Crew table. An item too big: "
                 "propose a split, one line per piece (`- F-NNN.na Title - how (split of F-NNN.n, AC-001)`); the pieces "
-                "together name exactly the item's criteria. Never change criteria: report `gap`. Read the lessons first.",
+                "together name exactly the item's criteria. Never change criteria: report `question`. Read the lessons first.",
                 "everything in the product folder and the code"),
-    "Tester": ("Write tests that fail until this slice works, from the acceptance criteria and the screens only: "
+    "Tester": ("Write tests that fail until this item works, from the acceptance criteria and the screens only: "
                "at least one per criterion, named after its AC id, against the interface the plan names. Run them: "
                "each must fail for the right reason. Use the stack's test tools.",
                "the acceptance criteria, the screens, the plan, the existing tests and test helpers"),
-    "Builder": ("Make this slice's failing tests pass with the smallest change that works. Use the stack's pattern "
+    "Builder": ("Make this item's failing tests pass with the smallest change that works. Use the stack's pattern "
                 "skills; if the build breaks, its build fixer.",
-                "the slice, its failing tests (read only), the code"),
-    "QA": ("Run the product and check every acceptance criterion of this slice as its user would, start to end. "
+                "the item, its failing tests (read only), the code"),
+    "QA": ("Run the product and check every acceptance criterion of this item as its user would, start to end. "
            "Screens: compare each state (default, empty, loading, error) with its approved mockup. For every "
            "criterion give the steps, what you saw, and evidence (a screenshot path or the output).",
            "the acceptance criteria, the approved screens and mockups, how to run the product"),
-    "Reviewer": ("Review the changes of this slice for defects in your field: what is wrong, where, why. Defects only, "
-                 "not missing abstractions.", "the changes of this slice, the acceptance criteria"),
+    "Reviewer": ("Review the changes of this item for defects in your field: what is wrong, where, why. Defects only, "
+                 "not missing abstractions.", "the changes of this item, the acceptance criteria"),
 }
 ROLE_RULES = {
     "Tester": ["Write no product code.", "Test what the criteria say, not how it might be built."],
@@ -645,7 +646,7 @@ ROLE_RULES = {
     "Reviewer": ["Change nothing; report only."],
 }
 ROLE_BLIND = {
-    "Tester": "the builder's work: code written for this slice, its diff, the builder's notes and reports",
+    "Tester": "the builder's work: code written for this item, its diff, the builder's notes and reports",
     "QA": "the source code, the diff, the tests, and every note or report from the builder and the tester",
     "Reviewer": "the builder's notes and reports: judge the changes, not the story about them",
 }
@@ -671,54 +672,54 @@ def git(project, *argv, must=False, ok=(0,)):
     return r.stdout.strip() if r.returncode in ok else ""
 
 
-def slices_meta(p, item):
-    path = p.root / "build" / item / "items.json"
+def items_meta(p, home):
+    path = p.root / "build" / home / "items.json"
     try:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except ValueError:
         return {}
 
 
-def save_slices_meta(p, item, data):
-    path = p.root / "build" / item / "items.json"
+def save_items_meta(p, home, data):
+    path = p.root / "build" / home / "items.json"
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def slice_line(p, item, sid):
-    """The full line of a slice in the plan, as the planner wrote it."""
-    for line in section(plan_path(p, item).read_text(encoding="utf-8"), "Items").splitlines():
+def item_line(p, home, sid):
+    """The full line of an item in the plan, as the planner wrote it."""
+    for line in section(plan_path(p, home).read_text(encoding="utf-8"), "Items").splitlines():
         if re.match(r"^\s*(?:[-*+]|\d+[.)]|#{3,}|\|)\s*[*`_]*" + re.escape(sid) + r"\b", line):
             return line.strip()
     return sid
 
 
-def item_files(p, item):
-    """The product files that say what an item must do: its feature files, or the MVP and its features."""
+def home_files(p, home):
+    """The product files that say what the build must do: its feature files, or the MVP and its features."""
     rel = lambda path: str(path.relative_to(p.root.parent)) if p.root.parent in path.parents else str(path)
-    if item == "mvp":
+    if home == "mvp":
         docs = [p.root / "mvp.md"] + [f["path"] for f in p.items("F") if f.get("Label") == "MVP"]
     else:
-        docs = [p.feature(item)["path"]]
-    screens = [s["path"] for s in p.screens() if home_of(s) == item]
+        docs = [p.feature(home)["path"]]
+    screens = [s["path"] for s in p.screens() if home_of(s) == home]
     return [rel(x) for x in docs], [rel(x) for x in screens], rel
 
 
-def packet(p, item, sid, role, agent, model, phase, rnd, report, inputs):
+def packet(p, home, sid, role, agent, model, phase, rnd, report, inputs):
     kind = work_kind(role)
-    docs, screens, rel = item_files(p, item)
-    plan = rel(plan_path(p, item))
+    docs, screens, rel = home_files(p, home)
+    plan = rel(plan_path(p, home))
     toolset = rel(p.root / "toolset.json")
     reads = {
         "Planner": [plan, rel(p.root / "lessons.md"), rel(p.root / "vision.md"), toolset] + docs + screens,
-        "Tester": [plan + f" (slice {sid})", toolset + " (the test tools)"] + docs + screens,
-        "Builder": [plan + f" (slice {sid})", toolset + " (pattern skills, build fixer)",
-                    "the failing tests of this slice (read only)"] + docs,
+        "Tester": [plan + f" (item {sid})", toolset + " (the test tools)"] + docs + screens,
+        "Builder": [plan + f" (item {sid})", toolset + " (pattern skills, build fixer)",
+                    "the failing tests of this item (read only)"] + docs,
         "QA": [toolset + " (how to run the product)"] + docs + [s + " (and the mockup it links)" for s in screens],
-        "Reviewer": [plan + f" (slice {sid})"] + docs + screens,
+        "Reviewer": [plan + f" (item {sid})"] + docs + screens,
     }[kind]
-    base = slices_meta(p, item).get(sid, {}).get("base")
+    base = items_meta(p, home).get(sid, {}).get("base")
     if kind == "Reviewer":
-        reads.insert(0, f"the changes: `git diff {base}..HEAD`" if base else "the changes of this slice (its commits)")
+        reads.insert(0, f"the changes: `git diff {base}..HEAD`" if base else "the changes of this item (its commits)")
     if kind == "Tester" and phase == "VERIFY":
         work = ("Run every test. Then add tests for the awkward cases the acceptance criteria allow: empty, wrong, "
                 "too much, twice, at once, without access. Report every failure.")
@@ -727,9 +728,9 @@ def packet(p, item, sid, role, agent, model, phase, rnd, report, inputs):
     reads += [f"{x} (input for this round)" for x in inputs]
     blind = ROLE_BLIND.get(kind)
     rules = ROLE_RULES.get(kind, []) + ["Write the report terse: facts, file paths, exact errors."]
-    task = f"{role}, slice {sid}" + (f", round {rnd}" if rnd > 1 else "")
-    return fill("task.md", TASK=task, ITEM=item, SLICE=sid, ROLE=role, AGENT=agent, MODEL=model, PHASE=phase,
-                ROUND=str(rnd), REPORT=report, SLICE_LINE=slice_line(p, item, sid), DO=work,
+    task = f"{role}, item {sid}" + (f", round {rnd}" if rnd > 1 else "")
+    return fill("task.md", TASK=task, KEY=home_key(home), TARGET=home, ITEM=sid, ROLE=role, AGENT=agent, MODEL=model, PHASE=phase,
+                ROUND=str(rnd), REPORT=report, ITEM_LINE=item_line(p, home, sid), DO=work,
                 READ="\n".join(f"- {x}" for x in reads),
                 NOT=f"- {blind}" if blind else "- nothing is off limits for this role",
                 RULES="\n".join(f"- {x}" for x in rules))
@@ -762,9 +763,9 @@ def changed_files(p, since):
     return sorted(f for f in files if f and not (product != "." and f.startswith(product + "/")))
 
 
-def guard_problems(p, item, sid):
-    """Test files changed since the builder of this slice started, or None when there is nothing to check."""
-    lock = slices_meta(p, item).get(sid, {}).get("tests_locked")
+def guard_problems(p, home, sid):
+    """Test files changed since the builder of this item started, or None when there is nothing to check."""
+    lock = items_meta(p, home).get(sid, {}).get("tests_locked")
     if not lock:
         return None
     files = changed_files(p, lock)
@@ -773,46 +774,46 @@ def guard_problems(p, item, sid):
     return [f for f in files if is_test_file(f, test_globs(p))]
 
 
-def guard_or_refuse(p, item, sid):
+def guard_or_refuse(p, home, sid):
     """Before any step after BUILD: the builder left the tests alone. Remembered once it passes."""
-    meta = slices_meta(p, item)
+    meta = items_meta(p, home)
     entry = meta.get(sid, {})
     if not entry.get("tests_locked") or entry.get("guarded"):
         return
-    bad = guard_problems(p, item, sid)
+    bad = guard_problems(p, home, sid)
     if bad:
         log_event(p, "build", f"guard: test files changed during the build of {sid}: {', '.join(bad[:5])}",
-                  item=item, phase="BUILD", slice=sid)
+                  home=home, phase="BUILD", item=sid)
         raise SystemExit(f"refused: test files changed since the builder of {sid} started: {', '.join(bad)}\n"
                          "the builder never edits a test: revert them, or hand the change to the tester")
     entry["guarded"] = git(p.root, "rev-parse", "HEAD") or "yes"
-    save_slices_meta(p, item, meta)
+    save_items_meta(p, home, meta)
 
 
 def cmd_guard(args):
     p = Product(args.dir)
-    check_item(p, args.item)
-    bad = guard_problems(p, args.item, args.slice)
+    check_home(p, args.home)
+    bad = guard_problems(p, args.home, args.item)
     if bad is None:
-        print(f"nothing to check: no builder task for {args.slice} yet, or no git repository")
+        print(f"nothing to check: no builder task for {args.item} yet, or no git repository")
         return
     for f in bad:
         print(f"CHANGED {f}")
     if bad:
-        print(f"FAIL   the builder of {args.slice} changed {len(bad)} test file(s)")
+        print(f"FAIL   the builder of {args.item} changed {len(bad)} test file(s)")
         sys.exit(1)
-    print(f"PASS   no test file changed since the builder of {args.slice} started")
+    print(f"PASS   no test file changed since the builder of {args.item} started")
 
 
 def token_totals(events, crew=None):
-    """Tokens by role, slice and agent, from the end events of agents that logged them."""
-    out = {"total": 0, "role": {}, "slice": {}, "agent": {}, "model": {}}
+    """Tokens by role, item and agent, from the end events of agents that logged them."""
+    out = {"total": 0, "role": {}, "item": {}, "agent": {}, "model": {}}
     for e in events:
         n = e.get("tokens")
         if not isinstance(n, int) or isinstance(n, bool) or n < 0:
             continue
         out["total"] += n
-        for key, value in (("role", role_of(e, crew)), ("slice", str(e.get("slice") or "-")), ("agent", e.get("agent", "?")),
+        for key, value in (("role", role_of(e, crew)), ("item", str(e.get("item") or "-")), ("agent", e.get("agent", "?")),
                            ("model", e.get("model") or "?")):
             out[key][value] = out[key].get(value, 0) + n
     return out
@@ -820,13 +821,13 @@ def token_totals(events, crew=None):
 
 def cmd_cost(args):
     p = Product(args.dir)
-    check_item(p, args.item)
-    t = token_totals([e for e in events(p, 100000) if e.get("item") == args.item], crew_of(p, args.item))
+    check_home(p, args.home)
+    t = token_totals([e for e in events(p, 100000) if event_home(e) == args.home], crew_of(p, args.home))
     if not t["total"]:
-        print(f"{args.item}: no tokens logged yet (log each agent's end with --tokens)")
+        print(f"{args.home}: no tokens logged yet (log each agent's end with --tokens)")
         return
-    print(f"{args.item}: {t['total']:,} tokens")
-    for key in ("role", "slice", "agent", "model"):
+    print(f"{args.home}: {t['total']:,} tokens")
+    for key in ("role", "item", "agent", "model"):
         print(f"by {key}")
         for name, n in sorted(t[key].items(), key=lambda kv: -kv[1]):
             print(f"  {name:<28} {n:>12,}  {100 * n // t['total']:>3}%")
@@ -845,44 +846,44 @@ def trials(p):
 
 
 def cmd_retro(args):
-    """The facts of a finished build, from the activity log: what the checkers caught, gaps, rounds, tokens."""
+    """The facts of a finished build, from the activity log: what the checkers caught, the questions, rounds, tokens."""
     p = Product(args.dir)
-    check_item(p, args.item)
-    path = p.root / "build" / args.item / "retro.md"
+    check_home(p, args.home)
+    path = p.root / "build" / args.home / "retro.md"
     if path.exists():
         raise SystemExit(f"{path} is already written; edit its lessons, or delete it to write the facts again")
-    if p.stage(args.item) != "building":
-        raise SystemExit(f"{args.item} is {p.stage(args.item)}: a retro is written at the end of its build")
-    mine = [e for e in reversed(events(p, 100000)) if e.get("item") == args.item]
+    if p.stage(args.home) != "building":
+        raise SystemExit(f"{args.home} is {p.stage(args.home)}: a retro is written at the end of its build")
+    mine = [e for e in reversed(events(p, 100000)) if event_home(e) == args.home]
     ends = [e for e in mine if e.get("agent") and e.get("status") in ("done", "failed")]
-    crew = crew_of(p, args.item)
+    crew = crew_of(p, args.home)
     caught = {}
     for e in ends:
         if e["status"] == "failed":
-            caught.setdefault(role_of(e, crew), []).append(f"{e.get('slice') or '-'}: {e['text']}")
+            caught.setdefault(role_of(e, crew), []).append(f"{e.get('item') or '-'}: {e['text']}")
     checkers = sorted({role_of(e, crew) for e in ends} - {"Planner", "Builder", "Chef"})
     lines = []
     for role in checkers:
         found = caught.get(role, [])
         lines.append(f"- {role}: {len(found)} " + ("problem" if len(found) == 1 else "problems")
                      + "".join(f"\n  - {x}" for x in found))
-    gaps = found_in_build(p, args.item)
+    questions = found_in_build(p, args.home)
     rounds = {}
     for e in mine:
-        if e.get("slice"):
-            rounds[e["slice"]] = max(rounds.get(e["slice"], 1), e.get("round") or 1)
+        if e.get("item"):
+            rounds[e["item"]] = max(rounds.get(e["item"], 1), e.get("round") or 1)
     t = token_totals(mine, crew)
-    body = fill("retro.md", ITEM=args.item, DATE=today(),
+    body = fill("retro.md", TARGET=args.home, DATE=today(),
                 CAUGHT="\n".join(lines) or "No checker logged an end.",
-                GAPS="\n".join(f"- {q['id']} {q['title']} ({q.get('Found in')}, {q.get('Status')})" for q in gaps) or "None.",
-                ROUNDS="\n".join(f"- {s}: {n}" for s, n in sorted(rounds.items())) or "No slice logged.",
+                QUESTIONS="\n".join(f"- {q['id']} {q['title']} ({q.get('Found in')}, {q.get('Status')})" for q in questions) or "None.",
+                ROUNDS="\n".join(f"- {s}: {n}" for s, n in sorted(rounds.items())) or "No item logged.",
                 TOKENS=(f"Total {t['total']:,}.\n" + "\n".join(f"- {r}: {n:,} ({100 * n // t['total']}%)"
                         for r, n in sorted(t["role"].items(), key=lambda kv: -kv[1]))) if t["total"] else "None logged.",
                 TRIALS="\n".join(f"- {name} ({why}): keep | drop, because ..." for name, why in trials(p)),
-                FLAG=f"--{home_key(args.item).lower()} {args.item}")
+                FLAG=f"--{home_key(args.home).lower()} {args.home}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body, encoding="utf-8")
-    log_event(p, "build", f"retro of {args.item} written", item=args.item, phase="DONE")
+    log_event(p, "build", f"retro of {args.home} written", home=args.home, phase="DONE")
     print(f"wrote {path}")
 
 
@@ -892,7 +893,7 @@ LESSON_SECTIONS = {"product": "For the product", "chef": "For Chef"}
 def cmd_lesson(args):
     """One lesson in lessons.md: about the product, or a proposal about Chef itself."""
     p = Product(args.dir)
-    check_item(p, args.item)
+    check_home(p, args.home)
     text = " ".join(args.text.split())
     if not text:
         raise SystemExit("the lesson is empty")
@@ -907,84 +908,84 @@ def cmd_lesson(args):
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
     while end > start + 1 and not lines[end - 1].strip():
         end -= 1
-    entry = f"- {today()} {args.item}: {text}"
+    entry = f"- {today()} {args.home}: {text}"
     lines[end:end] = ([entry] if lines[end - 1].startswith("- ") else ["", entry]) + ([""] if end < len(lines) and lines[end].strip() else [])
     path.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
-    log_event(p, "note", f"lesson ({args.about}): {text}", item=args.item)
+    log_event(p, "note", f"lesson ({args.about}): {text}", home=args.home)
     print(f"added to {path.name} ({LESSON_SECTIONS[args.about]})")
 
 
 def cmd_task(args):
     """One task for one fresh agent: write its handoff packet and log its start."""
     p = Product(args.dir)
-    check_item(p, args.item)
-    if p.stage(args.item) != "building":
-        raise SystemExit(f"{args.item} is {p.stage(args.item)}: tasks run once it is building (/chef:build {args.item})")
-    crew = plan_crew(p, args.item)
+    check_home(p, args.home)
+    if p.stage(args.home) != "building":
+        raise SystemExit(f"{args.home} is {p.stage(args.home)}: tasks run once it is building (/chef:build {args.home})")
+    crew = plan_crew(p, args.home)
     roles = {r["role"].lower(): r["role"] for r in crew} | {"planner": "Planner"}
     role = roles.get(args.role.lower())
     if not role:
-        raise SystemExit(f"no role {args.role!r} in the crew of {args.item}; roles: {', '.join(sorted(set(roles.values())))}")
-    if role != "Planner" and not all(ok for ok, _ in plan_checks(p, args.item)):
-        raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet (/chef:approve {args.item})")
-    slices = [x["id"] for x in plan_slices(p, args.item)]
-    if (role != "Planner" or args.slice is not None) and args.slice not in slices:
-        raise SystemExit(f"no slice {args.slice!r} in build/{args.item}/plan.md; slices: {', '.join(slices) or 'none yet'}")
+        raise SystemExit(f"no role {args.role!r} in the crew of {args.home}; roles: {', '.join(sorted(set(roles.values())))}")
+    if role != "Planner" and not all(ok for ok, _ in plan_checks(p, args.home)):
+        raise SystemExit(f"refused: the plan and crew of {args.home} are not approved yet (/chef:approve {args.home})")
+    items = [x["id"] for x in plan_items(p, args.home)]
+    if (role != "Planner" or args.item is not None) and args.item not in items:
+        raise SystemExit(f"no item {args.item!r} in build/{args.home}/plan.md; items: {', '.join(items) or 'none yet'}")
     rows = [r for r in crew if r["role"] == role and (not args.agent or r["agent"] == args.agent)]
     agent, model = (rows[0]["agent"], rows[0]["model"]) if rows else (ROLES["Planner"][0], "the strongest")
     phase = args.phase or ROLE_PHASE.get(role, "REVIEW")
-    piece = PIECE_ID.fullmatch(args.slice or "")
-    paused = {f"build {i}" for i in (args.slice, piece and piece.group(1)) if i}     # a question on an item pauses its pieces
-    gaps = [q["id"] for q in open_gaps(p, args.item) if q.get("Found in") in paused]
-    if gaps:
-        raise SystemExit(f"refused: slice {args.slice} is paused by {', '.join(gaps)} (/chef:explore {args.item})")
-    meta = slices_meta(p, args.item)
-    if role != "Planner" and args.slice not in meta:
-        meta[args.slice] = {"base": git(p.root, "rev-parse", "HEAD") or None, "started": today()}
-        save_slices_meta(p, args.item, meta)
+    piece = PIECE_ID.fullmatch(args.item or "")
+    paused = {f"build {i}" for i in (args.item, piece and piece.group(1)) if i}     # a question on an item pauses its pieces
+    questions = [q["id"] for q in open_in_build(p, args.home) if q.get("Found in") in paused]
+    if questions:
+        raise SystemExit(f"refused: item {args.item} is paused by {', '.join(questions)} (/chef:explore {args.home})")
+    meta = items_meta(p, args.home)
+    if role != "Planner" and args.item not in meta:
+        meta[args.item] = {"base": git(p.root, "rev-parse", "HEAD") or None, "started": today()}
+        save_items_meta(p, args.home, meta)
     if phase == "BUILD":
         top = git(p.root, "rev-parse", "--show-toplevel")
         dirty = [line[3:] for line in git(top, "status", "--porcelain").splitlines()] if top else []
         dirty = [f for f in dirty if is_test_file(f, test_globs(p))]
         if dirty:
             raise SystemExit(f"refused: commit the tests first, so the builder starts from them: {', '.join(dirty)}")
-        meta[args.slice].update(tests_locked=git(p.root, "rev-parse", "HEAD") or None, guarded=None)
-        save_slices_meta(p, args.item, meta)
+        meta[args.item].update(tests_locked=git(p.root, "rev-parse", "HEAD") or None, guarded=None)
+        save_items_meta(p, args.home, meta)
     elif PHASES.index(phase) > PHASES.index("BUILD") and phase != "DONE":
-        guard_or_refuse(p, args.item, args.slice)
-    name = f"{args.slice or 'plan'}-{slug(role)}" + (f"-{slug(agent.split(':')[-1])}" if len(rows) > 1 or args.agent else "") \
+        guard_or_refuse(p, args.home, args.item)
+    name = f"{args.item or 'plan'}-{slug(role)}" + (f"-{slug(agent.split(':')[-1])}" if len(rows) > 1 or args.agent else "") \
         + (f"-r{args.round}" if args.round > 1 else "")
-    folder = p.root / "build" / args.item
+    folder = p.root / "build" / args.home
     report = folder / "reports" / f"{name}.md"
     rel = lambda path: str(path.relative_to(p.root.parent))
     path = folder / "tasks" / f"{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     (folder / "reports").mkdir(exist_ok=True)
-    path.write_text(packet(p, args.item, args.slice or "-", role, agent, model, phase, args.round, rel(report),
+    path.write_text(packet(p, args.home, args.item or "-", role, agent, model, phase, args.round, rel(report),
                            args.input or []), encoding="utf-8")
-    log_event(p, "build", f"{role}: {args.slice or 'the plan'}" + (f", round {args.round}" if args.round > 1 else ""),
-              item=args.item, phase=phase, slice=args.slice, round=args.round if args.round > 1 else None,
+    log_event(p, "build", f"{role}: {args.item or 'the plan'}" + (f", round {args.round}" if args.round > 1 else ""),
+              home=args.home, phase=phase, item=args.item, round=args.round if args.round > 1 else None,
               agent=agent, role=role, model=model, status="working")
     print(rel(path))
     print(f"agent: {agent}  model: {model}  step: {phase}")
     print(f"prompt: Read {rel(path)} and do the task it describes.")
 
 
-def no_screens(p, item):
+def no_screens(p, home):
     """The feature's file says `Screens: no`: it goes from settled to building, with no design."""
-    return item != "mvp" and p.feature(item).get("Screens") == "no"
+    return home != "mvp" and p.feature(home).get("Screens") == "no"
 
 
-def next_stage(p, item):
-    stage = p.stage(item)
-    if stage == "settled" and no_screens(p, item):
+def next_stage(p, home):
+    stage = p.stage(home)
+    if stage == "settled" and no_screens(p, home):
         return "building"
     return STAGES[STAGES.index(stage) + 1] if stage in STAGES[:-1] else None
 
 
-def starter(p, item):
+def starter(p, home):
     """The command that makes the next move by starting work, or None when the move needs /chef:approve."""
-    return None if p.stage(item) == "settled" and no_screens(p, item) else STARTED_BY.get(next_stage(p, item))
+    return None if p.stage(home) == "settled" and no_screens(p, home) else STARTED_BY.get(next_stage(p, home))
 
 
 def require_valid_stages(p):
@@ -996,78 +997,78 @@ def require_valid_stages(p):
         raise SystemExit(f"product.json has unknown stages {bad}; expected one of {STAGES}")
 
 
-def check_item(p, item):
+def check_home(p, home):
     require_valid_stages(p)
-    if item != "mvp":
-        f = p.feature(item)
+    if home != "mvp":
+        f = p.feature(home)
         if not f:
-            raise SystemExit(f"{item} not found")
+            raise SystemExit(f"{home} not found")
         if f.get("Label") == "MVP":
-            raise SystemExit(f"{item} is labelled MVP: it travels with the MVP (use `mvp`)")
-    if not p.stage(item):
-        raise SystemExit(f"{item} has no stage in product.json")
+            raise SystemExit(f"{home} is labelled MVP: it travels with the MVP (use `mvp`)")
+    if not p.stage(home):
+        raise SystemExit(f"{home} has no stage in product.json")
 
 
 def cmd_stage(args):
     p = Product(args.dir)
-    check_item(p, args.item)
-    now = p.stage(args.item)
-    nxt = next_stage(p, args.item)
+    check_home(p, args.home)
+    now = p.stage(args.home)
+    nxt = next_stage(p, args.home)
     if not args.to:
-        print(f"{args.item}: {now}")
+        print(f"{args.home}: {now}")
         if nxt:
-            for ok, text in move_checks(p, args.item, nxt):
+            for ok, text in move_checks(p, args.home, nxt):
                 print(("PASS   " if ok else "OPEN   ") + text)
-            print(f"next: {nxt} (" + (f"starts with {starter(p, args.item)})" if starter(p, args.item) else "needs /chef:approve)"))
+            print(f"next: {nxt} (" + (f"starts with {starter(p, args.home)})" if starter(p, args.home) else "needs /chef:approve)"))
         return
     if args.to != nxt:
-        raise SystemExit(f"{args.item} is {now}; it can only move to {nxt or 'nothing (shipped)'}, one stage at a time")
-    failed = [t for ok, t in move_checks(p, args.item, nxt) if not ok]
+        raise SystemExit(f"{args.home} is {now}; it can only move to {nxt or 'nothing (shipped)'}, one stage at a time")
+    failed = [t for ok, t in move_checks(p, args.home, nxt) if not ok]
     if failed:
-        print(f"refused: {args.item} cannot move to {nxt} yet")
+        print(f"refused: {args.home} cannot move to {nxt} yet")
         for t in failed:
             print("MISSING", t)
         sys.exit(1)
-    p.meta["stages"][args.item] = nxt
+    p.meta["stages"][args.home] = nxt
     p.save()
-    log_event(p, "stage", f"{args.item}: {now} -> {nxt}", item=args.item)
-    print(f"{args.item}: {now} -> {nxt}")
+    log_event(p, "stage", f"{args.home}: {now} -> {nxt}", home=args.home)
+    print(f"{args.home}: {now} -> {nxt}")
 
 
 def focus(p):
-    """The item to work on: the MVP until shipped, then the most advanced unfinished feature."""
+    """What to work on: the MVP until shipped, then the most advanced unfinished feature."""
     if p.stage("mvp") != "shipped":
         return "mvp"
-    live = [i for i in p.open_items() if p.stage(i) != "shipped"]
+    live = [i for i in p.open_homes() if p.stage(i) != "shipped"]
     return max(live, key=lambda i: STAGES.index(p.stage(i)), default=None)
 
 
-def stuck_slices(p, item):
-    """Slices whose latest check failed in round 3: the owner decides what happens next."""
+def stuck_items(p, home):
+    """Items whose latest check failed in round 3: the owner decides what happens next."""
     latest = {}
     for e in events(p, 100000):                     # newest first
-        if e.get("item") == item and e.get("slice") and e.get("phase") in PHASES and e.get("agent"):
-            latest.setdefault(str(e["slice"]), e)
-    return [{"slice": sid, "text": e["text"], "agent": e["agent"], "t": e.get("t", "")}
+        if event_home(e) == home and e.get("item") and e.get("phase") in PHASES and e.get("agent"):
+            latest.setdefault(str(e["item"]), e)
+    return [{"item": sid, "text": e["text"], "agent": e["agent"], "t": e.get("t", "")}
             for sid, e in latest.items() if e.get("status") == "failed" and (e.get("round") or 1) >= 3]
 
 
-NEXT_IN_SLICE = {"TESTS": "the builder makes its tests pass", "BUILD": "the tester and QA verify it",
+NEXT_IN_ITEM = {"TESTS": "the builder makes its tests pass", "BUILD": "the tester and QA verify it",
                  "VERIFY": "the reviewers check it"}
 
 
-def build_move(p, item, failed):
+def build_move(p, home, failed):
     """(command, why, yours) inside a build: what the plan and the agents' log say comes next.
     yours is False only while an agent is at work: then nothing waits on the owner."""
-    cmd = f"/chef:build {item}"
-    if not plan_checks(p, item)[-1][0]:
-        if plan_waits(p, item):
-            return f"/chef:approve {item}", f"the plan and crew of {item} wait for your yes", True
+    cmd = f"/chef:build {home}"
+    if not plan_checks(p, home)[-1][0]:
+        if plan_waits(p, home):
+            return f"/chef:approve {home}", f"the plan and crew of {home} wait for your yes", True
         return cmd, "the planner writes the plan and picks the crew", True
-    stuck = stuck_slices(p, item)
+    stuck = stuck_items(p, home)
     if stuck:
-        return cmd, f"slice {stuck[0]['slice']} failed its checks 3 times: you decide (another round, a smaller slice, or accept it)", True
-    mine = [e for e in events(p, 100000) if e.get("item") == item and e.get("phase") in PHASES]
+        return cmd, f"item {stuck[0]['item']} failed its checks 3 times: you decide (another round, a smaller item, or accept it)", True
+    mine = [e for e in events(p, 100000) if event_home(e) == home and e.get("phase") in PHASES]
     latest = {}
     for e in mine:
         if e.get("agent"):
@@ -1075,24 +1076,24 @@ def build_move(p, item, failed):
     busy = [e for e in latest.values() if e.get("status") == "working"]
     if busy:
         e = busy[0]
-        where = f"slice {e['slice']}" if e.get("slice") else "the plan"
-        return cmd, f"{role_of(e, crew_of(p, item))} at work on {where} ({PHASE_WORDS[e['phase']]}); nothing waits on you", False
-    slices = [x["id"] for x in plan_slices(p, item)]
-    last = next((e for e in mine if e.get("slice") and e.get("agent")), None)
+        where = f"item {e['item']}" if e.get("item") else "the plan"
+        return cmd, f"{role_of(e, crew_of(p, home))} at work on {where} ({PHASE_WORDS[e['phase']]}); nothing waits on you", False
+    items = [x["id"] for x in plan_items(p, home)]
+    last = next((e for e in mine if e.get("item") and e.get("agent")), None)
     if last is None:
-        first = f"slice {slices[0]}" if slices else "the first slice"
+        first = f"item {items[0]}" if items else "the first item"
         return cmd, f"start {first}: the tester writes its failing tests", True
-    sid, phase = str(last["slice"]), last["phase"]
+    sid, phase = str(last["item"]), last["phase"]
     if last.get("status") == "failed":
-        who = role_of(last, crew_of(p, item))
+        who = role_of(last, crew_of(p, home))
         who = who if who == "QA" else "the " + who.lower()
-        return cmd, f"slice {sid}: the builder fixes what {who} found (round {(last.get('round') or 1) + 1})", True
-    if phase in NEXT_IN_SLICE:
-        return cmd, f"slice {sid}: {NEXT_IN_SLICE[phase]}", True
-    later = slices[slices.index(sid) + 1:] if sid in slices else []
+        return cmd, f"item {sid}: the builder fixes what {who} found (round {(last.get('round') or 1) + 1})", True
+    if phase in NEXT_IN_ITEM:
+        return cmd, f"item {sid}: {NEXT_IN_ITEM[phase]}", True
+    later = items[items.index(sid) + 1:] if sid in items else []
     if phase != "DONE" and later:
-        return cmd, f"slice {later[0]}: the tester writes its failing tests", True
-    return cmd, "every slice is reviewed; still missing: " + plain(failed[0]) if failed else "every slice is reviewed", True
+        return cmd, f"item {later[0]}: the tester writes its failing tests", True
+    return cmd, "every item is reviewed; still missing: " + plain(failed[0]) if failed else "every item is reviewed", True
 
 
 def next_move(p):
@@ -1100,14 +1101,14 @@ def next_move(p):
     return next_move_full(p)[:2]
 
 
-TO_SORT = "(to sort)"                           # ends the checklist point of a later topic the move-over filed under the MVP
+TO_SORT = "(to sort)"                           # ends the checklist point of a later row of topics.md filed under the MVP
 
 
 def to_sort(p):
-    """Open questions and topics the move-over filed under the MVP, until the owner sorts them: the `Moved from` row
+    """Open questions and checklist points the move-over filed under the MVP, until the owner sorts them: the `Moved from` row
     or the "(to sort)" mark goes when one stays."""
     return ([q for q in p.items("Q") if "Moved from" in q and home_of(q) == "mvp" and q.get("Status") in ("open", "discussing")]
-            + [pt for pt in map_points(p, "mvp") if pt["state"] == "open" and TO_SORT in pt["text"]])
+            + [pt for pt in checklist_points(p, "mvp") if pt["state"] == "open" and TO_SORT in pt["text"]])
 
 
 def settle_command(p, d):
@@ -1124,46 +1125,48 @@ def next_move_full(p):
         return "/chef:vision", "finish the vision: " + ", ".join(left), True
     moved = to_sort(p)
     if moved:
-        return "/chef:explore mvp", (f"sort the {len(moved)} open question(s) and topic(s) moved to the MVP: each one stays, "
+        return "/chef:explore mvp", (f"sort the {len(moved)} open question(s) and point(s) moved to the MVP: each one stays, "
                                       "goes to a feature, or is dropped"), True
-    item = focus(p)
+    home = focus(p)
     proposed = [d for d in p.items("D") if d.get("Status") == "proposed"]
     if proposed:
         d = proposed[0]
         return settle_command(p, d), f"{d['id']} ({d['title']}) waits for your yes or no", True
-    for i in p.open_items():
-        gaps = open_gaps(p, i)
-        if gaps:
-            return f"/chef:explore {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it", True
-    if item is None:
+    for i in p.open_homes():
+        questions = open_in_build(p, i)
+        if questions:
+            return f"/chef:explore {i}", f"{questions[0]['id']} ({questions[0]['title']}) was found during the build: settle it", True
+    if home is None:
         return "/chef:idea", "everything is shipped: capture the next idea", True
-    stage = p.stage(item)
-    nxt = next_stage(p, item)
-    failed = [t for ok, t in move_checks(p, item, nxt) if not ok]
+    stage = p.stage(home)
+    nxt = next_stage(p, home)
+    failed = [t for ok, t in move_checks(p, home, nxt) if not ok]
     if stage == "exploring" and failed:
-        return f"/chef:explore {item}", "still missing: " + failed[0], True
-    if starter(p, item):
+        return f"/chef:explore {home}", "still missing: " + failed[0], True
+    if starter(p, home):
         if nxt == "designing" and fields(p.read("design/system.md")).get("Status") != "approved":
             return "/chef:design system", "set the shared look before designing screens", True
-        return f"{STARTED_BY[nxt]} {item}", ("first: " + failed[0]) if failed else f"move {item} to {nxt}", True
-    if stage == "building" and (failed or plan_waits(p, item)):
-        return build_move(p, item, failed)
+        return f"{STARTED_BY[nxt]} {home}", ("first: " + failed[0]) if failed else f"move {home} to {nxt}", True
+    if stage == "building" and (failed or plan_waits(p, home)):
+        return build_move(p, home, failed)
     if not failed:
-        return f"/chef:approve {item}", f"{item} is ready to {'start building' if nxt == 'building' else 'be ' + nxt}: say yes or no", True
-    return closer(item, nxt, failed[0]), "still missing: " + failed[0], True
+        return f"/chef:approve {home}", f"{home} is ready to {'start building' if nxt == 'building' else 'be ' + nxt}: say yes or no", True
+    # /chef:shape is refused while a point is open, so what /chef:explore settles comes first
+    first = next((t for t in failed if t.startswith(("no open point", "no blocking question"))), failed[0])
+    return closer(home, nxt, first), "still missing: " + first, True
 
 
 def waiting_on_owner(p):
     out = [f"{d['id']}: {d['title']} (decision)" for d in p.items("D") if d.get("Status") == "proposed"]
-    for item in p.open_items():
-        out += [f"{q['id']}: {q['title']} (found during the build of {item}: /chef:explore {item})" for q in open_gaps(p, item)]
-        if p.stage(item) == "building" and plan_waits(p, item):
-            out.append(f"{item}: plan and crew to approve (/chef:approve {item})")
-        if p.stage(item) == "building":
-            out += [f"{item}: slice {x['slice']} failed 3 rounds, you decide (/chef:build {item})" for x in stuck_slices(p, item)]
-        nxt = next_stage(p, item)
-        if nxt and not starter(p, item) and all(ok for ok, _ in move_checks(p, item, nxt)):
-            out.append(f"{item}: ready to {'start building' if nxt == 'building' else 'be ' + nxt} (/chef:approve {item})")
+    for home in p.open_homes():
+        out += [f"{q['id']}: {q['title']} (found during the build of {home}: /chef:explore {home})" for q in open_in_build(p, home)]
+        if p.stage(home) == "building" and plan_waits(p, home):
+            out.append(f"{home}: plan and crew to approve (/chef:approve {home})")
+        if p.stage(home) == "building":
+            out += [f"{home}: item {x['item']} failed 3 rounds, you decide (/chef:build {home})" for x in stuck_items(p, home)]
+        nxt = next_stage(p, home)
+        if nxt and not starter(p, home) and all(ok for ok, _ in move_checks(p, home, nxt)):
+            out.append(f"{home}: ready to {'start building' if nxt == 'building' else 'be ' + nxt} (/chef:approve {home})")
     return out
 
 
@@ -1198,9 +1201,12 @@ def cmd_init(args):
     log_event(Product(root), "start", f"product folder created for {args.name}")
 
 
-def log_event(p, kind, text, **extra):
-    """Append one line to activity.jsonl, which feeds the live dashboard. Never fails a command."""
+def log_event(p, kind, text, home=None, **extra):
+    """Append one line to activity.jsonl, which feeds the live dashboard. Never fails a command.
+    `home` is stored as `milestone` (mvp) or `feature` (F-001), an item of its plan as `item` (S1, F-001.1)."""
     event = {"t": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "kind": kind, "text": text}
+    if home:
+        event[home_key(home).lower()] = home
     event.update({k: v for k, v in extra.items() if v not in (None, "")})
     try:
         with (p.root / "activity.jsonl").open("a", encoding="utf-8") as fh:
@@ -1211,18 +1217,18 @@ def log_event(p, kind, text, **extra):
 
 def cmd_log(args):
     p = Product(args.dir)
-    if args.item:
-        require_home(p, args.item)
-    if args.phase and not args.item:
+    if args.home:
+        require_home(p, args.home)
+    if args.phase and not args.home:
         raise SystemExit("--phase needs --feature F-001 or --milestone mvp")
     if (args.agent or args.role) and not args.phase:
         raise SystemExit("--agent and --role need --phase (the build step the agent works in)")
-    if args.phase and args.phase != "PLAN" and p.stage(args.item) == "building" and not all(ok for ok, _ in plan_checks(p, args.item)):
-        raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet; nothing runs after PLAN until "
-                         f"the owner says yes (/chef:approve {args.item})")
+    if args.phase and args.phase != "PLAN" and p.stage(args.home) == "building" and not all(ok for ok, _ in plan_checks(p, args.home)):
+        raise SystemExit(f"refused: the plan and crew of {args.home} are not approved yet; nothing runs after PLAN until "
+                         f"the owner says yes (/chef:approve {args.home})")
     if args.tokens is not None and (args.tokens < 0 or not args.agent):
         raise SystemExit("--tokens is what one agent used: a count of 0 or more, with --agent")
-    log_event(p, args.kind, args.text, item=args.item, phase=args.phase, slice=args.slice,
+    log_event(p, args.kind, args.text, home=args.home, phase=args.phase, item=args.item,
               round=args.round, tests=args.tests, command=args.command, agent=args.agent, role=args.role,
               model=args.model, status=args.status if args.agent else None, tokens=args.tokens)
     print("logged")
@@ -1251,23 +1257,23 @@ def cmd_adopt(args):
     p.meta["stages"]["mvp"] = "shipped"
     p.meta["adopted"] = {"date": today(), "reason": args.reason}
     p.save()
-    log_event(p, "stage", f"MVP adopted as shipped: {args.reason}", item="mvp")
+    log_event(p, "stage", f"MVP adopted as shipped: {args.reason}", home="mvp")
     print(f"mvp: {before} -> shipped (adopted)")
 
 
 def cmd_reopen(args):
     p = Product(args.dir)
-    check_item(p, args.item)
-    now = p.stage(args.item)
+    check_home(p, args.home)
+    now = p.stage(args.home)
     if now not in REOPEN:
-        raise SystemExit(f"{args.item} is {now}; only {', '.join(REOPEN)} can be reopened")
+        raise SystemExit(f"{args.home} is {now}; only {', '.join(REOPEN)} can be reopened")
     back = REOPEN[now]
-    p.meta["stages"][args.item] = back
-    p.meta.setdefault("reopened", []).append({"item": args.item, "from": now, "to": back, "date": today(),
+    p.meta["stages"][args.home] = back
+    p.meta.setdefault("reopened", []).append({"item": args.home, "from": now, "to": back, "date": today(),
                                                "reason": args.reason})
     p.save()
-    log_event(p, "stage", f"{args.item} reopened: {now} -> {back} ({args.reason})", item=args.item)
-    print(f"{args.item}: {now} -> {back}")
+    log_event(p, "stage", f"{args.home} reopened: {now} -> {back} ({args.reason})", home=args.home)
+    print(f"{args.home}: {now} -> {back}")
 
 
 # ------------------------------------------------------------------ detect and scan
@@ -1327,35 +1333,35 @@ def fill(template, **values):
     return text
 
 
-def require_home(p, item):
-    if item != "mvp" and not p.feature(item):
-        raise SystemExit(f"{item} not found")
+def require_home(p, home):
+    if home != "mvp" and not p.feature(home):
+        raise SystemExit(f"{home} not found")
 
 
 def cmd_add_question(args):
     """A new open question. Raised while its feature or the MVP is building, it was found during that build: blocking
     and on the checklist; --item also pauses that item of the plan."""
     p = Product(args.dir)
-    home, part = args.item, args.slice
+    home, part = args.home, args.item
     require_home(p, home)
     build = built_with(p, home)
     if part is not None:
-        check_item(p, build)
+        check_home(p, build)
         if p.stage(build) != "building":
             raise SystemExit(f"{build} is {p.stage(build)}, not building: leave out --item")
         part = part.strip()
-        planned = [x["id"] for x in plan_slices(p, build)]
+        planned = [x["id"] for x in plan_items(p, build)]
         if part not in planned:
             raise SystemExit(f"no item {part!r} in build/{build}/plan.md; items: {', '.join(planned) or 'none yet'}")
     found = f"build {part}" if part else "building" if p.stage(build) == "building" else None
     require_title(args.title, also="[]" if found else "")            # it also becomes a line of the checklist
     qid = p.next_id("Q")
-    body = fill("question.md", ID=qid, TITLE=args.title, KEY=home_key(home), ITEM=home,
+    body = fill("question.md", ID=qid, TITLE=args.title, KEY=home_key(home), TARGET=home,
                 BLOCKING="yes" if args.blocking or found else "no", DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
     path = p.root / "questions" / f"{qid}-{slug(args.title)}.md"
     if found:
         body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Found in | {found} |", 1)
-        checklist = map_path(p, build)
+        checklist = checklist_path(p, build)
         try:
             points = checklist.read_text(encoding="utf-8") if checklist.exists() else new_checklist(p, build)
             path.write_text(body, encoding="utf-8")
@@ -1364,7 +1370,7 @@ def cmd_add_question(args):
         except (OSError, UnicodeError) as exc:
             path.unlink(missing_ok=True)                             # never a question without its checklist point
             raise SystemExit(f"question not recorded: it must also go on {checklist}, and that failed ({exc})")
-        log_event(p, "question", f"{qid} found during {found}: {args.title}", item=build, slice=part)
+        log_event(p, "question", f"{qid} found during {found}: {args.title}", home=build, item=part)
     else:
         path.write_text(body, encoding="utf-8")
         log_event(p, "question", f"{qid} raised: {args.title}")
@@ -1432,7 +1438,7 @@ def cmd_add_feature(args):
     if args.label == "later":
         p.meta["stages"][fid] = "idea"
         p.save()
-    log_event(p, "feature", f"{fid} added ({args.label}): {args.title}", item=fid if args.label == "later" else "mvp")
+    log_event(p, "feature", f"{fid} added ({args.label}): {args.title}", home=fid if args.label == "later" else "mvp")
     print(fid)
 
 
@@ -1462,7 +1468,7 @@ def write_owned(path, text):
 
 
 def points_to(text, name):
-    """A glossary map links to this file, beside it."""
+    """GLOSSARY-MAP.md links to this file, beside it."""
     return re.search(r"\]\((?:\./)?" + re.escape(name) + r"[)#\s]", text) is not None
 
 
@@ -1485,9 +1491,9 @@ def put_term(text, term, definition, avoid):
     heads = [re.match(r"\ufeff?## +(.*\S)", r) for r in seen]
     at = next((i for i, m in enumerate(heads) if m and m.group(1).casefold() == term.casefold()), None)
     if at is None:
-        gap = "" if text.endswith("\n") else eol
-        gap += eol if rows[-1].strip() else ""
-        return text + gap + f"## {term}{eol}{eol}{definition}{eol}{eol}{avoid_row}"
+        space = "" if text.endswith("\n") else eol
+        space += eol if rows[-1].strip() else ""
+        return text + space + f"## {term}{eol}{eol}{definition}{eol}{eol}{avoid_row}"
     end = next((i for i in range(at + 1, len(rows)) if re.match(r"##?\s", seen[i])), len(rows))
     body, seen = rows[at + 1:end], seen[at + 1:end]
     if not rows[end - 1].endswith("\n"):                            # the file's last line
@@ -1508,7 +1514,7 @@ def put_term(text, term, definition, avoid):
 
 
 def cmd_add_term(args):
-    """Write a term the owner agreed in the product's glossary, and point the glossary map to it."""
+    """Write a term the owner agreed in the product's glossary, and point GLOSSARY-MAP.md to it."""
     p = Product(args.dir)
     for what, value in (("term", args.term), ("definition", args.definition), ("list of avoided words", args.avoid or "-")):
         if not value.strip() or value.splitlines() != [value]:
@@ -1521,37 +1527,37 @@ def cmd_add_term(args):
                          "quote, table, HTML or code block")
     avoid = None if args.avoid is None else [w.strip() for w in args.avoid.split(",") if w.strip()]
     root, name = p.root.resolve().parent, " ".join(str(p.meta["name"]).split())
-    map_path = root / "GLOSSARY-MAP.md"
-    map_text = read_owned(map_path)
-    path = root / ("CHEF-GLOSSARY.md" if points_to(map_text, "CHEF-GLOSSARY.md") else "PRODUCT-GLOSSARY.md")
+    index_path = root / "GLOSSARY-MAP.md"
+    index_text = read_owned(index_path)
+    path = root / ("CHEF-GLOSSARY.md" if points_to(index_text, "CHEF-GLOSSARY.md") else "PRODUCT-GLOSSARY.md")
     text = read_owned(path)
     new = put_term(text if text.strip() else f"# {name}: glossary\n", term, definition, avoid)
     if new != text:
         write_owned(path, new)
         log_event(p, "discovery", f"glossary: {term}")
-    if not points_to(map_text, path.name):
-        eol = "\r\n" if "\r\n" in map_text else "\n"
-        rows = map_text.splitlines() or ["# Glossary map"]
-        gap = "" if map_text.endswith("\n") or not map_text else eol
-        gap += "" if rows[-1].startswith("- ") or not rows[-1].strip() else eol
+    if not points_to(index_text, path.name):
+        eol = "\r\n" if "\r\n" in index_text else "\n"
+        rows = index_text.splitlines() or ["# Glossaries"]
+        space = "" if index_text.endswith("\n") or not index_text else eol
+        space += "" if rows[-1].startswith("- ") or not rows[-1].strip() else eol
         line = f"- [{name}](./{path.name}): the product's own words{eol}"
         try:
-            write_owned(map_path, (map_text or rows[0] + eol) + gap + line)
+            write_owned(index_path, (index_text or rows[0] + eol) + space + line)
         except SystemExit as exc:
-            raise SystemExit(f"the term is in {path}, but the map does not point to it yet: {exc}\nfix that, then run it again")
+            raise SystemExit(f"the term is in {path}, but GLOSSARY-MAP.md does not point to it yet: {exc}\nfix that, then run it again")
     print(f"written in {path}" if new != text else f"already in {path}")
 
 
 def cmd_drop(args):
     """Park a later feature for good. The file stays, so its id is never reused."""
     p = Product(args.dir)
-    check_item(p, args.id)
+    check_home(p, args.id)
     if p.stage(args.id) not in ("idea", "exploring"):
         raise SystemExit(f"{args.id} is {p.stage(args.id)}; only an idea or a feature being explored can be dropped")
     del p.meta["stages"][args.id]
     p.meta.setdefault("dropped", {})[args.id] = f"{today()}: {args.reason}"
     p.save()
-    log_event(p, "feature", f"{args.id} dropped: {args.reason}", item=args.id)
+    log_event(p, "feature", f"{args.id} dropped: {args.reason}", home=args.id)
     print(f"dropped {args.id}")
 
 
@@ -1579,7 +1585,7 @@ def problems(p, separation=True):
     errs = []
     qs, ds, fs = p.items("Q"), p.items("D"), p.items("F")
     known = {i["id"] for i in qs + ds + fs}
-    items = {"mvp"} | {f["id"] for f in fs}
+    homes = {"mvp"} | {f["id"] for f in fs}
     accepted = {d["id"] for d in ds if d.get("Status") == "accepted"}
     for q in qs:
         where = q["path"].name
@@ -1590,7 +1596,7 @@ def problems(p, separation=True):
             errs.append(f"{where}: status {q.get('Status')!r} not in {Q_STATUSES}")
         if ("Milestone" in q) == ("Feature" in q):
             errs.append(f"{where}: needs a Milestone or a Feature field, and only one")
-        elif home_of(q) not in items or ("Milestone" in q) != (home_of(q) == "mvp"):
+        elif home_of(q) not in homes or ("Milestone" in q) != (home_of(q) == "mvp"):
             errs.append(f"{where}: {'Milestone' if 'Milestone' in q else 'Feature'} {home_of(q)!r} is not the MVP or a feature")
         if q.get("Status") == "decided" and not (set(ids(q.get("Answered by"))) & accepted):
             errs.append(f"{where}: decided, but no accepted decision answers it")
@@ -1621,8 +1627,8 @@ def problems(p, separation=True):
         except (OSError, UnicodeError):
             errs.append(f"build/{path.parent.name}/plan.md: cannot be read: it is a folder, locked or not a text file")
     for path in sorted((p.root / "checklists").glob("*.md")):
-        if path.stem != "README" and path.stem not in items:
-            errs.append(f"checklists/{path.name}: no item called {path.stem}")
+        if path.stem != "README" and path.stem not in homes:
+            errs.append(f"checklists/{path.name}: no MVP or feature called {path.stem}")
         elif path.stem != "README":
             try:
                 text = path.read_text(encoding="utf-8")
@@ -1632,15 +1638,15 @@ def problems(p, separation=True):
             for ref in ids(text):
                 if ref not in known:
                     errs.append(f"checklists/{path.name}: refers to unknown {ref}")
-    for item in qs + ds + fs:
-        for ref in ids(item["text"]):
+    for record in qs + ds + fs:
+        for ref in ids(record["text"]):
             if ref not in known:
-                errs.append(f"{item['path'].name}: refers to unknown {ref}")
-    for item, stage in p.meta["stages"].items():
+                errs.append(f"{record['path'].name}: refers to unknown {ref}")
+    for home, stage in p.meta["stages"].items():
         if stage not in STAGES:
-            errs.append(f"product.json: {item} has stage {stage!r}, expected one of {STAGES}")
-        if item != "mvp" and item not in {f["id"] for f in fs}:
-            errs.append(f"product.json: stage for unknown item {item}")
+            errs.append(f"product.json: {home} has stage {stage!r}, expected one of {STAGES}")
+        if home != "mvp" and home not in {f["id"] for f in fs}:
+            errs.append(f"product.json: stage for unknown feature {home}")
     if "mvp" not in p.meta["stages"]:
         errs.append("product.json: no stage for mvp")
     for name in ("vision.md", "mvp.md"):
@@ -1721,8 +1727,8 @@ def rename_heading(text, old, new, where):
     return pattern.sub(f"## {new}", text, count=1)
 
 
-def old_topics(p):
-    """The rows of topics.md; a row that cannot be read stops the move, so no topic is lost."""
+def old_rows(p):
+    """The rows of topics.md; a row that cannot be read stops the move, so nothing is lost."""
     rows = []
     for line in p.read("topics.md").splitlines():
         if not line.startswith("|") or re.match(r"^\|[\s|:-]*$", line):
@@ -1731,25 +1737,25 @@ def old_topics(p):
         if cells[0] == "id":
             continue
         if len(cells) != 5 or not cells[0]:
-            raise SystemExit(f"topics.md: cannot read the row {line!r}: fix it by hand (id, topic, label, status, scope), "
+            raise SystemExit(f"topics.md: cannot read the row {line!r}: fix it by hand (id, name, label, status, scope), "
                              "then run move-over again")
         rows.append(dict(zip(("id", "name", "label", "status", "scope"), cells)))
     return rows
 
 
-def topic_point(p, topic):
-    """One line of the MVP's checklist for a topic: settled with its decisions when it was covered, else open;
-    an open later topic is marked to sort."""
-    mine = [q for q in p.items("Q") if q.get("Topic") == topic["id"]]
+def row_point(p, row):
+    """One line of the MVP's checklist for a row of topics.md: settled with its decisions when it was covered, else open;
+    an open one labelled later is marked to sort."""
+    mine = [q for q in p.items("Q") if q.get("Topic") == row["id"]]
     accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
-    covered = topic["status"] == "covered"
+    covered = row["status"] == "covered"
     if covered:
         refs = {r for q in mine for r in ids(q.get("Answered by")) if r in accepted}
     else:
         refs = {q["id"] for q in mine if q.get("Status") in ("open", "discussing")}
-    scope = "" if topic["scope"] in ("", "-") else f": {topic['scope']}"
-    return (f"- [{'x' if covered else ' '}] {topic['name']}{scope}" + (f" ({', '.join(sorted(refs))})" if refs else "")
-            + (f" {TO_SORT}" if topic["label"] == "later" and not covered else ""))
+    scope = "" if row["scope"] in ("", "-") else f": {row['scope']}"
+    return (f"- [{'x' if covered else ' '}] {row['name']}{scope}" + (f" ({', '.join(sorted(refs))})" if refs else "")
+            + (f" {TO_SORT}" if row["label"] == "later" and not covered else ""))
 
 
 def move_over_plan(p):
@@ -1763,32 +1769,33 @@ def move_over_plan(p):
         lines += [f"product.json: {i} {s} -> {stages[i]}" for i, s in p.meta["stages"].items() if s != stages[i]]
         files[p.root / "product.json"] = json.dumps({**p.meta, "stages": stages}, indent=2) + "\n"
 
-    maps, checklists = p.root / "maps", p.root / "checklists"
+    old_folder, checklists = p.root / "maps", p.root / "checklists"
     if not (checklists / "README.md").exists():
         files[checklists / "README.md"] = fill("product/checklists/README.md")
         lines.append("checklists/README.md: added")
-    for path in sorted(x for x in maps.rglob("*") if x.is_file()):
+    for path in sorted(x for x in old_folder.rglob("*") if x.is_file()):
         files[path] = None
-        if path == maps / "README.md":
+        if path == old_folder / "README.md":
             lines.append("maps/README.md: deleted, checklists/README.md replaces it")
             continue
-        new = checklists / path.relative_to(maps)
+        new = checklists / path.relative_to(old_folder)
         if new.exists():
             raise SystemExit(f"{rel(path)} and {rel(new)} both exist: merge them by hand, then run move-over again")
-        files[new], came_from[new] = path.read_bytes(), path
+        files[new], came_from[new], retitled = path.read_bytes(), path, 0
         if path.suffix == ".md":
             text = path.read_text(encoding="utf-8")
-            item = fields(text).get("Item")
-            files[new] = text if item is None else swap_row(text, "Item", old_home(item or path.stem) + "\n", rel(path))
-        lines.append(f"{rel(path)} -> {rel(new)}")
-    if maps.exists():
+            home = fields(text).get("Item")
+            text = text if home is None else swap_row(text, "Item", old_home(home or path.stem) + "\n", rel(path))
+            files[new], retitled = re.subn(r"\A(\ufeff?\s*)# Map:", r"\1# Checklist:", text)     # a title of the owner's own stays
+        lines.append(f"{rel(path)} -> {rel(new)}" + (", titled Checklist" if retitled else ""))
+    if old_folder.exists():
         lines.append("maps/: removed")
 
     if (p.root / "topics.md").exists():
-        points = [topic_point(p, t) for t in old_topics(p)]
+        points = [row_point(p, t) for t in old_rows(p)]
         target = checklists / "mvp.md"
         if points:
-            text = files.get(target) or p.read("checklists/mvp.md") or fill("map.md", ITEM="mvp", NAME="the MVP", KEY="Milestone")
+            text = files.get(target) or p.read("checklists/mvp.md") or fill("checklist.md", TARGET="mvp", NAME="the MVP", KEY="Milestone")
             files[target] = text.rstrip("\n") + ("\n" if re.match(r"\s*- \[", text.rstrip("\n").rsplit("\n", 1)[-1]) else "\n\n") \
                 + "\n".join(points) + "\n"
         files[p.root / "topics.md"] = None
@@ -1803,7 +1810,7 @@ def move_over_plan(p):
         if not ("Milestone" in q or "Feature" in q):
             new = old_home(q.get("Item") if q.get("Item") in features else "mvp") + "\n"
             if "Milestone" in new and q.get("Item") != "mvp" and q.get("Status") in ("open", "discussing"):
-                new += f"| Moved from | topic {q.get('Topic') or '-'} |\n"     # next proposes to sort these
+                new += "| Moved from | topics.md: " + (q.get("Topic") or "-") + " |\n"     # next proposes to sort these
         text = swap_row(q["text"], old[0], new, rel(q["path"]))
         files[q["path"]] = swap_row(text, old[1], "", rel(q["path"])) if old[1:] else text
         was = ", ".join(f"{k}: {q[k]}" for k in old)
@@ -1902,6 +1909,10 @@ def apply_move_over(p, files):
 def require_way_back(p, files):
     """Stop, before anything is written, on a file git could not bring back or would leave out of the commit."""
     rel = lambda path: path.relative_to(p.root).as_posix()
+    root = p.root.resolve()
+    if not any((d / ".git").exists() for d in (root, *root.parents)):
+        raise SystemExit("refused: the product is not in a git repository. The move needs one, so that it can be undone; "
+                         "nothing was changed")
     if git(p.root, "status", "--porcelain", "--untracked-files=normal", must=True):
         raise SystemExit("refused: the git tree has uncommitted changes; commit them first, so the move is one commit of its own")
     tracked = set(git(p.root, "ls-files", "-z", must=True).split("\0"))
@@ -2170,25 +2181,44 @@ def events(p, n=40):
         except ValueError:
             continue
         if isinstance(e, dict) and isinstance(e.get("text"), str):
-            out.append(e)
+            out.append(todays_keys(e))
     return out
 
 
-def closer(item, target, text):
+def todays_keys(e):
+    """An activity line with today's keys. An earlier Chef stored the MVP or the feature as `item`, and the item of the
+    plan under another key: such a line is read here and never rewritten."""
+    home = e.get("item")
+    if "slice" not in e and not re.fullmatch(r"mvp|F-\d{3}", str(home)):
+        return e
+    out = {k: v for k, v in e.items() if k not in ("item", "slice")}
+    if home:
+        out[home_key(home).lower()] = home
+    if e.get("slice"):
+        out["item"] = e["slice"]
+    return out
+
+
+def event_home(e):
+    """What an activity line belongs to: `mvp`, a feature id, or None."""
+    return e.get("feature") or e.get("milestone")
+
+
+def closer(home, target, text):
     """The command that closes an open check."""
     if text.startswith("design system"):
         return "/chef:design system"
     if text.startswith("the MVP is shipped"):
         return "/chef:build mvp"
     if text.startswith("plan and crew approved"):
-        return f"/chef:approve {item}"
-    if item == "mvp" and target == "exploring":
+        return f"/chef:approve {home}"
+    if home == "mvp" and target == "exploring":
         return "/chef:vision"
-    if target == "settled" and text.startswith(("every item of", f"{item} has", f"{item} says")):
-        return f"/chef:shape {item}"
+    if target == "settled" and text.startswith(("mvp.md filled in", "every item of", f"{home} has", f"{home} says")):
+        return f"/chef:shape {home}"
     if target in ("shaping", "settled") or text.startswith("no question found during build"):
-        return f"/chef:explore {item}"
-    return {"designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
+        return f"/chef:explore {home}"
+    return {"designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {home}"
 
 
 DASH = KIT / "scripts" / "dashboard"
@@ -2218,8 +2248,8 @@ def bullets(text):
     return [re.sub(r"\*\*|`", "", x) for x in out if x and x != "-" and "..." not in x and not x.upper().startswith("TODO")]
 
 
-def item_state(p, i, feats, adopted):
-    """One board item: what it is, its stage, and what is left before the next stage."""
+def home_state(p, i, feats, adopted):
+    """The MVP or a feature on the board: what it is, its stage, and what is left before the next stage."""
     stage = p.stage(i)
     nxt = next_stage(p, i)
     checks = [{"ok": ok, "text": plain(t), "command": "" if ok else closer(i, nxt, t)} for ok, t in (move_checks(p, i, nxt) if nxt else [])]
@@ -2244,50 +2274,50 @@ def item_state(p, i, feats, adopted):
 
 
 PIECE_ID = re.compile(r"(F-\d{3}\.\d+)[^\W\d]\w*")    # any letters, so that a wrong one (F-001.1A) is seen and reported
-SLICE_ID = re.compile(r"^(F-\d{3}\.\d+[^\W\d]\w*|[A-Za-z]{0,3}-?\d+(?:\.\d+)*)\b[\s:.)|*`\-\u2013\u2014]*(.*)$")
+ITEM_ID = re.compile(r"^(F-\d{3}\.\d+[^\W\d]\w*|[A-Za-z]{0,3}-?\d+(?:\.\d+)*)\b[\s:.)|*`\-\u2013\u2014]*(.*)$")
 
 
-def plan_lines(p, item):
-    """The slices of build/<item>/plan.md, in order: [(id, title, its whole line)]. One per top-level list item,
+def plan_lines(p, home):
+    """The items of build/<mvp | F-NNN>/plan.md, in order: [(id, title, its whole line)]. One per top-level list item,
     ### heading or table row; the id is its leading code (S1, S0.3, F-001.1a, 2) or else its position."""
-    path = plan_path(p, item)
+    path = plan_path(p, home)
     out = []
     for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Items").splitlines():
         if not re.match(r"^(?:[-*+]|\d+[.)]|#{3,}|\|)\s", line) or re.match(r"^\|[\s|:-]*$", line):
             continue
         text = re.sub(r"[*`_]", "", re.sub(r"^(?:[-*+]|\d+[.)]|#{3,}|\|)\s*", "", line)).strip(" |")
-        if not text or text.lower().startswith(("slice |", "item |", "id |", "todo")):
+        if not text or text.lower().startswith(("slice" + " |", "item |", "id |", "todo")):      # a table's heading row, or a TODO
             continue
-        m = SLICE_ID.match(text)
+        m = ITEM_ID.match(text)
         sid, rest = (m.group(1), m.group(2)) if m and m.group(2) else (str(len(out) + 1), text)
         rest = re.split(r"\s+[\u2013\u2014]\s+|\s+-\s+|\s*\|\s*|:\s", rest.strip(), maxsplit=1)[0].strip()
         out.append((sid, rest[:90] or sid, text))
     return out
 
 
-def plan_slices(p, item):
-    return [{"id": sid, "title": name} for sid, name, _ in plan_lines(p, item)]
+def plan_items(p, home):
+    return [{"id": sid, "title": name} for sid, name, _ in plan_lines(p, home)]
 
 
-def slice_index(e, slices):
-    """Which slice of the plan an event names (by id, or as n/m), or -1."""
-    v = str(e.get("slice", ""))
+def item_index(e, items):
+    """Which item of the plan an event names (by id, or as n/m), or -1."""
+    v = str(e.get("item", ""))
     m = re.match(r"^(\d+)\s*/\s*\d+$", v)
     if m:
         return int(m.group(1)) - 1
-    return next((k for k, x in enumerate(slices) if v and x["id"].lower() == v.lower()), -1)
+    return next((k for k, x in enumerate(items) if v and x["id"].lower() == v.lower()), -1)
 
 
-def build_state(p, item, acts):
-    """The build of one item: its plan and crew, the six steps, progress, and every role with its agent."""
-    mine = [e for e in acts if e.get("item") == item and e.get("phase") in PHASES]
-    out = {"item": item, "title": "MVP" if item == "mvp" else f"{item} {p.feature(item)['title']}", "started": bool(mine)}
-    slices = [{**x, "state": "next"} for x in plan_slices(p, item)]
-    out["slices"] = slices
-    checks = plan_checks(p, item)
-    out["plan"] = {"approved": all(ok for ok, _ in checks), "waits": plan_waits(p, item),
-                   "checks": [{"ok": ok, "text": t, "command": "" if ok else closer(item, "shipped", t)}
-                              for ok, t in checks + split_checks(p, item)]}
+def build_state(p, home, acts):
+    """The build of the MVP or a feature: its plan and crew, the six steps, progress, and every role with its agent."""
+    mine = [e for e in acts if event_home(e) == home and e.get("phase") in PHASES]
+    out = {"home": home, "title": "MVP" if home == "mvp" else f"{home} {p.feature(home)['title']}", "started": bool(mine)}
+    items = [{**x, "state": "next"} for x in plan_items(p, home)]
+    out["items"] = items
+    checks = plan_checks(p, home)
+    out["plan"] = {"approved": all(ok for ok, _ in checks), "waits": plan_waits(p, home),
+                   "checks": [{"ok": ok, "text": t, "command": "" if ok else closer(home, "shipped", t)}
+                              for ok, t in checks + split_checks(p, home)]}
     cur = mine[0] if mine else None
     if cur:
         at = PHASES.index(cur["phase"])
@@ -2297,27 +2327,27 @@ def build_state(p, item, acts):
         out["steps"] = [{"key": ph, "name": PHASE_WORDS[ph], "info": PHASE_INFO[ph][0], "who": PHASE_INFO[ph][1],
                          "state": "done" if i < at else "now" if i == at else "next", "start": start.get(ph, "")}
                         for i, ph in enumerate(PHASES)]
-        logged = next((str(e["slice"]) for e in mine if e.get("slice")), "")   # the newest slice an agent named
+        logged = next((str(e["item"]) for e in mine if e.get("item")), "")   # the newest item an agent named
         m = re.match(r"^(\d+)\s*/\s*(\d+)$", logged)
-        out["slice"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
-        if slices:
-            at = next((k for k, x in enumerate(slices) if x["id"].lower() == logged.lower()),
-                      out["slice"][0] - 1 if out["slice"] else -1)
+        out["place"] = [int(m.group(1)), int(m.group(2))] if m and 0 < int(m.group(2)) <= 40 else None
+        if items:
+            at = next((k for k, x in enumerate(items) if x["id"].lower() == logged.lower()),
+                      out["place"][0] - 1 if out["place"] else -1)
             if cur["phase"] == "DONE":
-                at = len(slices)
-            for k, x in enumerate(slices):
+                at = len(items)
+            for k, x in enumerate(items):
                 x["state"] = "done" if k < at else "now" if k == at else "next"
-            if 0 <= at < len(slices):
-                out["slice"] = [at + 1, len(slices)]
-            for k, x in enumerate(slices):                  # each slice's own step and time, from its events
-                ev = [e for e in mine if slice_index(e, slices) == k]
+            if 0 <= at < len(items):
+                out["place"] = [at + 1, len(items)]
+            for k, x in enumerate(items):                  # each item's own step and time, from its events
+                ev = [e for e in mine if item_index(e, items) == k]
                 x.update(phase=PHASE_WORDS[ev[0]["phase"]] if ev else "", start=ev[-1].get("t", "") if ev else "",
                          end=ev[0].get("t", "") if ev else "")
         out["round"], out["tests"] = cur.get("round"), cur.get("tests")
-    fixed = {}                                      # a failure -> the later event in the same slice that moved past it
+    fixed = {}                                      # a failure -> the later event in the same item that moved past it
     for n, e in enumerate(mine):
         if e.get("status") == "failed":
-            after = [x for x in mine[:n] if x.get("slice", "") == e.get("slice", "") and x.get("status") != "failed"]
+            after = [x for x in mine[:n] if x.get("item", "") == e.get("item", "") and x.get("status") != "failed"]
             if after:
                 fixed[id(e)] = after[-1]
     out["problems"] = [{"text": e["text"], "agent": e.get("agent", ""), "t": e.get("t", ""),
@@ -2329,9 +2359,9 @@ def build_state(p, item, acts):
             latest[e["agent"]] = e
     reviewer = stack_reviewer(p)
     planned = {}                                    # role -> its rows in the plan's crew
-    for r in plan_crew(p, item):
+    for r in plan_crew(p, home):
         planned.setdefault(r["role"], []).append(r)
-    crew = crew_of(p, item)
+    crew = crew_of(p, home)
     by_role = {}
     for e in latest.values():
         by_role.setdefault(role_of(e, crew), []).append(e)
@@ -2344,8 +2374,8 @@ def build_state(p, item, acts):
         return {"role": role, "does": does, "agent": agent, "model": (e or {}).get("model") or model, "state": state,
                 "doing": e["text"] if e and state == "working" else "", "t": e["t"] if e and state == "working" else "",
                 "last": e["text"] if e else "", "since": since, "at": (e or {}).get("t", ""),
-                # for the live map: where the agent's latest event was, and how it ended
-                "phase": (e or {}).get("phase", ""), "slice": str((e or {}).get("slice", "")),
+                # for the live view of the crew: where the agent's latest event was, and how it ended
+                "phase": (e or {}).get("phase", ""), "item": str((e or {}).get("item", "")),
                 "end": e["t"] if e and e.get("status") in ("done", "failed") else "",
                 "tokens": (e or {}).get("tokens") or 0}
 
@@ -2353,7 +2383,7 @@ def build_state(p, item, acts):
         return "" if v in ("", "-") else v
 
     team = []
-    roles = crew_roles(p, item) + [r for r in planned if r not in ROLES]
+    roles = crew_roles(p, home) + [r for r in planned if r not in ROLES]
     for role in roles:
         default, does = ROLES.get(role, ("", "called in by the planner"))
         rows = planned.get(role) or [{"agent": reviewer if role == "Language reviewer" and reviewer else default, "model": ""}]
@@ -2368,7 +2398,7 @@ def build_state(p, item, acts):
             team += [member(role, "called in when needed", e["agent"], e) for e in agents]
     out["team"] = team
     out["trail"] = [{k: e.get(k, "") for k in ("t", "phase", "agent", "status", "text")} for e in mine[:60]]
-    t = token_totals([e for e in events(p, 100000) if e.get("item") == item], crew)     # the whole log, not the last page
+    t = token_totals([e for e in events(p, 100000) if event_home(e) == home], crew)     # the whole log, not the last page
     out["tokens"] = {"total": t["total"], "roles": sorted(t["role"].items(), key=lambda kv: -kv[1])[:6]}
     return out
 
@@ -2387,7 +2417,7 @@ def dashboard_state(p, served=False):
     accepted = [d for d in ds if d.get("Status") == "accepted"]
     waiting = waiting_on_owner(p)
     acts = events(p, 400)
-    items = p.open_items()
+    homes = p.open_homes()
     adopted = p.meta.get("adopted")
 
     def todo(text):
@@ -2407,36 +2437,37 @@ def dashboard_state(p, served=False):
     inbox = [{"kind": "decision", "key": d["id"], "command": settle_command(p, d), **decision(d),
               "questions": [question(q) for q in qs if q["id"] in ids(d.get("Answers"))]}
              for d in ds if d.get("Status") == "proposed"]
-    for i in items:
-        for q in open_gaps(p, i):
-            inbox.append({"kind": "gap", "key": q["id"], "item": i, "command": f"/chef:explore {i}",
+    for i in homes:
+        for q in open_in_build(p, i):
+            inbox.append({"kind": "question", "key": q["id"], "home": i, "command": f"/chef:explore {i}",
                           "found": q.get("Found in", ""), **question(q)})
         if p.stage(i) == "building":
-            titles = {x["id"]: x["title"] for x in plan_slices(p, i)}
-            inbox += [{"kind": "stuck", "key": f"stuck-{i}-{x['slice']}", "item": i, "command": f"/chef:build {i}",
-                       "slice": x["slice"], "title": titles.get(x["slice"], x["slice"]), "text": x["text"], "agent": x["agent"]}
-                      for x in stuck_slices(p, i)]
+            titles = {x["id"]: x["title"] for x in plan_items(p, i)}
+            inbox += [{"kind": "stuck", "key": f"stuck-{i}-{x['item']}", "home": i, "command": f"/chef:build {i}",
+                       "item": x["item"], "title": titles.get(x["item"], x["item"]), "text": x["text"], "agent": x["agent"]}
+                      for x in stuck_items(p, i)]
         if p.stage(i) == "building" and plan_waits(p, i):
             plan = plan_path(p, i).read_text(encoding="utf-8")
-            inbox.append({"kind": "plan", "key": "plan-" + i, "item": i, "command": f"/chef:approve {i}",
-                          "slices": plan_slices(p, i), "risks": bullets(section(plan, "Risks")) or
+            inbox.append({"kind": "plan", "key": "plan-" + i, "home": i, "command": f"/chef:approve {i}",
+                          "items": plan_items(p, i), "risks": bullets(section(plan, "Risks")) or
                           [x for x in [first_para(section(plan, "Risks"))] if x and not x.upper().startswith("TODO")],
                           "crew": plan_crew(p, i)})
         nxt = next_stage(p, i)
         if nxt and not starter(p, i) and all(ok for ok, _ in move_checks(p, i, nxt)):
-            inbox.append({"kind": "ready", "key": "ready-" + i, "item": i, "command": f"/chef:approve {i}",
+            inbox.append({"kind": "ready", "key": "ready-" + i, "home": i, "command": f"/chef:approve {i}",
                           "from": STAGE_WORDS[p.stage(i)][0], "to": STAGE_WORDS[nxt][0]})
 
     questions = []
-    for home, name in [("mvp", "MVP")] + [(f["id"], f["title"]) for f in feats]:
-        mine = sorted((q for q in open_qs if home_of(q) == home), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
+    names = {"mvp": "MVP", **{f["id"]: f["title"] for f in feats}, "": "No milestone or feature"}     # the last: `check` says what to fix
+    for home, name in names.items():
+        mine = sorted((q for q in open_qs if (home_of(q) if home_of(q) in names else "") == home), key=lambda q: (q.get("Blocking") != "yes", q["id"]))
         if mine:
             questions.append({"home": home, "title": name, "items": [question(q) for q in mine]})
-    moved = {}                                      # when each item last changed stage
+    moved = {}                                      # when the MVP and each feature last changed stage
     for e in acts:
-        if e.get("kind") == "stage" and e.get("item") and e["item"] not in moved:
-            moved[e["item"]] = e.get("t", "")
-    states = {i: item_state(p, i, feats, adopted) for i in items}
+        if e.get("kind") == "stage" and event_home(e) and event_home(e) not in moved:
+            moved[event_home(e)] = e.get("t", "")
+    states = {i: home_state(p, i, feats, adopted) for i in homes}
     for i, st in states.items():
         st["moved"] = moved.get(i, "")
     vision = p.read("vision.md")
@@ -2445,7 +2476,7 @@ def dashboard_state(p, served=False):
             "inbox": inbox,
             "vision": "" if promise.upper().startswith("TODO") else promise,
             "titles": {x["id"]: x["title"] for x in qs + ds + feats},
-            "summary": {"shipped": sum(p.stage(i) == "shipped" for i in items), "items": len(items),
+            "summary": {"shipped": sum(p.stage(i) == "shipped" for i in homes), "items": len(homes),
                         "open": len(open_qs), "blocking": sum(q.get("Blocking") == "yes" for q in open_qs),
                         "decided": len(accepted)},
             "problems": problems(p, separation=False),
@@ -2453,11 +2484,11 @@ def dashboard_state(p, served=False):
             "waiting": waiting,
             "todo": [todo(w) for w in waiting],
             "activity": acts[:150],
-            "builds": [build_state(p, i, acts) for i in items if p.stage(i) == "building"],
+            "builds": [build_state(p, i, acts) for i in homes if p.stage(i) == "building"],
             "focus": focus(p) or "mvp",
             "items": states,
             "board": [{"stage": s, "label": STAGE_WORDS[s][0], "hint": STAGE_WORDS[s][1],
-                       "items": [i for i in items if p.stage(i) == s]} for s in STAGES],
+                       "items": [i for i in homes if p.stage(i) == s]} for s in STAGES],
             "dropped": len(p.meta.get("dropped", {})),
             "proposed": [decision(d) for d in ds if d.get("Status") == "proposed"],
             "accepted": [decision(d) for d in reversed(accepted[-12:])],
@@ -2600,13 +2631,13 @@ def feature_id(value):
 
 
 def add_target(s):
-    s.add_argument("item", metavar="milestone|feature", help="mvp, the only milestone, or a feature id, e.g. F-001")
+    s.add_argument("home", metavar="milestone|feature", help="mvp, the only milestone, or a feature id, e.g. F-001")
 
 
 def add_home(s, required=False):
     home = s.add_mutually_exclusive_group(required=required)
-    home.add_argument("--milestone", dest="item", choices=["mvp"])
-    home.add_argument("--feature", dest="item", type=feature_id, help="a feature id, e.g. F-001")
+    home.add_argument("--milestone", dest="home", choices=["mvp"])
+    home.add_argument("--feature", dest="home", metavar="F-NNN", type=feature_id, help="a feature id, e.g. F-001")
 
 
 def main(argv=None):
@@ -2629,7 +2660,7 @@ def main(argv=None):
     s.add_argument("--kind", default="note", help="note, build, test, review, design, discovery, ...")
     add_home(s)
     s.add_argument("--phase", choices=PHASES)
-    s.add_argument("--item", dest="slice", metavar="ITEM", help="the item of the build plan, e.g. S2 or 2/5")
+    s.add_argument("--item", metavar="ITEM", help="the item of the build plan, e.g. S2 or 2/5")
     s.add_argument("--round", type=int, choices=[1, 2, 3])
     s.add_argument("--tests", help="e.g. 12/14")
     s.add_argument("--command", help="the /chef command running")
@@ -2641,7 +2672,7 @@ def main(argv=None):
     s = sub.add_parser("add-question")
     s.add_argument("--title", required=True)
     add_home(s, required=True)
-    s.add_argument("--item", dest="slice", metavar="ITEM",
+    s.add_argument("--item", metavar="ITEM",
                    help="found while building this item of the plan, e.g. S2: the question is blocking and pauses it")
     s.add_argument("--blocking", action="store_true")
     s.add_argument("--context")
@@ -2661,7 +2692,7 @@ def main(argv=None):
     s.add_argument("--label", choices=LABELS, required=True)
     s.add_argument("--goal")
     s.add_argument("--size", choices=SIZES, default="complex",
-                   help="small: no new screen, data change or outside service, one slice (no checklist)")
+                   help="small: no new screen, data change or outside service, one item (no checklist)")
     s = sub.add_parser("add-term")
     s.add_argument("term")
     s.add_argument("definition")
@@ -2676,7 +2707,7 @@ def main(argv=None):
     s.add_argument("to", nargs="?", choices=STAGES)
     s = sub.add_parser("task")
     add_target(s)
-    s.add_argument("--item", dest="slice", metavar="ITEM", help="the item's id from the plan, e.g. S1")
+    s.add_argument("--item", metavar="ITEM", help="the item's id from the plan, e.g. S1")
     s.add_argument("--role", required=True, help="a role of the crew, e.g. Tester, Builder, QA, Security reviewer")
     s.add_argument("--agent", help="which agent, when the crew has more than one for the role")
     s.add_argument("--phase", choices=PHASES, help="the build step (default: the role's own, a tester's is TESTS)")
@@ -2692,7 +2723,7 @@ def main(argv=None):
     s.add_argument("--about", choices=list(LESSON_SECTIONS), default="product", help="chef: a proposal for Chef itself")
     s = sub.add_parser("guard")
     add_target(s)
-    s.add_argument("--item", dest="slice", metavar="ITEM", required=True, help="the item's id from the plan, e.g. S1")
+    s.add_argument("--item", metavar="ITEM", required=True, help="the item's id from the plan, e.g. S1")
     s = sub.add_parser("plan")
     add_target(s)
     s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
@@ -2710,8 +2741,8 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
-    if re.fullmatch(r"mvp|F-\d{3}", getattr(args, "slice", None) or ""):
-        raise SystemExit(f"--item is an item of the build plan, not {args.slice}: use --feature F-NNN for a feature, "
+    if re.fullmatch(r"mvp|F-\d{3}", getattr(args, "item", None) or ""):
+        raise SystemExit(f"--item is an item of the build plan, not {args.item}: use --feature F-NNN for a feature, "
                          "--milestone mvp for the MVP")
     # /chef:start runs detect, then move-over; everything else waits until the folder is moved
     if args.cmd not in ("detect", "move-over") and (Path(args.dir) / "product.json").exists() and old_layout(Product(args.dir)):

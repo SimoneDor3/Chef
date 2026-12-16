@@ -44,7 +44,7 @@
          "why": "keeps large tool output out of the context window"},
         {"name": "codegraph", "kind": "tool", "detect": "codegraph", "source": "colbymchenry/codegraph", "licence": "MIT", "status": "trial",
          "install": ["npm i -g @colbymchenry/codegraph", "codegraph install"],
-         "why": "a code map agents query instead of reading files; worth it from a few hundred files. Set CODEGRAPH_TELEMETRY=0"}
+         "why": "an index of the code that agents query instead of reading files; worth it from a few hundred files. Set CODEGRAPH_TELEMETRY=0"}
       ]
     },
     {
