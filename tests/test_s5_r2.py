@@ -129,6 +129,54 @@ class R2(Base):
         self.assertIn("NEW.", t)
         self.assertNotIn("OLD.", t)
 
+    # Round 2 edges.
+    def test_ac_014_definition_starting_with_block_mark_refused_nothing_written(self):
+        marks = ["- item", "* item", "+ item", "1. item", "1) item", "> quote", "| a | b |",
+                 "```", "```py", "~~~", "  - item", "  > q", "# head", "***"]
+        for d in marks:
+            with self.subTest(definition=d):
+                before = self.snapshot()
+                self.refused("add-term", "Chapter", d)
+                self.assertEqual(self.snapshot(), before)
+                self.assertFalse(self.gloss.exists())
+        self.put("## Chapter\nOLD.\n_Avoid_: a\n")
+        before = self.snapshot()
+        self.refused("add-term", "Chapter", "- item")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_ac_014_longer_fence_with_inner_short_fence_kept(self):
+        self.put("## Chapter\nOLD.\n````\n```\n## X\n_Avoid_: fake\n```\n````\n_Avoid_: real\n\n## Other\nKeep.\n_Avoid_:\n")
+        self.ok("add-term", "Chapter", "NEW.", "--avoid", "fresh")
+        t = self.get()
+        self.assertIn("````\n```\n## X\n_Avoid_: fake\n```\n````\n", t)
+        self.assertNotIn("_Avoid_: real", t)
+        self.assertIn("_Avoid_: fresh", t)
+        self.assertTrue(t.endswith("## Other\nKeep.\n_Avoid_:\n"), t)
+
+    def test_ac_014_block_under_definition_kept_when_no_avoid_line(self):
+        self.put("## Chapter\nOLD.\n- one\n- two\n\n## Other\nKeep.\n_Avoid_:\n")
+        t = self.update()
+        self.assertIn("- one\n- two\n", t)
+        self.assertNotIn("OLD.", t)
+        self.assertEqual(t.count("## Chapter"), 1)
+
+    def test_ac_014_update_twice_with_block_stable(self):
+        self.put("## Chapter\nOLD.\n- one\n_Avoid_: a\n")
+        self.update(definition="N1.")
+        t = self.update(definition="N2.")
+        self.assertIn("- one\n", t)
+        self.assertIn("N2.", t)
+        self.assertNotIn("N1.", t)
+        self.assertEqual(t.count("_Avoid_: a"), 1)
+
+    def test_ac_014_crlf_file_with_fence_and_block(self):
+        self.gloss.write_bytes(b"## Chapter\r\nOLD.\r\n- one\r\n```\r\n## X\r\n```\r\n_Avoid_: a\r\n")
+        self.ok("add-term", "Chapter", "NEW.")
+        b = self.gloss.read_bytes()
+        self.assertIn(b"- one\r\n```\r\n## X\r\n```\r\n_Avoid_: a\r\n", b)
+        self.assertIn(b"NEW.", b)
+        self.assertNotIn(b"OLD.", b)
+
 
 if __name__ == "__main__":
     unittest.main()
