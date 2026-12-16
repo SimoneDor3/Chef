@@ -23,8 +23,7 @@
 
 - 639 tests: 631 pass. The other 8 failed on Windows before this feature and have nothing to do with it (lessons.md).
 - Each item was checked by a tester, QA, security, simplicity and Python reviewers, in 1 to 3 rounds (retro.md). In
-  later rounds only the checks the fixes needed were run again. At the end none had a defect of medium severity or higher,
-  except the low and deferred points listed below.
+  later rounds only the checks the fixes needed were run again. Two medium points from S2 are still open, see below.
 - The dashboard was opened in a real browser after S6's first round: four pages, no errors.
 - **Not tried in a live session:** the conversations of `/chef:explore`, `/chef:shape`, `/chef:idea` and the
   `/chef:discover` pointer (AC-004, AC-007, AC-008, AC-010). Their texts were read and their commands run.
@@ -36,6 +35,10 @@ The real total is higher: the planner, the extra reviewer and the builders of S1
 
 ## Shortcuts taken
 
+- **Two medium points from S2's error reviews, not fixed.** (1) An old product folder already changed partly by hand (no `maps/`
+  or `topics.md`, new stage names, no old question rows) is not recognised as old, so the move-over is never offered and its
+  features read as having no criteria. (2) A damaged `build/<id>/items.json` reads as empty: the builder's test lock is lost
+  without a message. This second one is older than this feature.
 - Left for later, all low: the follow-up files in `reports/` (S2 to S6). The ones most worth doing: records added at the
   same instant can get the same id; piece ids with a typo pass `check` unseen.
 - An MVP whose features all have no screens still goes through design.
