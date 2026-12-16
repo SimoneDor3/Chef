@@ -190,7 +190,7 @@ class FlowTest(unittest.TestCase):
         build = s["builds"][0]
         self.assertEqual([st["state"] for st in build["steps"]], ["done"] * 4 + ["now", "next"])
         self.assertIn("Independent reviewers check", build["steps"][4]["info"])
-        self.assertEqual((build["slice"], build["round"], build["tests"]), ([2, 4], 2, "9/9"))
+        self.assertEqual((build["place"], build["round"], build["tests"]), ([2, 4], 2, "9/9"))
         self.assertEqual(s["next"]["command"], "/chef:vision")
         self.assertEqual(s["items"]["mvp"]["checks"][0]["command"], "/chef:vision")
         page = chef.render_dashboard(chef.Product(self.dir))
@@ -212,9 +212,9 @@ class FlowTest(unittest.TestCase):
         self.ok("log", "Building S0.2", "--kind", "build", "--feature", fid, "--phase", "BUILD", "--item", "S0.2")
         s = chef.dashboard_state(chef.Product(self.dir))
         build = s["builds"][0]
-        self.assertEqual([(x["id"], x["title"], x["state"]) for x in build["slices"]],
+        self.assertEqual([(x["id"], x["title"], x["state"]) for x in build["items"]],
                          [("S0.1", "Skeleton", "done"), ("S0.2", "Login form", "now"), ("S0.3", "Session cookie", "next")])
-        self.assertEqual(build["slice"], [2, 3])
+        self.assertEqual(build["place"], [2, 3])
         self.assertEqual(s["titles"][fid], "Export")
         self.assertTrue(s["items"][fid]["moved"] == "")                  # moved by hand here, so no stage event
 
@@ -434,7 +434,7 @@ class FlowTest(unittest.TestCase):
         self.assertIn("the builder's work", text)                                     # blind to the builder
         self.assertIn(f"Write `product/build/{fid}/reports/S1-tester.md`", text)
         e = self.events()[-1]
-        self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["slice"]), ("TESTS", "Tester", "chef:tester", "working", "S1"))
+        self.assertEqual((e["phase"], e["role"], e["agent"], e["status"], e["item"]), ("TESTS", "Tester", "chef:tester", "working", "S1"))
         self.assertIn("S1", json.loads((self.root / "build" / fid / "items.json").read_text()))
         self.assertFalse((self.root / "build" / fid / "slices.json").exists())
         self.ok("task", fid, "--item", "S1", "--role", "Builder", "--round", "2", "--input", "product/build/x.md")
@@ -558,21 +558,21 @@ class FlowTest(unittest.TestCase):
         self.approve_plan("mvp")
         plan = self.root / "build" / "mvp" / "plan.md"
         plan.write_text(plan.read_text().replace("## Items\n", "## Items\n\n- S1 Sign in - a link\n- S2 List - items\n", 1))
-        self.assertEqual(move()[0], ("start slice S1: the tester writes its failing tests", True))
+        self.assertEqual(move()[0], ("start item S1: the tester writes its failing tests", True))
         b = ("--kind", "build", "--milestone", "mvp", "--item", "S1")
         self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "working")
-        self.assertEqual(move()[0], ("Tester at work on slice S1 (Tests first); nothing waits on you", False))
+        self.assertEqual(move()[0], ("Tester at work on item S1 (Tests first); nothing waits on you", False))
         self.ok("log", "Tests", *b, "--phase", "TESTS", "--agent", "chef:tester", "--status", "done")
-        self.assertEqual(move()[0], ("slice S1: the builder makes its tests pass", True))
+        self.assertEqual(move()[0], ("item S1: the builder makes its tests pass", True))
         self.ok("log", "Bad", *b, "--phase", "VERIFY", "--agent", "chef:qa", "--status", "failed")
-        self.assertEqual(move()[0], ("slice S1: the builder fixes what QA found (round 2)", True))
+        self.assertEqual(move()[0], ("item S1: the builder fixes what QA found (round 2)", True))
         self.ok("log", "Clean", *b, "--phase", "REVIEW", "--agent", "chef:security-reviewer", "--status", "done")
-        self.assertEqual(move()[0], ("slice S2: the tester writes its failing tests", True))
+        self.assertEqual(move()[0], ("item S2: the tester writes its failing tests", True))
         for r in ("1", "2", "3"):
             self.ok("log", "Still bad", "--kind", "build", "--milestone", "mvp", "--item", "S2", "--phase", "VERIFY",
                     "--agent", "chef:qa", "--status", "failed", "--round", r)
         why, kinds = move()
-        self.assertIn("slice S2 failed its checks 3 times", why[0])
+        self.assertIn("item S2 failed its checks 3 times", why[0])
         self.assertEqual(kinds, ["stuck"])
         self.ok("add-question", "--milestone", "mvp", "--item", "S2", "--title", "May two items share a name?")
         kinds = move()[1]
