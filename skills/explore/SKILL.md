@@ -34,7 +34,8 @@ Exploring finishes before shaping: an undecided point found later costs a paused
 and every complex feature, run `chef.py checklist <item>` and, before any question-by-question work, list
 every point the item needs settled: people and journeys, data, screens, rules, outside services,
 the stack, failure cases, migration, what is out. Each point is a line on the checklist: an open
-question (`- [ ] ... (Q-NNN)`, after `add-question`), something already decided (`- [x] ... (D-NNN)`),
+question (`- [ ] ... (Q-NNN)`, after `add-question`; at `building` the command adds this line itself),
+something already decided (`- [x] ... (D-NNN)`),
 or out of this item (`- [-] ... (later: F-NNN)`). Show the owner the checklist and ask what is missing.
 Then work the open points. `chef.py checklist <item>` shows what is left; when a question is decided,
 mark its point `[x]` with the decision. `/chef:shape` is refused while a point is open.

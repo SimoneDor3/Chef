@@ -18,7 +18,8 @@ only milestone.
 3. Cut each feature into items with the owner, under `## Items` of its file, numbered within the
    feature: `### F-NNN.1 Title`, then its acceptance criteria as
    `- **AC-001** Given ..., when ..., then ...`. Every item needs at least one. A small feature is one
-   item. Propose the cut, let the owner correct it.
+   item. Propose the cut, let the owner correct it. The build plan orders the items. An item that
+   proves too big is split there, with the same criteria, not here.
 4. Ask whether the feature has screens and write `yes` or `no` in its `Screens` row. With
    `Screens: no` it skips design: once settled, `/chef:approve` moves it to building.
 5. A point nobody decided: never guess. `chef.py add-question`, put it on the checklist, and settle it

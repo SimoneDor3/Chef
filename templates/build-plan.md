@@ -2,8 +2,11 @@
 
 ## Items
 
-TODO: small slices in order, each one checkable on its own. One line each, an id then a title:
-`- S1 Export button - what it does`.
+TODO: the items of the feature file, in order, one line each, an id then a title:
+`- F-NNN.n Export button - how it is built`. An item too big may be split, one line per piece:
+`- F-NNN.na Title - how (split of F-NNN.n, AC-001)`. The pieces together name exactly the item's
+criteria, and the owner's yes on this plan approves the split. Criteria never change here: that is an
+open question (`chef.py add-question --feature F-NNN --item F-NNN.n`).
 
 ## Risks
 

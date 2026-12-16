@@ -194,18 +194,20 @@ journeys, data, screens, rules, outside services, the stack, failure cases, migr
 - [-] Offline mode (later: F-009)     out, with where it went
 ```
 
-A checklist is required for the MVP and for every **complex** feature. A feature is **small** when it
+A checklist, with at least one point, is required for the MVP and for every **complex** feature. A feature is **small** when it
 adds no screen, no data change, no outside service and fits one item (a button colour, a label); the
 owner agrees the size, and anything unclear is complex. For a feature too big for one session, the
 owner runs `/mattpocock-skills:wayfinder` to chart it and the checklist links its decisions.
 
 **Items.** `/chef:shape` cuts a feature into items with the owner, in the Items section of the feature
 file, each a `### F-NNN.n Title` with its own acceptance criteria. A small feature is one item.
+`chef.py check` reports an item numbered in another feature, or a number used twice.
 
 **Questions found during build.** If a build reaches a point nobody decided, the agent stops and
 reports it; `chef.py add-question --feature F-004 --item F-004.1` records it as a blocking question,
 adds it to the checklist and pauses the item it blocks. `--item` is only for a running build, with an
-id its plan lists; anything else is refused. Without `--item` no item pauses, but the feature cannot
+id its plan lists; anything else is refused. A question on an item also pauses its pieces if the item
+is split later. Without `--item` no item pauses, but the feature cannot
 be shipped until it is settled. While the MVP is building, a question on one of its features counts
 for the MVP's build: it goes on the MVP's checklist and blocks shipping the MVP.
 `/chef:explore <feature>` settles it (the feature stays `building`); then the item resumes. Build
@@ -398,7 +400,7 @@ DONE    summary, tokens, shortcuts taken, retro  ▶ owner approves  ▶ commit 
 | Extra reviewers | `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | the diff | chosen by the planner |
 
 **Tasks and handoff packets.** For every task the orchestrator runs `chef.py task <feature> --item F-004.1
---role Tester`. It writes `build/F-004/tasks/F-004.1-tester.md`: the task, the agent and model from the
+--role Tester`, with an id the plan lists. It writes `build/F-004/tasks/F-004.1-tester.md`: the task, the agent and model from the
 crew, what to read, what not to read, where to write the report, and when it is done. It logs the
 start, so the dashboard shows who works on what. The orchestrator starts a fresh agent with just the
 packet; the agent writes its report to `build/F-004/reports/` with a `Result: pass` or `fail` line.
@@ -422,13 +424,17 @@ second opinion.
 default agent (the UI reviewer when there are screens); the planner orders the items (one line each,
 an id and a title: `- F-004.1 Export button - how it is built`), writes the risks, a model and a
 reason for each role, and adds extra reviewers. It may split an item that is too big, with the same
-acceptance criteria (`- F-004.1a Title - ... (split of F-004.1, AC-001)`): the owner's yes on the
-plan approves the split. The planner never adds, drops or changes acceptance criteria: that is an
+acceptance criteria, one line per piece (`- F-004.1a Title - ... (split of F-004.1, AC-001)`). A piece
+may carry only some of them, but the pieces together name exactly the criteria the item has in its
+feature file, each piece has the item's id and one small letter, and the plan never lists an item both
+whole and split; if not, `chef.py check` fails and the approval is refused. The owner's yes on the
+plan approves the split; each piece then runs under its own id. The planner never adds, drops or changes acceptance criteria: that is an
 open question. The owner sees the plan and the crew and says yes (`/chef:approve <feature>`, which
 runs `chef.py plan <feature> --approve`). Approval is refused while a required role has no agent or
 model. Until it is given, `chef.py log` refuses every step after PLAN for that feature, it cannot
-ship, and the next move is the approval. Changing the crew after approval takes it back: the owner
-approves the new crew.
+ship, and the next move is the approval. Changing the crew or the split after approval takes it back:
+the owner approves the new one. A split changes when its pieces, or the criteria a piece names, change;
+a new title, how text or order needs no new yes.
 
 ## Tokens
 

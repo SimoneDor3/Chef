@@ -19,6 +19,8 @@
   },
   "S4": {
     "base": "840c63fa23372644c93779dd134a5d0a87d04dec",
-    "started": "2026-12-16"
+    "started": "2026-12-16",
+    "tests_locked": "08cdcb34e0d4685b4f46c6d0ac4bebf206bcafd6",
+    "guarded": "08cdcb34e0d4685b4f46c6d0ac4bebf206bcafd6"
   }
 }

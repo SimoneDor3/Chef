@@ -228,5 +228,41 @@ class TestWholeAndSplit(Base):
         self.assertEqual(self.cmd("check")[0], 0)
 
 
+# ---------------------------------------------------------------- round 2 verify: awkward cases
+class TestR2Edges(Approved):
+    def test_ac_013_a_change_put_back_closes_the_open_approval(self):
+        fid, plan = self.approved()
+        self.edit(plan, "F-001.1b ", "F-001.1c ")
+        self.assertIn("split changed since", self.ok("plan", fid))
+        self.edit(plan, "F-001.1c ", "F-001.1b ")
+        self.assertNotIn("split changed since", self.ok("plan", fid))
+        self.ok("task", fid, "--item", "F-001.1a", "--role", "Tester")
+
+    def test_ac_013_approving_twice_keeps_the_approval(self):
+        fid, plan = self.approved()
+        self.edit(plan, "F-001.1b ", "F-001.1c ")
+        self.ok("plan", fid, "--approve")
+        self.ok("plan", fid, "--approve")
+        self.assertNotIn("split changed since", self.ok("plan", fid))
+        self.ok("task", fid, "--item", "F-001.1c", "--role", "Tester")
+
+    def test_ac_013_a_changed_split_refuses_every_piece(self):
+        fid, plan = self.approved()
+        self.edit(plan, "F-001.1b ", "F-001.1c ")
+        for piece in ("F-001.1a", "F-001.1c"):
+            self.assertEqual(self.cmd("task", fid, "--item", piece, "--role", "Tester")[0], 1, piece)
+
+    def test_ac_013_a_capital_letter_piece_fails_check_even_next_to_valid_pieces(self):
+        fid, _ = self.feature(items=[(1, "One", [1, 2])])
+        self.plan_text(fid, ["- F-001.1a A - a (split of F-001.1, AC-001, AC-002)", "- F-001.1B B - b"])
+        code, out = self.cmd("check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("F-001.1B", out)
+
+    def test_ac_013_guard_a_piece_without_a_question_is_not_paused(self):
+        fid, _ = self.approved()
+        self.assertNotIn("paused by", self.ok("task", fid, "--item", "F-001.1a", "--role", "Tester"))
+
+
 if __name__ == "__main__":
     unittest.main()

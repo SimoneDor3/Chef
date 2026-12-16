@@ -243,6 +243,12 @@ def built_with(p, home):
     return "mvp" if (p.feature(home) or {}).get("Label") == "MVP" else home
 
 
+def feature_items(text):
+    """The numbered items of a feature file, in order: [(id, its acceptance criteria)]."""
+    parts = re.split(r"^###[ \t]+(F-\d{3}\.\d+)\b", section(text, "Items"), flags=re.M)
+    return [(fid, re.findall(r"^- \*\*(AC-\d+)\*\*", body, re.M)) for fid, body in zip(parts[1::2], parts[2::2])]
+
+
 class Product:
     def __init__(self, root):
         self.root = Path(root)
@@ -300,7 +306,7 @@ def move_checks(p, item, target):
     """List of (passed, description) that must all pass before `item` moves to `target`."""
     out = []
     if target == "shaping" and needs_map(p, item) and not map_points(p, item):
-        out.append((False, checklist_missing(item)))
+        out.append((False, f"checklists/{item}.md has at least one point (chef.py checklist {item})"))
     elif target == "shaping":
         left = [pt["text"] for pt in map_points(p, item) if pt["state"] == "open"]
         out.append((not left, "no open point on the checklist" + (f" ({'; '.join(left)})" if left else "")))
@@ -343,7 +349,7 @@ def move_checks(p, item, target):
     elif target == "building" and item != "mvp":
         out.append((p.stage("mvp") == "shipped", "the MVP is shipped"))
     elif target == "shipped":
-        out += plan_checks(p, item)
+        out += plan_checks(p, item) + split_checks(p, item)
         out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
         out.append(((p.root / "build" / item / "retro.md").exists(), f"build/{item}/retro.md written (chef.py retro {item})"))
         gaps = [q["id"] for q in open_gaps(p, item)]
@@ -378,14 +384,10 @@ def map_points(p, item):
     return out
 
 
-def checklist_missing(item):
-    return f"checklists/{item}.md written: every point the item needs settled (chef.py checklist {item})"
-
-
 def map_checks(p, item):
     """(passed, description): the checklist exists, nothing on it is open, every settled point names its decision."""
     if not map_path(p, item).exists():
-        return [(False, checklist_missing(item))]
+        return [(False, f"checklists/{item}.md written: every point the item needs settled (chef.py checklist {item})")]
     points = map_points(p, item)
     accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
     left = [pt["text"] for pt in points if pt["state"] == "open"]
@@ -500,17 +502,69 @@ def plan_checks(p, item):
     filled = {r["role"] for r in rows if r["agent"] not in ("", "-") and r["model"] not in ("", "-")}
     missing = [r for r in crew_roles(p, item) if r not in filled]
     approved = p.meta.get("plans", {}).get(item)
-    changed = bool(approved) and approved.get("crew") != crew_sig(rows)
+    changed = [what for what, sig in (("crew", crew_sig(rows)), ("split", split_sig(p, item)))
+               if approved and approved.get(what) != sig]
     return [(plan_path(p, item).exists(), f"build/{item}/plan.md written"),
             (bool(rows) and not missing, "the crew names an agent and a model for every role"
              + (f" (missing: {', '.join(missing)})" if missing else "" if rows else " (no Crew table yet)")),
-            (bool(approved) and not changed, "plan and crew approved by the owner" + (" (the crew changed since)" if changed else ""))]
+            (bool(approved) and not changed, "plan and crew approved by the owner" + (f" (the {' and the '.join(changed)} changed since)" if changed else ""))]
+
+
+def split_lines(p, item):
+    """The plan's lines that split an item: [(id, the item, the criteria it names, its whole line)]."""
+    out = []
+    for sid, _, line in plan_lines(p, item):
+        mark = re.search(r"\(split of (F-\d{3}\.\d+)\b([^)]*)\)", line, re.I)
+        piece = PIECE_ID.fullmatch(sid)
+        if mark or piece:
+            out.append((sid, mark.group(1) if mark else piece.group(1), set(re.findall(r"AC-\d+", mark.group(2))) if mark else set(), line))
+    return out
+
+
+def split_sig(p, item):
+    """A fingerprint of the splits, kept at approval like the crew's: the pieces and the criteria each one names, in
+    any order. None when the plan splits nothing, as in an approval from before splits."""
+    pieces = sorted((sid, sorted(named)) for sid, _, named, _ in split_lines(p, item))
+    return crew_sig(pieces) if pieces else None
+
+
+def split_problems(p, item):
+    """What is wrong with the splits of build/<item>/plan.md, or None when it splits nothing. The pieces of an item,
+    `- F-001.1a Title - how (split of F-001.1, AC-001)`, together name exactly the criteria of its feature file."""
+    errs, seen, splits = [], set(), {}
+    for sid, whole, named, line in split_lines(p, item):
+        splits.setdefault(whole, set()).update(named)
+        if not re.fullmatch(re.escape(whole) + "[a-z]", sid):
+            errs.append(f"a piece of {whole} needs the id {whole} and one small letter, like {whole}a: {line[:60]}")
+        elif sid in seen:
+            errs.append(f"{sid} is listed twice")
+        seen.add(sid)
+    listed = {sid for sid, _, _ in plan_lines(p, item)} - seen
+    for whole, named in splits.items():
+        if whole in listed:
+            errs.append(f"{whole} is listed whole and also split: its work would be done twice")
+        f = p.feature(whole[:5])
+        has = dict(feature_items(f["text"])).get(whole) if f and built_with(p, f["id"]) == item else None
+        if has is None:
+            errs.append(f"split of {whole}: {item} has no such item")
+            continue
+        if set(has) - named:
+            errs.append(f"split of {whole}: no piece names {', '.join(sorted(set(has) - named))}")
+        if named - set(has):
+            errs.append(f"split of {whole}: {', '.join(sorted(named - set(has)))} not among its criteria")
+    return errs if splits else None
+
+
+def split_checks(p, item):
+    """(passed, description) for the plan's splits; nothing when the plan has none."""
+    errs = split_problems(p, item)
+    return [] if errs is None else [(not errs, "every split keeps its item's criteria" + (f" ({'; '.join(errs)})" if errs else ""))]
 
 
 def plan_waits(p, item):
-    """The plan and its crew are complete and wait for the owner's yes."""
+    """The plan, its splits and its crew are complete and wait for the owner's yes."""
     written, complete, approved = (ok for ok, _ in plan_checks(p, item))
-    return written and complete and not approved
+    return written and complete and not approved and all(ok for ok, _ in split_checks(p, item))
 
 
 def crew_table(p, item):
@@ -537,21 +591,23 @@ def cmd_plan(args):
             fh.write("\n## Crew\n\n" + crew_table(p, args.item) + "\n")
         print(f"added a Crew table to {path}")
     checks = plan_checks(p, args.item)
+    splits = split_checks(p, args.item)
     if args.approve:
-        failed = [t for ok, t in checks[:2] if not ok]
+        failed = [t for ok, t in checks[:2] + splits if not ok]
         if failed:
             print(f"refused: the plan of {args.item} cannot be approved yet")
             for t in failed:
                 print("MISSING", t)
             sys.exit(1)
-        p.meta.setdefault("plans", {})[args.item] = {"date": today(), "crew": crew_sig(plan_crew(p, args.item))}
+        p.meta.setdefault("plans", {})[args.item] = {"date": today(), "crew": crew_sig(plan_crew(p, args.item)),
+                                                     "split": split_sig(p, args.item)}
         p.save()
         log_event(p, "build", f"plan and crew of {args.item} approved by the owner", item=args.item)
         print(f"{args.item}: plan and crew approved")
         return
     for r in plan_crew(p, args.item):
         print(f"{r['role']}: {r['agent']} ({r['model']})")
-    for ok, text in checks:
+    for ok, text in checks + splits:
         print(("PASS   " if ok else "OPEN   ") + text)
 
 
@@ -559,8 +615,10 @@ def cmd_plan(args):
 # the build step each role works in (a tester also verifies: --phase VERIFY)
 ROLE_PHASE = {"Planner": "PLAN", "Tester": "TESTS", "Builder": "BUILD", "QA": "VERIFY"}
 ROLE_WORK = {
-    "Planner": ("Write the slices (`- S1 Title - what it does`, with the interface each one adds), the risks, "
-                "and a model and a reason for every role of the Crew table in the plan. Read the lessons first.",
+    "Planner": ("Order the items of the feature file in the plan (`- F-NNN.n Title - how`, with the interface each one "
+                "adds), and write the risks, and a model and a reason for every role of the Crew table. An item too big: "
+                "propose a split, one line per piece (`- F-NNN.na Title - how (split of F-NNN.n, AC-001)`); the pieces "
+                "together name exactly the item's criteria. Never change criteria: report `gap`. Read the lessons first.",
                 "everything in the product folder and the code"),
     "Tester": ("Write tests that fail until this slice works, from the acceptance criteria and the screens only: "
                "at least one per criterion, named after its AC id, against the interface the plan names. Run them: "
@@ -868,12 +926,14 @@ def cmd_task(args):
     if role != "Planner" and not all(ok for ok, _ in plan_checks(p, args.item)):
         raise SystemExit(f"refused: the plan and crew of {args.item} are not approved yet (/chef:approve {args.item})")
     slices = [x["id"] for x in plan_slices(p, args.item)]
-    if role != "Planner" and args.slice not in slices:
+    if (role != "Planner" or args.slice is not None) and args.slice not in slices:
         raise SystemExit(f"no slice {args.slice!r} in build/{args.item}/plan.md; slices: {', '.join(slices) or 'none yet'}")
     rows = [r for r in crew if r["role"] == role and (not args.agent or r["agent"] == args.agent)]
     agent, model = (rows[0]["agent"], rows[0]["model"]) if rows else (ROLES["Planner"][0], "the strongest")
     phase = args.phase or ROLE_PHASE.get(role, "REVIEW")
-    gaps = [q["id"] for q in open_gaps(p, args.item) if q.get("Found in") == f"build {args.slice}"]
+    piece = PIECE_ID.fullmatch(args.slice or "")
+    paused = {f"build {i}" for i in (args.slice, piece and piece.group(1)) if i}     # a question on an item pauses its pieces
+    gaps = [q["id"] for q in open_gaps(p, args.item) if q.get("Found in") in paused]
     if gaps:
         raise SystemExit(f"refused: slice {args.slice} is paused by {', '.join(gaps)} (/chef:explore {args.item})")
     meta = slices_meta(p, args.item)
@@ -998,9 +1058,8 @@ def build_move(p, item, failed):
     """(command, why, yours) inside a build: what the plan and the agents' log say comes next.
     yours is False only while an agent is at work: then nothing waits on the owner."""
     cmd = f"/chef:build {item}"
-    written, complete, approved = (ok for ok, _ in plan_checks(p, item))
-    if not approved:
-        if written and complete:
+    if not plan_checks(p, item)[-1][0]:
+        if plan_waits(p, item):
             return f"/chef:approve {item}", f"the plan and crew of {item} wait for your yes", True
         return cmd, "the planner writes the plan and picks the crew", True
     stuck = stuck_slices(p, item)
@@ -1442,6 +1501,17 @@ def problems(p, separation=True):
             errs.append(f"product.json: {f['id']} is labelled later but has no stage")
         if f.get("Size", "complex") not in SIZES:
             errs.append(f"{f['path'].name}: size {f.get('Size')!r} not in {SIZES}")
+        numbers = [i for i, _ in feature_items(f["text"])]
+        for i in dict.fromkeys(numbers):
+            if i[:5] != f["id"]:
+                errs.append(f"{f['path'].name}: item {i} is numbered in another feature")
+            if numbers.count(i) > 1:
+                errs.append(f"{f['path'].name}: item number {i} is used {numbers.count(i)} times")
+    for path in sorted((p.root / "build").glob("*/plan.md")):
+        try:
+            errs += [f"build/{path.parent.name}/plan.md: {e}" for e in split_problems(p, path.parent.name) or []]
+        except (OSError, UnicodeError):
+            errs.append(f"build/{path.parent.name}/plan.md: cannot be read: it is a folder, locked or not a text file")
     for path in sorted((p.root / "checklists").glob("*.md")):
         if path.stem != "README" and path.stem not in items:
             errs.append(f"checklists/{path.name}: no item called {path.stem}")
@@ -2065,12 +2135,13 @@ def item_state(p, i, feats, adopted):
     return out
 
 
-SLICE_ID = re.compile(r"^([A-Za-z]{0,3}-?\d+(?:\.\d+)*)\b[\s:.)|*`\-\u2013\u2014]*(.*)$")
+PIECE_ID = re.compile(r"(F-\d{3}\.\d+)[^\W\d]\w*")    # any letters, so that a wrong one (F-001.1A) is seen and reported
+SLICE_ID = re.compile(r"^(F-\d{3}\.\d+[^\W\d]\w*|[A-Za-z]{0,3}-?\d+(?:\.\d+)*)\b[\s:.)|*`\-\u2013\u2014]*(.*)$")
 
 
-def plan_slices(p, item):
-    """The slices of build/<item>/plan.md, in order: [{id, title}]. One per top-level list item,
-    ### heading or table row; the id is its leading code (S1, S0.3, 2) or else its position."""
+def plan_lines(p, item):
+    """The slices of build/<item>/plan.md, in order: [(id, title, its whole line)]. One per top-level list item,
+    ### heading or table row; the id is its leading code (S1, S0.3, F-001.1a, 2) or else its position."""
     path = plan_path(p, item)
     out = []
     for line in section(path.read_text(encoding="utf-8") if path.exists() else "", "Items").splitlines():
@@ -2082,8 +2153,12 @@ def plan_slices(p, item):
         m = SLICE_ID.match(text)
         sid, rest = (m.group(1), m.group(2)) if m and m.group(2) else (str(len(out) + 1), text)
         rest = re.split(r"\s+[\u2013\u2014]\s+|\s+-\s+|\s*\|\s*|:\s", rest.strip(), maxsplit=1)[0].strip()
-        out.append({"id": sid, "title": rest[:90] or sid})
+        out.append((sid, rest[:90] or sid, text))
     return out
+
+
+def plan_slices(p, item):
+    return [{"id": sid, "title": name} for sid, name, _ in plan_lines(p, item)]
 
 
 def slice_index(e, slices):
@@ -2103,7 +2178,8 @@ def build_state(p, item, acts):
     out["slices"] = slices
     checks = plan_checks(p, item)
     out["plan"] = {"approved": all(ok for ok, _ in checks), "waits": plan_waits(p, item),
-                   "checks": [{"ok": ok, "text": t, "command": "" if ok else closer(item, "shipped", t)} for ok, t in checks]}
+                   "checks": [{"ok": ok, "text": t, "command": "" if ok else closer(item, "shipped", t)}
+                              for ok, t in checks + split_checks(p, item)]}
     cur = mine[0] if mine else None
     if cur:
         at = PHASES.index(cur["phase"])
