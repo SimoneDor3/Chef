@@ -81,6 +81,7 @@ chef.py add-question --milestone mvp|--feature F-004 --title "..." --context "..
 chef.py add-decision --title "..." --decision "..." --why "..." --answers "Q-004" [--accepted]
 chef.py accept D-007
 chef.py add-feature --title "..." --label MVP|later --goal "..." [--size small]
+chef.py add-term "..." "definition" [--avoid word1,word2]   # a term of the product's own, for PRODUCT-GLOSSARY.md
 chef.py checklist mvp|F-004        # write it, show what is open
 chef.py drop F-007 --reason "..."  # an idea the owner turned down; the file stays
 chef.py stage mvp                 # where it is, and the checks for the next move

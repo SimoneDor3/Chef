@@ -15,6 +15,8 @@ Commands
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
   accept D-001                  accept a decision; questions it answers become decided
   add-feature ...               write a feature file; a later feature starts at stage idea
+  add-term TERM DEFINITION      write a term of the product's own in its PRODUCT-GLOSSARY.md, with --avoid w1,w2
+                                for the words it replaces; GLOSSARY-MAP.md points to it
   checklist TARGET              the checklist: write it if missing, show what is still open
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
   stage TARGET [STAGE]          show its stage and checks, or move it one stage on
@@ -1434,6 +1436,112 @@ def cmd_add_feature(args):
     print(fid)
 
 
+# ------------------------------------------------------------------ the product's own glossary
+def read_owned(path):
+    """A file of the owner's as text, its line endings untouched; '' when it does not exist."""
+    try:
+        return path.read_bytes().decode("utf-8") if path.exists() else ""
+    except (OSError, UnicodeError):
+        raise SystemExit(f"{path} cannot be read: it is a folder, locked or not a UTF-8 text file; nothing was written")
+
+
+def write_owned(path, text):
+    """Replace the file in one step, so a failure leaves it as it was, never half-written."""
+    path = path.resolve()                                           # through a link, to the file itself
+    part = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        if path.exists() and not os.access(path, os.W_OK):
+            raise PermissionError("the file is read-only")
+        part.write_bytes(text.encode("utf-8"))
+        if path.exists():
+            shutil.copymode(path, part)
+        os.replace(part, path)
+    except (OSError, UnicodeError) as exc:
+        part.unlink(missing_ok=True)
+        raise SystemExit(f"{path} could not be written, it stays as it was: {exc}")
+
+
+def points_to(text, name):
+    """A glossary map links to this file, beside it."""
+    return re.search(r"\]\((?:\./)?" + re.escape(name) + r"[)#\s]", text) is not None
+
+
+# a closed code fence or HTML comment, from its opening line to its closing one; the one that opens first holds the other
+HIDDEN = re.compile(r"^\ufeff?[ \t]*(?:(`{3,}(?=[^`\n]*$)|~{3,}(?!~))[^\n]*\n(?:[^\n]*\n)*?[ \t]*\1[`~]*[ \t]*\r?$"
+                    r"|<!(?=--)[\s\S]*?-->[^\n]*)", re.M)
+# a line that is not running text: avoided words, list, quote, table, HTML, heading, code fence, rule; a table without
+# outer pipes shows in its second line
+BLOCK = re.compile(r"[ \t]*(?:_Avoid_:|[-*+]\s|\d+[.)]\s|[>|<#]|```|~~~|[-*_]{3,}[ \t]*\r?$)"
+                   r"|[^\n]*\|[^\n]*\n[:| \t]*-[-:| \t]*\r?$", re.M)
+
+
+def put_term(text, term, definition, avoid):
+    """The glossary with the term added at the end, or updated where it is; `avoid` None keeps its avoided words."""
+    eol = "\r\n" if "\r\n" in text else "\n"
+    avoid_row = " ".join(["_Avoid_:"] + ([", ".join(avoid)] if avoid else [])) + eol
+    rows = [r for r in re.split(r"(?<=\n)", text) if r]
+    # the same rows with every fenced or commented line as a bare fence, so nothing inside one is read as a heading or avoided words
+    seen = re.split(r"(?<=\n)", HIDDEN.sub(lambda m: re.sub(r"[^\n]+", "```", m.group()), text))[:len(rows)]
+    heads = [re.match(r"\ufeff?## +(.*\S)", r) for r in seen]
+    at = next((i for i, m in enumerate(heads) if m and m.group(1).casefold() == term.casefold()), None)
+    if at is None:
+        gap = "" if text.endswith("\n") else eol
+        gap += eol if rows[-1].strip() else ""
+        return text + gap + f"## {term}{eol}{eol}{definition}{eol}{eol}{avoid_row}"
+    end = next((i for i in range(at + 1, len(rows)) if re.match(r"##?\s", seen[i])), len(rows))
+    body, seen = rows[at + 1:end], seen[at + 1:end]
+    if not rows[end - 1].endswith("\n"):                            # the file's last line
+        (body or rows)[-1] += eol
+    old = next((i for i, r in enumerate(seen) if r.startswith("_Avoid_:")), None)
+    if old is not None and avoid is not None:
+        body[old] = avoid_row
+    # the definition is the running text the section starts with; anything after it but the _Avoid_ line is the owner's
+    first = next((i for i, r in enumerate(body) if r.strip()), len(body))
+    stop = first
+    while stop < len(body) and body[stop].strip() and not BLOCK.match("".join(seen[stop:stop + 2])):
+        stop += 1
+    body[first:stop] = [definition + eol] + ([eol] if stop < len(body) and body[stop].strip() else [])
+    if old is None:
+        last = max(i for i, r in enumerate(body) if r.strip())
+        body[last + 1:last + 1] = [eol, avoid_row]
+    return "".join(rows[:at + 1] + body + rows[end:])
+
+
+def cmd_add_term(args):
+    """Write a term the owner agreed in the product's glossary, and point the glossary map to it."""
+    p = Product(args.dir)
+    for what, value in (("term", args.term), ("definition", args.definition), ("list of avoided words", args.avoid or "-")):
+        if not value.strip() or value.splitlines() != [value]:
+            raise SystemExit(f"the {what} cannot be empty or contain line breaks")
+    term, definition = args.term.strip(), args.definition.strip()
+    if term.startswith("#") or "," in term:
+        raise SystemExit("the term cannot start with '#' or contain a comma; add one term at a time")
+    if BLOCK.match(definition):
+        raise SystemExit("the definition must be plain text: it cannot start with '#', '_Avoid_:' or the mark of a list, "
+                         "quote, table, HTML or code block")
+    avoid = None if args.avoid is None else [w.strip() for w in args.avoid.split(",") if w.strip()]
+    root, name = p.root.resolve().parent, " ".join(str(p.meta["name"]).split())
+    map_path = root / "GLOSSARY-MAP.md"
+    map_text = read_owned(map_path)
+    path = root / ("CHEF-GLOSSARY.md" if points_to(map_text, "CHEF-GLOSSARY.md") else "PRODUCT-GLOSSARY.md")
+    text = read_owned(path)
+    new = put_term(text if text.strip() else f"# {name}: glossary\n", term, definition, avoid)
+    if new != text:
+        write_owned(path, new)
+        log_event(p, "discovery", f"glossary: {term}")
+    if not points_to(map_text, path.name):
+        eol = "\r\n" if "\r\n" in map_text else "\n"
+        rows = map_text.splitlines() or ["# Glossary map"]
+        gap = "" if map_text.endswith("\n") or not map_text else eol
+        gap += "" if rows[-1].startswith("- ") or not rows[-1].strip() else eol
+        line = f"- [{name}](./{path.name}): the product's own words{eol}"
+        try:
+            write_owned(map_path, (map_text or rows[0] + eol) + gap + line)
+        except SystemExit as exc:
+            raise SystemExit(f"the term is in {path}, but the map does not point to it yet: {exc}\nfix that, then run it again")
+    print(f"written in {path}" if new != text else f"already in {path}")
+
+
 def cmd_drop(args):
     """Park a later feature for good. The file stays, so its id is never reused."""
     p = Product(args.dir)
@@ -2554,6 +2662,10 @@ def main(argv=None):
     s.add_argument("--goal")
     s.add_argument("--size", choices=SIZES, default="complex",
                    help="small: no new screen, data change or outside service, one slice (no checklist)")
+    s = sub.add_parser("add-term")
+    s.add_argument("term")
+    s.add_argument("definition")
+    s.add_argument("--avoid", metavar="W1,W2", help="the words it replaces; left out, a term already there keeps its own")
     s = sub.add_parser("checklist")
     add_target(s)
     s = sub.add_parser("drop")
@@ -2606,7 +2718,7 @@ def main(argv=None):
         raise SystemExit(f"{args.dir} is in the layout of an earlier Chef. Run /chef:start: it shows what will change and "
                          "moves it over on your yes")
     {"init": cmd_init, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "checklist": cmd_checklist, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "add-term": cmd_add_term, "checklist": cmd_checklist, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "move-over": cmd_move_over, "skills": cmd_skills}[args.cmd](args)

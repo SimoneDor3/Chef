@@ -164,8 +164,12 @@ Plain markdown, small files, versioned in the product's own repository.
 IDs (`Q-`, `D-`, `F-` plus three digits) never change and are never reused. Items are numbered
 within their feature: `F-001.1`, `F-001.2`.
 
-A product's own words live in `PRODUCT-GLOSSARY.md` at the root of its repository, beside a
-`GLOSSARY-MAP.md` that points other skills to it.
+A product's own words live in `PRODUCT-GLOSSARY.md` at the root of its repository (the folder that
+holds `product/`), beside a `GLOSSARY-MAP.md` that points other skills to it. `chef.py add-term` writes
+both. Each term is a `## Term` section: its definition, then the words it replaces on an `_Avoid_:`
+line. A term already there, whatever its capitals, gets the new definition in place; its avoided words
+change only with `--avoid`. Everything else the owner wrote in either file stays as it was. When the
+map points to `CHEF-GLOSSARY.md`, as in Chef's own repository, terms go there and the map stays as it is.
 
 ## Exploring and shaping
 
@@ -182,7 +186,8 @@ what would make it fail.
 
 Chef runs the interview itself, in the same conversation: `grilling` for the questions and
 `domain-modeling` for the words, recorded in Chef's own questions and decisions. A term of the
-product's own, once agreed, goes to its `PRODUCT-GLOSSARY.md` (`chef.py add-term`).
+product's own, once agreed, goes to its `PRODUCT-GLOSSARY.md` (`chef.py add-term`);
+`domain-modeling` writes no `GLOSSARY.md` of its own.
 
 **The checklist.** Exploring finishes before shaping. Before going question by question, Chef lists
 in `checklists/<mvp | F-NNN>.md` (`chef.py checklist`) every point that needs settling (people and

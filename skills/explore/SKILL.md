@@ -57,7 +57,10 @@ on the checklist; every feature becomes `add-feature --label MVP|later`.
 
 Run it yourself, in the same conversation: never send the owner to another command for it. Take the
 questions one at a time, blocking ones first, the way `mattpocock-skills:grilling` asks them; keep
-terms and their meaning with `mattpocock-skills:domain-modeling`. Facts from outside the
+terms and their meaning with `mattpocock-skills:domain-modeling`. When the owner agrees a term of the
+product's own, run `chef.py add-term "<term>" "<definition>" [--avoid word1,word2]` straight away: it
+writes `PRODUCT-GLOSSARY.md` and its `GLOSSARY-MAP.md` at the repository root. `domain-modeling` must not
+create or edit a `GLOSSARY.md` of its own. Facts from outside the
 repository: `mattpocock-skills:research`. "How should it look or behave": `mattpocock-skills:prototype`.
 For each: say it plainly and why it matters; give what is known, with sources (look facts up before
 asking); offer two to four options and recommend one. Record straight away:

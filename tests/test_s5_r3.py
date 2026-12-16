@@ -73,7 +73,7 @@ class R3(Base):
 
     # A fence inside a comment is part of the comment.
     def test_ac_014_fence_inside_comment_is_comment_content(self):
-        pre = "# G\n\n<!--\n```\n-->\n\n## Chapter\nEXAMPLE.\n_Avoid_: ex\n```\n-->\n\n"
+        pre = "# G\n\n<!--\n```\n## Chapter\nEXAMPLE.\n_Avoid_: ex\n```\n-->\n\n"
         post = "\n## Other\nKeep.\n_Avoid_:\n"
         self.both(pre + "## Chapter\n\nOLD.\n\n_Avoid_: real\n" + post,
                   pre + "## Chapter\n\nNEW.\n\n_Avoid_: real\n" + post)
@@ -89,6 +89,27 @@ class R3(Base):
         self.both("## Chapter\n\nOLD.\n" + mid + "_Avoid_: real\n\n## Other\nKeep.\n_Avoid_:\n",
                   "## Chapter\n\nNEW.\n" + mid + "_Avoid_: fresh\n\n## Other\nKeep.\n_Avoid_:\n",
                   "--avoid", "fresh")
+
+    def test_ac_014_two_comments_each_hold_the_same_heading(self):
+        pre = "# G\n\n<!--\n## Chapter\nA.\n-->\n\nText.\n\n<!-- ## Chapter\nB.\n_Avoid_: b -->\n\n"
+        post = "\n## Other\nKeep.\n_Avoid_:\n"
+        self.both(pre + "## Chapter\n\nOLD.\n\n_Avoid_: real\n" + post,
+                  pre + "## Chapter\n\nNEW.\n\n_Avoid_: real\n" + post)
+
+    def test_ac_014_text_after_comment_close_on_same_line_is_visible(self):
+        pre = "# G\n\n<!--\nnote\n--> visible\n\n"
+        post = "\n## Other\nKeep.\n_Avoid_:\n"
+        self.both(pre + "## Chapter\n\nOLD.\n\n_Avoid_: real\n" + post,
+                  pre + "## Chapter\n\nNEW.\n\n_Avoid_: real\n" + post)
+
+    def test_ac_014_new_term_appended_after_commented_example_of_same_name(self):
+        before = "# G\n\n<!--\n## Chapter\nA.\n_Avoid_: a\n-->\n"
+        self.gloss.write_bytes(before.encode())
+        self.ok("add-term", "Chapter", "NEW.")
+        t = self.gloss.read_bytes().decode()
+        self.assertTrue(t.startswith(before), t)
+        self.assertEqual(t[len(before):].count("## Chapter"), 1, t)
+        self.assertIn("NEW.", t[len(before):])
 
 
 if __name__ == "__main__":
