@@ -22,5 +22,9 @@
     "started": "2026-12-16",
     "tests_locked": "08cdcb34e0d4685b4f46c6d0ac4bebf206bcafd6",
     "guarded": "08cdcb34e0d4685b4f46c6d0ac4bebf206bcafd6"
+  },
+  "S5": {
+    "base": "08d3d9528c317a14c25f575d566af29ab70ed14a",
+    "started": "2026-12-16"
   }
 }
