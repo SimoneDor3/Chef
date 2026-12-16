@@ -62,10 +62,11 @@ class TestItemIdEdges(Building):
             code, out = self.cmd("add-question", "--feature", fid, "--item", i, "--title", "x")
             self.assertEqual(code, 0, f"{i}: {out}")
 
-    def test_ac_009_skills_show_no_item_example_the_plan_would_refuse(self):
+    def test_ac_009_skills_may_show_item_with_a_feature_item_id(self):
+        """DESIGN.md allows `--item F-NNN.n` (a whole item or a split piece); the ids are the plan's (F-010 S4)."""
         for f in (KIT / "skills").glob("*/SKILL.md"):
-            for i in re.findall(r"--item (F-\d+\.\d+)", f.read_text(encoding="utf-8")):
-                self.fail(f"{f.name} shows --item {i}: inside a build the ids are the plan's")
+            for i in re.findall(r"--item (F-\S+)", f.read_text(encoding="utf-8")):
+                self.assertRegex(i, r"^F-(\d+|NNN)\.(\d+|n)[a-z]?\b", f"{f.name}: --item {i}")
 
 
 class TestQuestionWithoutItemEdges(Building):
