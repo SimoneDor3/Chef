@@ -345,6 +345,7 @@ class TestLogLines(Base):
     def test_s6_cost_counts_old_and_new_lines_together_by_item(self):
         for home in ("F-001", "mvp"):
             with self.subTest(home=home):
+                s2._rmtree(self.tmp)       # a fresh folder for each home; tearDown removes the last
                 self.setUp()
                 self.building(home)
                 self.old_line(item=home, phase="TESTS", slice="S1", agent="chef:tester", role="Tester", model="sonnet",
@@ -358,7 +359,6 @@ class TestLogLines(Base):
                 self.assertNotIn("by slice", out)
                 self.assertRegex(out, r"Tester\s+10,000")
                 self.assertRegex(out, r"Builder\s+5,000")
-                self.tearDown()
 
     def test_s6_the_retro_counts_old_and_new_lines_together(self):
         home = self.building()
@@ -387,6 +387,7 @@ class TestLogLines(Base):
     def test_s6_the_dashboard_counts_old_and_new_lines_together(self):
         for home in ("F-001", "mvp"):
             with self.subTest(home=home):
+                s2._rmtree(self.tmp)       # a fresh folder for each home; tearDown removes the last
                 self.setUp()
                 self.building(home)
                 self.old_line(item=home, phase="TESTS", slice="S1", agent="chef:tester", role="Tester", model="sonnet",
@@ -398,7 +399,6 @@ class TestLogLines(Base):
                 self.assertEqual(build["tokens"]["total"], 10000)
                 agents = {m["agent"] for m in build["team"]}
                 self.assertLessEqual({"chef:tester", "chef:builder"}, agents)
-                self.tearDown()
 
     def test_s6_the_dashboard_build_names_its_plan_items_and_place(self):
         home = self.building()
