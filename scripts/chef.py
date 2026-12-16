@@ -8,22 +8,22 @@ Commands
   scan [--project DIR]          the stack visible from the project's manifest files
   init --name NAME [--keep]     create a product folder from Chef's templates
   adopt --reason ...            mark the MVP shipped: the existing code is the MVP
-  reopen ITEM --reason ...      move a locked item one stage back (settled, designed, shipped)
+  reopen TARGET --reason ...    move a locked milestone or feature one stage back (settled, designed, shipped)
   log TEXT [--phase --agent ...] record what Chef and its agents are doing, for the live dashboard
-  add-question ...              record a new open question on the MVP or a feature (prints its id)
+  add-question ...              record a new open question on the MVP or a feature (prints its id);
+                                while building it is blocking and goes on the checklist; --item S2 pauses that item
   add-decision ...              record a decision, proposed unless --accepted (prints its id)
   accept D-001                  accept a decision; questions it answers become decided
   add-feature ...               write a feature file; a later feature starts at stage idea
-  map ITEM                      the item's checklist: write it if missing, show what is still open
-  gap ITEM TITLE [--slice S2]   an undecided point found during build: a blocking question, the slice paused
+  checklist TARGET              the checklist: write it if missing, show what is still open
   drop F-001 --reason ...       park a later idea for good (its file and id stay)
-  stage ITEM [STAGE]            show an item's stage and checks, or move it one stage on
-  plan ITEM [--approve]         write the build plan with its crew; --approve on the owner's yes
-  task ITEM --slice S1 --role R one task for one fresh agent: write its handoff packet, log its start
-  guard ITEM --slice S1         fail if a test file changed since the slice's builder task started
-  cost ITEM                     the tokens the item's agents used, by role, slice and agent
-  retro ITEM                    at the end of a build: build/ITEM/retro.md with the facts from the log
-  lesson TEXT --item ITEM [--about chef]  add a lesson to lessons.md, read by every plan
+  stage TARGET [STAGE]          show its stage and checks, or move it one stage on
+  plan TARGET [--approve]       write the build plan with its crew; --approve on the owner's yes
+  task TARGET --item S1 --role R  one task for one fresh agent: write its handoff packet, log its start
+  guard TARGET --item S1        fail if a test file changed since the item's builder task started
+  cost TARGET                   the tokens its agents used, by role, item and agent
+  retro TARGET                  at the end of a build: build/TARGET/retro.md with the facts from the log
+  lesson TEXT --feature F-001 [--about chef]  add a lesson to lessons.md, read by every plan (or --milestone mvp)
   move-over [--yes]             list what moves an old product folder to today's layout; --yes applies it in one commit
   next                          the suggested next move
   status                        one-screen summary: stages, waiting on the owner, next move
@@ -34,7 +34,7 @@ Commands
   skills [--project DIR]        bundled skills, the catalogue by category, toolset.json names: installed or not
   settings [--project DIR]      merge Chef's settings into the project's .claude/settings.json
 
-ITEM is `mvp` or a feature id (F-001). Standard library only, so it runs anywhere Python 3.9+
+TARGET is a milestone (`mvp`, the only one) or a feature id (F-001). Standard library only, so it runs anywhere Python 3.9+
 does. The product folder defaults to ./product; pass --dir to point elsewhere.
 """
 import argparse
@@ -54,8 +54,8 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[1]
 STAGES = ["idea", "exploring", "shaping", "settled", "designing", "designed", "building", "shipped"]
-# moves that start work (made by discover/design/build); every other move needs /chef:approve
-STARTED_BY = {"exploring": "/chef:discover", "shaping": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}
+# moves that start work (made by explore/shape/design/build); every other move needs /chef:approve
+STARTED_BY = {"exploring": "/chef:explore", "shaping": "/chef:shape", "designing": "/chef:design", "building": "/chef:build"}
 LABELS = ["MVP", "later"]
 Q_STATUSES = ["open", "discussing", "decided", "dropped"]
 D_STATUSES = ["proposed", "accepted", "superseded", "rejected"]
@@ -228,12 +228,19 @@ def unfilled(text):
 
 
 def has_criteria(text):
-    return bool(re.search(r"^- \*\*AC-\d+\*\* (?!Given \.\.\.)", section(text, "Items"), re.M))
+    """Every item (a ### heading under Items) has a real acceptance criterion; a list without headings is one item."""
+    parts = re.split(r"^###(?:[ \t].*)?$", section(text, "Items"), flags=re.M)
+    return all(re.search(r"^- \*\*AC-\d+\*\* (?!Given \.\.\.)", part, re.M) for part in parts[1:] or parts)
 
 
 def home_of(record):
     """What a question or a screen belongs to: `mvp` or a feature id, from its Milestone or Feature field."""
     return record.get("Feature") or record.get("Milestone")
+
+
+def built_with(p, home):
+    """What is building when `home` is built: the MVP for a feature labelled MVP, else `home` itself."""
+    return "mvp" if (p.feature(home) or {}).get("Label") == "MVP" else home
 
 
 class Product:
@@ -292,6 +299,11 @@ class Product:
 def move_checks(p, item, target):
     """List of (passed, description) that must all pass before `item` moves to `target`."""
     out = []
+    if target == "shaping" and needs_map(p, item) and not map_points(p, item):
+        out.append((False, checklist_missing(item)))
+    elif target == "shaping":
+        left = [pt["text"] for pt in map_points(p, item) if pt["state"] == "open"]
+        out.append((not left, "no open point on the checklist" + (f" ({'; '.join(left)})" if left else "")))
     if item == "mvp":
         if target == "exploring":
             left = unfilled(p.read("vision.md"))
@@ -302,13 +314,14 @@ def move_checks(p, item, target):
                 out.append((not left, f"{name} filled in" + (f" (still empty: {', '.join(left)})" if left else "")))
             feats = [f for f in p.items("F") if f.get("Label") == "MVP"]
             no_ac = [f["id"] for f in feats if not has_criteria(f["text"])]
-            out.append((bool(feats) and not no_ac, "every MVP feature has acceptance criteria"
+            out.append((bool(feats) and not no_ac, "every item of every MVP feature has acceptance criteria"
                         + (f" (missing: {', '.join(no_ac)})" if no_ac else "" if feats else " (no MVP feature yet)")))
             out.append(((p.root / "toolset.json").exists(), "toolset.json written from the stack decision"))
     else:
         f = p.feature(item)
         if target == "settled":
-            out.append((not unfilled(f["text"]) and has_criteria(f["text"]), f"{item} has a goal and acceptance criteria"))
+            out.append((not unfilled(f["text"]) and has_criteria(f["text"]), f"{item} has a goal, and every item has acceptance criteria"))
+            out.append((f.get("Screens") in ("yes", "no"), f"{item} says whether it has screens (Screens: yes or no)"))
             live = {q["id"] for q in p.items("Q") if q.get("Status") in ("open", "discussing")}
             still = [q for q in ids(section(f["text"], "Open points")) if q in live]
             out.append((not still, f"no open point left in {item}" + (f" ({', '.join(still)})" if still else "")))
@@ -334,11 +347,11 @@ def move_checks(p, item, target):
         out.append(((p.root / "build" / item / "summary.md").exists(), f"build/{item}/summary.md written"))
         out.append(((p.root / "build" / item / "retro.md").exists(), f"build/{item}/retro.md written (chef.py retro {item})"))
         gaps = [q["id"] for q in open_gaps(p, item)]
-        out.append((not gaps, "no gap found during build left open" + (f" ({', '.join(gaps)})" if gaps else "")))
+        out.append((not gaps, "no question found during build left open" + (f" ({', '.join(gaps)})" if gaps else "")))
     return out
 
 
-# ------------------------------------------------------------------ the checklist and gaps
+# ------------------------------------------------------------------ the checklist
 def map_path(p, item):
     return p.root / "checklists" / f"{item}.md"
 
@@ -353,19 +366,26 @@ def needs_map(p, item):
 
 def map_points(p, item):
     """The points of checklists/<item>.md: [{state: open|settled|out, text, refs}]."""
-    path = map_path(p, item)
+    try:
+        text = p.read(f"checklists/{item}.md")
+    except (OSError, UnicodeError):
+        raise SystemExit(f"cannot read checklists/{item}.md: it is a folder, locked or not a text file; fix it first")
     out = []
-    for line in (path.read_text(encoding="utf-8") if path.exists() else "").splitlines():
+    for line in text.splitlines():
         m = re.match(r"^\s*- \[([ xX-])\] (.+)$", line)
         if m:
             out.append({"state": MAP_MARKS[m.group(1).lower()], "text": m.group(2).strip(), "refs": ids(m.group(2))})
     return out
 
 
+def checklist_missing(item):
+    return f"checklists/{item}.md written: every point the item needs settled (chef.py checklist {item})"
+
+
 def map_checks(p, item):
     """(passed, description): the checklist exists, nothing on it is open, every settled point names its decision."""
     if not map_path(p, item).exists():
-        return [(False, f"checklists/{item}.md written: every point the item needs settled (chef.py map {item})")]
+        return [(False, checklist_missing(item))]
     points = map_points(p, item)
     accepted = {d["id"] for d in p.items("D") if d.get("Status") == "accepted"}
     left = [pt["text"] for pt in points if pt["state"] == "open"]
@@ -377,22 +397,31 @@ def map_checks(p, item):
 
 def open_gaps(p, item):
     """Questions found during the build of `item` that nobody has decided yet."""
-    return [q for q in p.items("Q") if home_of(q) == item and q.get("Found in", "-") != "-"
-            and q.get("Status") in ("open", "discussing")]
+    return [q for q in found_in_build(p, item) if q.get("Status") in ("open", "discussing")]
+
+
+def found_in_build(p, item):
+    """Every question found during the build of `item`; the MVP's build counts those of its features."""
+    return [q for q in p.items("Q") if q.get("Found in", "-") != "-" and built_with(p, home_of(q)) == item]
 
 
 def home_key(item):
     return "Milestone" if item == "mvp" else "Feature"
 
 
-def cmd_map(args):
+def new_checklist(p, item):
+    """The text of an empty checklists/<item>.md, from its template."""
+    name = "the MVP" if item == "mvp" else f"{item}: {p.feature(item)['title']}"
+    return fill("map.md", ITEM=item, NAME=name, KEY=home_key(item))
+
+
+def cmd_checklist(args):
     p = Product(args.dir)
     check_item(p, args.item)
     path = map_path(p, args.item)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        name = "the MVP" if args.item == "mvp" else f"{args.item}: {p.feature(args.item)['title']}"
-        path.write_text(fill("map.md", ITEM=args.item, NAME=name, KEY=home_key(args.item)), encoding="utf-8")
+        path.write_text(new_checklist(p, args.item), encoding="utf-8")
         print(f"wrote {path}")
     if not needs_map(p, args.item):
         print(f"{args.item} is small: its checklist is optional")
@@ -413,29 +442,6 @@ def require_title(text, also=""):
     if not text.strip() or text.splitlines() != [text] or any(c in text for c in "|" + also):
         raise SystemExit("the question's title cannot be empty or contain "
                          + ", ".join(f"'{c}'" for c in "|" + also) + " or line breaks")
-
-
-def cmd_gap(args):
-    """An undecided point found during build: a blocking question tied to the item, on its checklist."""
-    p = Product(args.dir)
-    check_item(p, args.item)
-    if STAGES.index(p.stage(args.item)) < STAGES.index("settled"):
-        raise SystemExit(f"{args.item} is {p.stage(args.item)}: not settled yet, add a question instead")
-    require_title(args.title, also="[]")
-    qid = p.next_id("Q")
-    found = f"build {args.slice}" if args.slice else f"{p.stage(args.item)}"
-    body = fill("question.md", ID=qid, TITLE=args.title, KEY=home_key(args.item), ITEM=args.item, BLOCKING="yes",
-                DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
-    body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Found in | {found} |")
-    (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
-    path = map_path(p, args.item)
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(fill("map.md", ITEM=args.item, NAME=args.item, KEY=home_key(args.item)), encoding="utf-8")
-    path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + f"\n- [ ] {args.title} ({qid})\n", encoding="utf-8")
-    log_event(p, "gap", f"{qid} found during {found}: {args.title}", item=args.item, slice=args.slice)
-    print(qid)
-    print(f"slice paused until it is settled: /chef:discover {args.item}")
 
 
 # ------------------------------------------------------------------ the build plan and its crew
@@ -800,7 +806,7 @@ def cmd_retro(args):
         found = caught.get(role, [])
         lines.append(f"- {role}: {len(found)} " + ("problem" if len(found) == 1 else "problems")
                      + "".join(f"\n  - {x}" for x in found))
-    gaps = [q for q in p.items("Q") if home_of(q) == args.item and q.get("Found in", "-") != "-"]
+    gaps = found_in_build(p, args.item)
     rounds = {}
     for e in mine:
         if e.get("slice"):
@@ -812,7 +818,8 @@ def cmd_retro(args):
                 ROUNDS="\n".join(f"- {s}: {n}" for s, n in sorted(rounds.items())) or "No slice logged.",
                 TOKENS=(f"Total {t['total']:,}.\n" + "\n".join(f"- {r}: {n:,} ({100 * n // t['total']}%)"
                         for r, n in sorted(t["role"].items(), key=lambda kv: -kv[1]))) if t["total"] else "None logged.",
-                TRIALS="\n".join(f"- {name} ({why}): keep | drop, because ..." for name, why in trials(p)))
+                TRIALS="\n".join(f"- {name} ({why}): keep | drop, because ..." for name, why in trials(p)),
+                FLAG=f"--{home_key(args.item).lower()} {args.item}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body, encoding="utf-8")
     log_event(p, "build", f"retro of {args.item} written", item=args.item, phase="DONE")
@@ -868,7 +875,7 @@ def cmd_task(args):
     phase = args.phase or ROLE_PHASE.get(role, "REVIEW")
     gaps = [q["id"] for q in open_gaps(p, args.item) if q.get("Found in") == f"build {args.slice}"]
     if gaps:
-        raise SystemExit(f"refused: slice {args.slice} is paused by {', '.join(gaps)} (/chef:discover {args.item})")
+        raise SystemExit(f"refused: slice {args.slice} is paused by {', '.join(gaps)} (/chef:explore {args.item})")
     meta = slices_meta(p, args.item)
     if role != "Planner" and args.slice not in meta:
         meta[args.slice] = {"base": git(p.root, "rev-parse", "HEAD") or None, "started": today()}
@@ -901,8 +908,21 @@ def cmd_task(args):
     print(f"prompt: Read {rel(path)} and do the task it describes.")
 
 
-def next_stage(stage):
+def no_screens(p, item):
+    """The feature's file says `Screens: no`: it goes from settled to building, with no design."""
+    return item != "mvp" and p.feature(item).get("Screens") == "no"
+
+
+def next_stage(p, item):
+    stage = p.stage(item)
+    if stage == "settled" and no_screens(p, item):
+        return "building"
     return STAGES[STAGES.index(stage) + 1] if stage in STAGES[:-1] else None
+
+
+def starter(p, item):
+    """The command that makes the next move by starting work, or None when the move needs /chef:approve."""
+    return None if p.stage(item) == "settled" and no_screens(p, item) else STARTED_BY.get(next_stage(p, item))
 
 
 def require_valid_stages(p):
@@ -930,13 +950,13 @@ def cmd_stage(args):
     p = Product(args.dir)
     check_item(p, args.item)
     now = p.stage(args.item)
-    nxt = next_stage(now)
+    nxt = next_stage(p, args.item)
     if not args.to:
         print(f"{args.item}: {now}")
         if nxt:
             for ok, text in move_checks(p, args.item, nxt):
                 print(("PASS   " if ok else "OPEN   ") + text)
-            print(f"next: {nxt} (" + (f"starts with {STARTED_BY[nxt]})" if nxt in STARTED_BY else "needs /chef:approve)"))
+            print(f"next: {nxt} (" + (f"starts with {starter(p, args.item)})" if starter(p, args.item) else "needs /chef:approve)"))
         return
     if args.to != nxt:
         raise SystemExit(f"{args.item} is {now}; it can only move to {nxt or 'nothing (shipped)'}, one stage at a time")
@@ -1032,7 +1052,7 @@ def to_sort(p):
 def settle_command(p, d):
     """The command that brings a proposed decision back to the owner: on what its question belongs to."""
     homes = [home_of(q) for q in p.items("Q") if q["id"] in ids(d.get("Answers"))]
-    return f"/chef:discover {(homes[0] if homes else focus(p)) or 'mvp'}"
+    return f"/chef:explore {(homes[0] if homes else focus(p)) or 'mvp'}"
 
 
 def next_move_full(p):
@@ -1043,7 +1063,7 @@ def next_move_full(p):
         return "/chef:vision", "finish the vision: " + ", ".join(left), True
     moved = to_sort(p)
     if moved:
-        return "/chef:discover mvp", (f"sort the {len(moved)} open question(s) and topic(s) moved to the MVP: each one stays, "
+        return "/chef:explore mvp", (f"sort the {len(moved)} open question(s) and topic(s) moved to the MVP: each one stays, "
                                       "goes to a feature, or is dropped"), True
     item = focus(p)
     proposed = [d for d in p.items("D") if d.get("Status") == "proposed"]
@@ -1053,35 +1073,36 @@ def next_move_full(p):
     for i in p.open_items():
         gaps = open_gaps(p, i)
         if gaps:
-            return f"/chef:discover {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it", True
+            return f"/chef:explore {i}", f"{gaps[0]['id']} ({gaps[0]['title']}) was found during the build: settle it", True
     if item is None:
         return "/chef:idea", "everything is shipped: capture the next idea", True
     stage = p.stage(item)
-    nxt = next_stage(stage)
+    nxt = next_stage(p, item)
     failed = [t for ok, t in move_checks(p, item, nxt) if not ok]
-    if nxt in STARTED_BY:
+    if stage == "exploring" and failed:
+        return f"/chef:explore {item}", "still missing: " + failed[0], True
+    if starter(p, item):
         if nxt == "designing" and fields(p.read("design/system.md")).get("Status") != "approved":
             return "/chef:design system", "set the shared look before designing screens", True
         return f"{STARTED_BY[nxt]} {item}", ("first: " + failed[0]) if failed else f"move {item} to {nxt}", True
     if stage == "building" and (failed or plan_waits(p, item)):
         return build_move(p, item, failed)
     if not failed:
-        return f"/chef:approve {item}", f"{item} is ready to be {nxt}: say yes or no", True
-    command = {"shaping": "/chef:discover", "designing": "/chef:design", "building": "/chef:build"}[stage]
-    return f"{command} {item}", "still missing: " + failed[0], True
+        return f"/chef:approve {item}", f"{item} is ready to {'start building' if nxt == 'building' else 'be ' + nxt}: say yes or no", True
+    return closer(item, nxt, failed[0]), "still missing: " + failed[0], True
 
 
 def waiting_on_owner(p):
     out = [f"{d['id']}: {d['title']} (decision)" for d in p.items("D") if d.get("Status") == "proposed"]
     for item in p.open_items():
-        out += [f"{q['id']}: {q['title']} (found during the build of {item}: /chef:discover {item})" for q in open_gaps(p, item)]
+        out += [f"{q['id']}: {q['title']} (found during the build of {item}: /chef:explore {item})" for q in open_gaps(p, item)]
         if p.stage(item) == "building" and plan_waits(p, item):
             out.append(f"{item}: plan and crew to approve (/chef:approve {item})")
         if p.stage(item) == "building":
             out += [f"{item}: slice {x['slice']} failed 3 rounds, you decide (/chef:build {item})" for x in stuck_slices(p, item)]
-        nxt = next_stage(p.stage(item))
-        if nxt and nxt not in STARTED_BY and all(ok for ok, _ in move_checks(p, item, nxt)):
-            out.append(f"{item}: ready to be {nxt} (/chef:approve {item})")
+        nxt = next_stage(p, item)
+        if nxt and not starter(p, item) and all(ok for ok, _ in move_checks(p, item, nxt)):
+            out.append(f"{item}: ready to {'start building' if nxt == 'building' else 'be ' + nxt} (/chef:approve {item})")
     return out
 
 
@@ -1129,8 +1150,10 @@ def log_event(p, kind, text, **extra):
 
 def cmd_log(args):
     p = Product(args.dir)
+    if args.item:
+        require_home(p, args.item)
     if args.phase and not args.item:
-        raise SystemExit("--phase needs --item (mvp or a feature id)")
+        raise SystemExit("--phase needs --feature F-001 or --milestone mvp")
     if (args.agent or args.role) and not args.phase:
         raise SystemExit("--agent and --role need --phase (the build step the agent works in)")
     if args.phase and args.phase != "PLAN" and p.stage(args.item) == "building" and not all(ok for ok, _ in plan_checks(p, args.item)):
@@ -1243,18 +1266,50 @@ def fill(template, **values):
     return text
 
 
+def require_home(p, item):
+    if item != "mvp" and not p.feature(item):
+        raise SystemExit(f"{item} not found")
+
+
 def cmd_add_question(args):
+    """A new open question. Raised while its feature or the MVP is building, it was found during that build: blocking
+    and on the checklist; --item also pauses that item of the plan."""
     p = Product(args.dir)
-    if args.feature and not p.feature(args.feature):
-        raise SystemExit(f"{args.feature} not found")
-    require_title(args.title)
-    home = args.feature or args.milestone
+    home, part = args.item, args.slice
+    require_home(p, home)
+    build = built_with(p, home)
+    if part is not None:
+        check_item(p, build)
+        if p.stage(build) != "building":
+            raise SystemExit(f"{build} is {p.stage(build)}, not building: leave out --item")
+        part = part.strip()
+        planned = [x["id"] for x in plan_slices(p, build)]
+        if part not in planned:
+            raise SystemExit(f"no item {part!r} in build/{build}/plan.md; items: {', '.join(planned) or 'none yet'}")
+    found = f"build {part}" if part else "building" if p.stage(build) == "building" else None
+    require_title(args.title, also="[]" if found else "")            # it also becomes a line of the checklist
     qid = p.next_id("Q")
     body = fill("question.md", ID=qid, TITLE=args.title, KEY=home_key(home), ITEM=home,
-                BLOCKING="yes" if args.blocking else "no", DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
-    (p.root / "questions" / f"{qid}-{slug(args.title)}.md").write_text(body, encoding="utf-8")
-    log_event(p, "question", f"{qid} raised: {args.title}")
+                BLOCKING="yes" if args.blocking or found else "no", DATE=today(), CONTEXT=args.context or "", OPTIONS=args.options or "-")
+    path = p.root / "questions" / f"{qid}-{slug(args.title)}.md"
+    if found:
+        body = body.replace("| Answered by | - |", f"| Answered by | - |\n| Found in | {found} |", 1)
+        checklist = map_path(p, build)
+        try:
+            points = checklist.read_text(encoding="utf-8") if checklist.exists() else new_checklist(p, build)
+            path.write_text(body, encoding="utf-8")
+            checklist.parent.mkdir(parents=True, exist_ok=True)
+            checklist.write_text(points.rstrip("\n") + f"\n- [ ] {args.title} ({qid})\n", encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            path.unlink(missing_ok=True)                             # never a question without its checklist point
+            raise SystemExit(f"question not recorded: it must also go on {checklist}, and that failed ({exc})")
+        log_event(p, "question", f"{qid} found during {found}: {args.title}", item=build, slice=part)
+    else:
+        path.write_text(body, encoding="utf-8")
+        log_event(p, "question", f"{qid} raised: {args.title}")
     print(qid)
+    if found:
+        print(f"{part} is paused" if part else f"{build} cannot be shipped", f"until it is settled: /chef:explore {build}")
 
 
 def cmd_add_decision(args):
@@ -1391,7 +1446,12 @@ def problems(p, separation=True):
         if path.stem != "README" and path.stem not in items:
             errs.append(f"checklists/{path.name}: no item called {path.stem}")
         elif path.stem != "README":
-            for ref in ids(path.read_text(encoding="utf-8")):
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                errs.append(f"checklists/{path.name}: cannot be read: it is a folder, locked or not a text file")
+                continue
+            for ref in ids(text):
                 if ref not in known:
                     errs.append(f"checklists/{path.name}: refers to unknown {ref}")
     for item in qs + ds + fs:
@@ -1946,7 +2006,11 @@ def closer(item, target, text):
         return f"/chef:approve {item}"
     if item == "mvp" and target == "exploring":
         return "/chef:vision"
-    return {"settled": "/chef:discover", "designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
+    if target == "settled" and text.startswith(("every item of", f"{item} has", f"{item} says")):
+        return f"/chef:shape {item}"
+    if target in ("shaping", "settled") or text.startswith("no question found during build"):
+        return f"/chef:explore {item}"
+    return {"designed": "/chef:design", "shipped": "/chef:build"}.get(target, "") + f" {item}"
 
 
 DASH = KIT / "scripts" / "dashboard"
@@ -1979,7 +2043,7 @@ def bullets(text):
 def item_state(p, i, feats, adopted):
     """One board item: what it is, its stage, and what is left before the next stage."""
     stage = p.stage(i)
-    nxt = next_stage(stage)
+    nxt = next_stage(p, i)
     checks = [{"ok": ok, "text": plain(t), "command": "" if ok else closer(i, nxt, t)} for ok, t in (move_checks(p, i, nxt) if nxt else [])]
     out = {"id": i, "stage": stage, "label": STAGE_WORDS[stage][0], "hint": STAGE_WORDS[stage][1],
            "next": STAGE_WORDS[nxt][0] if nxt else None, "checks": checks}
@@ -1996,6 +2060,8 @@ def item_state(p, i, feats, adopted):
         out.update(title=f["title"], goal="" if goal.upper().startswith("TODO") else goal,   # never show a template's TODO
                    scope=bullets(section(f["text"], "Scope")), criteria=bullets(section(f["text"], "Items")),
                    refs=ids(section(f["text"], "Open points") + " " + (f.get("Decisions") or "")))
+        if no_screens(p, i):
+            out["skipped"] = {"designing": "not needed", "designed": "not needed"}
     return out
 
 
@@ -2159,7 +2225,7 @@ def dashboard_state(p, served=False):
              for d in ds if d.get("Status") == "proposed"]
     for i in items:
         for q in open_gaps(p, i):
-            inbox.append({"kind": "gap", "key": q["id"], "item": i, "command": f"/chef:discover {i}",
+            inbox.append({"kind": "gap", "key": q["id"], "item": i, "command": f"/chef:explore {i}",
                           "found": q.get("Found in", ""), **question(q)})
         if p.stage(i) == "building":
             titles = {x["id"]: x["title"] for x in plan_slices(p, i)}
@@ -2172,8 +2238,8 @@ def dashboard_state(p, served=False):
                           "slices": plan_slices(p, i), "risks": bullets(section(plan, "Risks")) or
                           [x for x in [first_para(section(plan, "Risks"))] if x and not x.upper().startswith("TODO")],
                           "crew": plan_crew(p, i)})
-        nxt = next_stage(p.stage(i))
-        if nxt and nxt not in STARTED_BY and all(ok for ok, _ in move_checks(p, i, nxt)):
+        nxt = next_stage(p, i)
+        if nxt and not starter(p, i) and all(ok for ok, _ in move_checks(p, i, nxt)):
             inbox.append({"kind": "ready", "key": "ready-" + i, "item": i, "command": f"/chef:approve {i}",
                           "from": STAGE_WORDS[p.stage(i)][0], "to": STAGE_WORDS[nxt][0]})
 
@@ -2277,12 +2343,12 @@ def make_server(product_dir, port=8765, interval=0.5):
                 return self.send("<p>forbidden</p>", code=403)
             try:
                 p = Product(root)
+                if path == "/":
+                    return self.send(render_dashboard(p, served=True))
+                if path == "/state.json":
+                    return self.send(json.dumps(dashboard_state(p, served=True)), "application/json")
             except SystemExit as exc:
                 return self.send(f"<p>{esc(exc.code)}</p>", code=500)
-            if path == "/":
-                return self.send(render_dashboard(p, served=True))
-            if path == "/state.json":
-                return self.send(json.dumps(dashboard_state(p, served=True)), "application/json")
             if path == "/events":
                 return self.stream()
             return self.send("<p>not found</p>", code=404)
@@ -2343,6 +2409,22 @@ def kit_version():
         return "unknown"
 
 
+def feature_id(value):
+    if not re.fullmatch(r"F-\d{3}", value):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a feature id, e.g. F-001")
+    return value
+
+
+def add_target(s):
+    s.add_argument("item", metavar="milestone|feature", help="mvp, the only milestone, or a feature id, e.g. F-001")
+
+
+def add_home(s, required=False):
+    home = s.add_mutually_exclusive_group(required=required)
+    home.add_argument("--milestone", dest="item", choices=["mvp"])
+    home.add_argument("--feature", dest="item", type=feature_id, help="a feature id, e.g. F-001")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dir", default="product", help="product folder (default: ./product)")
@@ -2356,14 +2438,14 @@ def main(argv=None):
     s = sub.add_parser("adopt")
     s.add_argument("--reason", required=True)
     s = sub.add_parser("reopen")
-    s.add_argument("item")
+    add_target(s)
     s.add_argument("--reason", required=True)
     s = sub.add_parser("log")
     s.add_argument("text")
     s.add_argument("--kind", default="note", help="note, build, test, review, design, discovery, ...")
-    s.add_argument("--item")
+    add_home(s)
     s.add_argument("--phase", choices=PHASES)
-    s.add_argument("--slice", help="e.g. 2/5")
+    s.add_argument("--item", dest="slice", metavar="ITEM", help="the item of the build plan, e.g. S2 or 2/5")
     s.add_argument("--round", type=int, choices=[1, 2, 3])
     s.add_argument("--tests", help="e.g. 12/14")
     s.add_argument("--command", help="the /chef command running")
@@ -2374,9 +2456,9 @@ def main(argv=None):
     s.add_argument("--tokens", type=int, help="the tokens the agent used, from its result, when it ends")
     s = sub.add_parser("add-question")
     s.add_argument("--title", required=True)
-    home = s.add_mutually_exclusive_group(required=True)
-    home.add_argument("--milestone", choices=["mvp"])
-    home.add_argument("--feature", help="a feature id, e.g. F-001")
+    add_home(s, required=True)
+    s.add_argument("--item", dest="slice", metavar="ITEM",
+                   help="found while building this item of the plan, e.g. S2: the question is blocking and pauses it")
     s.add_argument("--blocking", action="store_true")
     s.add_argument("--context")
     s.add_argument("--options")
@@ -2396,41 +2478,35 @@ def main(argv=None):
     s.add_argument("--goal")
     s.add_argument("--size", choices=SIZES, default="complex",
                    help="small: no new screen, data change or outside service, one slice (no checklist)")
-    s = sub.add_parser("map")
-    s.add_argument("item")
-    s = sub.add_parser("gap")
-    s.add_argument("item")
-    s.add_argument("title")
-    s.add_argument("--slice", help="the slice it was found in, e.g. S2")
-    s.add_argument("--context")
-    s.add_argument("--options")
+    s = sub.add_parser("checklist")
+    add_target(s)
     s = sub.add_parser("drop")
     s.add_argument("id")
     s.add_argument("--reason", required=True)
     s = sub.add_parser("stage")
-    s.add_argument("item")
+    add_target(s)
     s.add_argument("to", nargs="?", choices=STAGES)
     s = sub.add_parser("task")
-    s.add_argument("item")
-    s.add_argument("--slice", help="the slice's id from the plan, e.g. S1")
+    add_target(s)
+    s.add_argument("--item", dest="slice", metavar="ITEM", help="the item's id from the plan, e.g. S1")
     s.add_argument("--role", required=True, help="a role of the crew, e.g. Tester, Builder, QA, Security reviewer")
     s.add_argument("--agent", help="which agent, when the crew has more than one for the role")
     s.add_argument("--phase", choices=PHASES, help="the build step (default: the role's own, a tester's is TESTS)")
     s.add_argument("--round", type=int, default=1, choices=[1, 2, 3])
     s.add_argument("--input", action="append", help="a file this agent must read, e.g. the report it fixes")
     s = sub.add_parser("cost")
-    s.add_argument("item")
+    add_target(s)
     s = sub.add_parser("retro")
-    s.add_argument("item")
+    add_target(s)
     s = sub.add_parser("lesson")
     s.add_argument("text")
-    s.add_argument("--item", required=True)
+    add_home(s, required=True)
     s.add_argument("--about", choices=list(LESSON_SECTIONS), default="product", help="chef: a proposal for Chef itself")
     s = sub.add_parser("guard")
-    s.add_argument("item")
-    s.add_argument("--slice", required=True)
+    add_target(s)
+    s.add_argument("--item", dest="slice", metavar="ITEM", required=True, help="the item's id from the plan, e.g. S1")
     s = sub.add_parser("plan")
-    s.add_argument("item")
+    add_target(s)
     s.add_argument("--approve", action="store_true", help="only on the owner's explicit yes to the plan and its crew")
     s = sub.add_parser("move-over")
     s.add_argument("--yes", action="store_true", help="only on the owner's explicit yes to the listed changes")
@@ -2446,12 +2522,15 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("--project", default=".", help="the product's repository (default: .)")
     args = ap.parse_args(argv)
+    if re.fullmatch(r"mvp|F-\d{3}", getattr(args, "slice", None) or ""):
+        raise SystemExit(f"--item is an item of the build plan, not {args.slice}: use --feature F-NNN for a feature, "
+                         "--milestone mvp for the MVP")
     # /chef:start runs detect, then move-over; everything else waits until the folder is moved
     if args.cmd not in ("detect", "move-over") and (Path(args.dir) / "product.json").exists() and old_layout(Product(args.dir)):
         raise SystemExit(f"{args.dir} is in the layout of an earlier Chef. Run /chef:start: it shows what will change and "
                          "moves it over on your yes")
     {"init": cmd_init, "add-question": cmd_add_question, "add-decision": cmd_add_decision,
-     "accept": cmd_accept, "add-feature": cmd_add_feature, "map": cmd_map, "gap": cmd_gap, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
+     "accept": cmd_accept, "add-feature": cmd_add_feature, "checklist": cmd_checklist, "drop": cmd_drop, "stage": cmd_stage, "plan": cmd_plan, "task": cmd_task, "guard": cmd_guard, "cost": cmd_cost, "retro": cmd_retro, "lesson": cmd_lesson, "next": cmd_next, "status": cmd_status,
      "check": cmd_check, "dashboard": cmd_dashboard, "deps": cmd_deps, "settings": cmd_settings,
      "detect": cmd_detect, "scan": cmd_scan, "adopt": cmd_adopt, "reopen": cmd_reopen, "log": cmd_log,
      "serve": cmd_serve, "move-over": cmd_move_over, "skills": cmd_skills}[args.cmd](args)

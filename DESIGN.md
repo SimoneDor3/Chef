@@ -203,9 +203,13 @@ owner runs `/mattpocock-skills:wayfinder` to chart it and the checklist links it
 file, each a `### F-NNN.n Title` with its own acceptance criteria. A small feature is one item.
 
 **Questions found during build.** If a build reaches a point nobody decided, the agent stops and
-reports it; `chef.py add-question --feature F-004` records it as a blocking question, adds it to the
-checklist and pauses the item it blocks. `/chef:explore <feature>` settles it (the feature stays
-`building`); then the item resumes. Build never decides scope.
+reports it; `chef.py add-question --feature F-004 --item F-004.1` records it as a blocking question,
+adds it to the checklist and pauses the item it blocks. `--item` is only for a running build, with an
+id its plan lists; anything else is refused. Without `--item` no item pauses, but the feature cannot
+be shipped until it is settled. While the MVP is building, a question on one of its features counts
+for the MVP's build: it goes on the MVP's checklist and blocks shipping the MVP.
+`/chef:explore <feature>` settles it (the feature stays `building`); then the item resumes. Build
+never decides scope.
 
 `/chef:approve mvp` settles the MVP when the vision and `mvp.md` are filled in, its checklist has no
 open point, no blocking question is open, every item of every MVP feature has acceptance criteria,

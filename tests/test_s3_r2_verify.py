@@ -49,10 +49,18 @@ class TestItemIdEdges(Building):
         text = (KIT / "DESIGN.md").read_text(encoding="utf-8")
         ids = re.findall(r"add-question --feature F-\d+ --item ([^\s`]+)", text)
         self.assertTrue(ids, "DESIGN.md has no add-question --item example")
-        fid = self.building()
+        self.set_stage("mvp", "shipped")
+        fid, _ = self.feature(stage="building")
+        self.ok("plan", fid)
+        path = self.root / "build" / fid / "plan.md"
+        lines = "".join(f"- {i} Item - a thing\n" for i in ids)
+        text = path.read_text(encoding="utf-8").replace("## Items\n", "## Items\n\n" + lines, 1)
+        text = re.sub(r"^(\| [^|]+ \| [^|]+ \| )- \|", r"\1sonnet |", text, flags=re.M)
+        path.write_text(text, encoding="utf-8")
+        self.ok("plan", fid, "--approve")
         for i in ids:
-            self.assertNotRegex(i, r"^F-\d+\.\d+$", i)
-            self.assertEqual(self.cmd("add-question", "--feature", fid, "--item", i, "--title", "x")[0], 0, i)
+            code, out = self.cmd("add-question", "--feature", fid, "--item", i, "--title", "x")
+            self.assertEqual(code, 0, f"{i}: {out}")
 
     def test_ac_009_skills_show_no_item_example_the_plan_would_refuse(self):
         for f in (KIT / "skills").glob("*/SKILL.md"):

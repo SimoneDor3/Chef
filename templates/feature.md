@@ -4,6 +4,7 @@
 |---|---|
 | Label | {{LABEL}} |
 | Size | {{SIZE}} |
+| Screens | - |
 | Journeys | - |
 | Decisions | - |
 

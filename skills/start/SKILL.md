@@ -40,7 +40,7 @@ The existing code is the MVP, already shipped. Read first, draft, and let the ow
    lists the stack from the manifest files. Read the README and docs.
 3. **Vision.** Draft each section of `vision.md` from what the code and docs show; the owner corrects
    each one. Anything you cannot tell from the code becomes a question, not a guess.
-4. **Stack.** Write `toolset.json` from `scan` and the code, as `/chef:discover` describes, record the
+4. **Stack.** Write `toolset.json` from `scan` and the code, as `/chef:explore` describes, record the
    stack as an accepted decision on the owner's yes, and run `/chef:skills` for what is missing.
 5. **What exists.** List what already works, grouped into features. On the owner's yes, record each
    with `add-feature --label MVP` and acceptance criteria that describe today's behaviour.

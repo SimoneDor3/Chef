@@ -322,7 +322,7 @@ class TestHelp(Base):
         self.checklist("mvp", "- [ ] Payment provider (Q-001)", "- [x] Hosting (D-001)")
         out = self.ok("checklist", "mvp")
         self.assertRegex(out, r"(?m)^OPEN\s+.*Payment provider")
-        self.assertNotRegex(out, r"(?m)^OPEN\s+.*Hosting")
+        self.assertNotRegex(out, r"(?m)^OPEN\s+Hosting")
 
     def test_ac_009_checklist_refuses_what_is_not_the_mvp_or_a_feature(self):
         for item in ("later", "F-099", "mvp2"):

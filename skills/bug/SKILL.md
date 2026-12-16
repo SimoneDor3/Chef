@@ -13,7 +13,7 @@ Load the `chef` skill first. The bug: $ARGUMENTS
    decision says, it is not a bug: hand it to `/chef:idea` and stop.
 3. Otherwise, with Ponytail on (`/ponytail full`):
    - find the cause with `mattpocock-skills:diagnosing-bugs`; log each agent as in `/chef:build`
-     (`chef.py log "..." --kind bug --item <feature> --phase ... --agent ...`);
+     (`chef.py log "..." --kind bug --feature <feature> --phase ... --agent ...`);
    - a fresh Chef `tester` reproduces it as a failing test from the bug report alone; commit it;
    - a fresh Chef `builder` fixes it with the smallest change and never edits the test; the build
      fixer from `toolset.json` if the build breaks;

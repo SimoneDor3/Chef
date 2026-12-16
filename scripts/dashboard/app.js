@@ -130,7 +130,7 @@
     var s = p.s, cur = (s.items[p.sel] || {}).stage, at = s.board.map(function (st) { return st.stage; }).indexOf(cur);
     var nodes = s.board.map(function (st, i) {
       return {
-        key: st.stage, label: st.label, state: i < at ? "done" : i === at ? "here" : "ahead",
+        key: st.stage, label: st.label, meta: ((s.items[p.sel] || {}).skipped || {})[st.stage], state: i < at ? "done" : i === at ? "here" : "ahead",
         disc: html`<b>${st.items.length}</b>`,
         extra: st.items.length ? html`<span class="chips">${st.items.map(function (id) {
           var live = working(buildOf(s, id)).length;

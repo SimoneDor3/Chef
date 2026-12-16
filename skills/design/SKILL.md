@@ -1,7 +1,7 @@
 ---
 name: design
 description: Chef's design step - the shared design system first, then screens per journey for the MVP or a feature, reviewed and approved by the owner in the browser. Use when the owner wants to set the look of the product or design an item's screens.
-argument-hint: "<system | mvp | feature>"
+argument-hint: "<system | milestone | feature>"
 ---
 
 # /chef:design
@@ -17,7 +17,9 @@ stack; offer the owner two or three, with your recommendation. Build a small moc
 HTML in `design/`) showing it, run `/hallmark audit <page>` on it, then review it with the owner in
 the browser. Set `Status` to `approved` only on their yes.
 
-## `mvp` or a feature
+## A milestone (`mvp`) or a feature
+
+A feature with `Screens: no` is not designed: `/chef:approve <feature>` moves it from settled to building. Stop here.
 
 1. If `design/system.md` is not approved, do `system` first. If the item is `settled`, run
    `chef.py stage <item> designing` (if refused, say what is missing and stop). If it is already

@@ -73,16 +73,17 @@ Chef looks at the repository and recommends one of three options:
 | `adopt` | code already exists | reads the code and drafts what it finds; you correct it |
 | `continue` | Chef is already set up | a short recap, then the next move |
 
-Then follow the next move Chef names. The main commands:
+Then follow the next move Chef names. The only milestone is the MVP, `mvp`. The main commands:
 
 | Command | Does |
 |---|---|
 | `/chef:start [new \| adopt \| continue]` | begins every session |
 | `/chef:vision <brief>` | writes the product's vision with you |
-| `/chef:discover <mvp \| feature>` | settles what to build, one question at a time |
-| `/chef:approve <mvp \| feature>` | locks scope, design or a finished build, on your yes |
-| `/chef:design <system \| mvp \| feature>` | the look first, then the screens, reviewed in the browser |
-| `/chef:build <mvp \| feature>` | plan, tests, code, verify, review, sign-off |
+| `/chef:explore <milestone \| feature>` | finds every problem and edge case, one question at a time |
+| `/chef:shape <milestone \| feature>` | cuts it into items, each with its acceptance criteria |
+| `/chef:approve <milestone \| feature>` | locks scope, design or a finished build, on your yes |
+| `/chef:design <system \| milestone \| feature>` | the look first, then the screens, reviewed in the browser |
+| `/chef:build <milestone \| feature>` | plan, tests, code, verify, review, sign-off |
 | `/chef:idea <text>` | captures a new idea and helps decide if it is worth doing |
 | `/chef:bug <text>` | from a bug report to a tested fix |
 | `/chef:status` | where things stand, and the dashboard |
