@@ -674,10 +674,15 @@ def git(project, *argv, must=False, ok=(0,)):
 
 def items_meta(p, home):
     path = p.root / "build" / home / "items.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    except ValueError:
+    if not path.exists():
         return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise SystemExit(f"build/{home}/items.json is damaged: {e}; fix it or restore it from git")
+    if not isinstance(data, dict):
+        raise SystemExit(f"build/{home}/items.json is damaged: it is not an object; fix it or restore it from git")
+    return data
 
 
 def save_items_meta(p, home, data):
@@ -1696,7 +1701,10 @@ def old_layout(p):
             or any(stage in OLD_STAGES for stage in p.meta["stages"].values())
             or any("Item" in q or "Topic" in q for q in p.items("Q"))
             or any("Item" in s for s in p.screens())
-            or any((p.root / "build").glob("*/slices.json")))
+            or any((p.root / "build").glob("*/slices.json"))
+            or any(re.search(r"^## Acceptance criteria[ \t]*$", f["text"], re.M) for f in p.items("F"))       # as rename_heading matches
+            or any(re.search(r"^## Slices[ \t]*$", f.read_text(encoding="utf-8", errors="replace"), re.M)
+                   for f in (p.root / "build").glob("*/plan.md")))
 
 
 def row_pattern(key):
