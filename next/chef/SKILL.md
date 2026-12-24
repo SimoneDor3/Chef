@@ -60,7 +60,7 @@ do other work that does not depend on the answer.
 | Stage | Done when |
 |---|---|
 | **Plan** | The issue says what the user gets, how we will check it, what is out, and the risk. The owner has said yes |
-| **Build** | It works and is tested, on its own branch, and the owner has tried it if there is something to see |
+| **Build** | It meets **Done means shown** below, on its own branch, and the owner has seen it if there is something to see |
 | **Review** | Someone who did not build it has checked it, and what matters is fixed |
 | **Deploy** | The owner has said yes, and it is where users get it |
 
@@ -71,6 +71,45 @@ uses the product without knowing how it was built. High (sign-in, network, secre
 data): also a security review, and a database review for data. One round, all together. Fix what loses data,
 opens a hole or breaks the plan, and check those fixes; if one still fails, call the owner. List the rest in
 the issue.
+
+## Done means shown
+
+"It should work" is not done. A job is ready for review when all of these are true:
+
+- **Every check in the plan has proof**: a test, a screenshot, a recording, or a command with its output.
+- **Tests**: new behaviour has a test that failed before the change; a bug has a test that reproduces it. The
+  project's whole suite, build and lint pass. Anything already failing before is named, not hidden.
+- **It ran for real**, started the way a user starts it, not only through tests.
+- **The change is clean**: only what the plan asked for, no debug leftovers, docs updated if they are now wrong.
+
+**When there is something to see**, tests are not enough. Whoever builds it looks at it and fixes what is wrong
+before showing it:
+
+| What changed | Proof |
+|---|---|
+| Still: layout, colour, text, a new screen | Screenshots, before and after, at the sizes and themes the product supports |
+| States: empty, loading, error, long text | One screenshot for each state the change touches |
+| Behaviour: clicks, forms, navigation, keyboard | A live test: go through the user's path in the running product, with a screenshot at each important step |
+| Movement: animation, drag, video, sound | A short recording, or the owner tries it. A screenshot proves nothing here |
+| Needs a real device, account or payment | Prepare everything, then the owner tries it with exact steps |
+
+In a live test, also try one wrong input and one interruption (back, reload, offline), and read the console or
+the logs for errors. Compare the result with the approved design, if there is one. Use the project's own way to
+run and capture the product; if it has none, use a browser for the web, or the platform's own tools. Use test
+data, never real accounts or private data.
+
+**Hand it over** in one short message, and put the same text in the issue:
+
+> **What changed**, in the owner's words.
+> **Proof:** each check in the plan, with its result. Show the pictures here in the chat.
+> **Try it:** the one command or link, and two or three things to do.
+> **Not checked:** what, and why.
+
+Never say something works if it was not run: put it under *Not checked*. The reviewer gets the plan and how to run
+the product, repeats the checks alone, and does not take the builder's proof as enough. If the owner or a
+review sends it back, the changed parts need new proof.
+
+A small fix needs only what fits it: for a changed label, one screenshot.
 
 ## The board
 

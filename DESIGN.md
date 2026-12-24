@@ -16,6 +16,8 @@ owner approves the draft and the old parts are removed.
   and disagrees.
 - **Four stages**: plan, build, review, deploy, plus later. A label says whose turn it is.
 - **Memory** is the project's tracker and a few files in its repository; Chef keeps them.
+- **Done means shown**: every check in the plan has proof before review. Screenshots for what stays still, a live
+  test for behaviour, a recording or the owner's own try for movement, and a list of what was not checked.
 - **Hiring**: the standard Claude Code crew first, then agents already in the project, then one specialist from
   ECC, copied into the project after the owner's yes. ECC is a pinned list to pick from, not an installed plugin.
   The model is chosen for each job, the cheapest that fits.
