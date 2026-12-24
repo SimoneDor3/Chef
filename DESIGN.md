@@ -16,7 +16,10 @@ owner approves the draft and the old parts are removed.
   and disagrees.
 - **Four stages**: plan, build, review, deploy, plus later. A label says whose turn it is.
 - **Memory** is the project's tracker and a few files in its repository; Chef keeps them.
-- **Hiring**: for each job Chef picks an existing agent or skill and the cheapest model that fits.
+- **Hiring**: the standard Claude Code crew first, then agents already in the project, then one specialist from
+  ECC, copied into the project after the owner's yes. ECC is a pinned list to pick from, not an installed plugin.
+  The model is chosen for each job, the cheapest that fits.
+- **Ponytail** is used for all code; Matt Pocock's skills give the method for each kind of job.
 - **Not in the first version**: a dashboard, `chef.py`, and starting work while no session is open.
 - **Stable** when, of 10 moves proposed on a real product, the owner agrees with at least 8 or is convinced by
   them, and no serious problem gets past review.
