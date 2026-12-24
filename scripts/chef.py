@@ -133,16 +133,12 @@ BUNDLED_SKILLS = [
     ("to-tickets", "mattpocock-skills", "cutting a build plan into items (the owner starts it)"),
     ("ponytail-review", "ponytail", "the code reviewer in the build loop"),
     ("caveman", "caveman", "terse output for worker agents (on trial)"),
-    ("ui-ux-pro-max", "ui-ux-pro-max", "the design system and screens: styles, palettes, type, UX rules"),
-    ("hallmark", "hallmark", "the check that a design does not look generated"),
 ]
 # what Chef does when a dependency is missing
 FALLBACKS = {
     "plugin ponytail": "Chef's code-reviewer reviews instead of Ponytail",
     "plugin mattpocock-skills": "Chef asks its questions itself and plans large features as points on the checklist",
     "plugin caveman": "worker agents write plainly",
-    "plugin ui-ux-pro-max": "Chef proposes the design system from the vision and the stack itself",
-    "plugin hallmark": "the UI reviewer checks the look against the design system alone",
 }
 SKIP_DIRS = {".git", ".claude", ".agents", "node_modules", ".venv", "venv", "env", "dist", "build", "target",
              "__pycache__", ".next", ".idea", ".vscode", "vendor", "coverage"}

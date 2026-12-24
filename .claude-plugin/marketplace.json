@@ -10,7 +10,7 @@
     {
       "name": "chef",
       "source": "./",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "category": "workflow",
       "description": "Guided product building: vision, MVP, design and build with an orchestrator, independent tests and QA, adoption of existing projects and a live local dashboard."
     },
@@ -19,10 +19,10 @@
       "source": {
         "source": "github",
         "repo": "DietrichGebert/ponytail",
-        "ref": "v5.3.3",
-        "sha": "7801d061243d7b753bad0e0b3c057cd250b11755"
+        "ref": "v5.4.0",
+        "sha": "4b36f09c2754e7663f93afe1ee8b79b684e59356"
       },
-      "version": "5.3.3",
+      "version": "5.4.0",
       "description": "Bundled with Chef: the simplest solution that works, during Build (pinned release)."
     },
     {
@@ -59,17 +59,6 @@
       "description": "Bundled with Chef: terse output for its worker agents, on trial (pinned release, Apache-2.0)."
     },
     {
-      "name": "ui-ux-pro-max",
-      "source": {
-        "source": "github",
-        "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
-        "ref": "v2.15.0",
-        "sha": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5"
-      },
-      "version": "2.15.0",
-      "description": "Bundled with Chef: styles, palettes, type and UX rules for the design system and screens (pinned release, MIT)."
-    },
-    {
       "name": "hallmark",
       "source": {
         "source": "github",
@@ -78,7 +67,7 @@
         "sha": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92"
       },
       "version": "2.0.0",
-      "description": "Bundled with Chef: the check that a design does not look generated (pinned commit, MIT)."
+      "description": "In Chef's catalogue, not installed with Chef: the check that a website does not look generated (pinned commit, MIT)."
     }
   ]
 }

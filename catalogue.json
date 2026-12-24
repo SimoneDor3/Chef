@@ -2,6 +2,17 @@
   "about": "Optional tools Chef offers by category. Chef installs one only on the owner's yes and records it in toolset.json under catalogue. status: optional, or trial (kept only if a retro shows it saves).",
   "categories": [
     {
+      "name": "Design",
+      "entries": [
+        {"name": "frontend-design", "kind": "plugin", "detect": "frontend-design", "source": "anthropics/claude-plugins-official", "licence": "Apache-2.0", "status": "optional",
+         "install": ["/plugin install frontend-design@claude-plugins-official"],
+         "why": "direction, type and colour for new screens; propose it when a feature or the MVP has screens"},
+        {"name": "hallmark", "kind": "plugin", "detect": "hallmark", "source": "Nutlope/hallmark, pinned in Chef's marketplace", "licence": "MIT", "status": "optional",
+         "install": ["/plugin install hallmark@chef"],
+         "why": "/hallmark audit: flags what makes a page look generated; propose it for websites"}
+      ]
+    },
+    {
       "name": "Stack agents and skills",
       "entries": [
         {"name": "ecc", "kind": "plugin", "detect": "ecc", "source": "affaan-m/ECC v2.2.3, pinned in Chef's marketplace", "licence": "MIT", "status": "optional",

@@ -26,10 +26,10 @@ a live dashboard shows where things stand and which agent is working on what.
   would, and independent reviewers check security, the code and the language. You sign off at the end.
 - **A live dashboard on your machine.** An Inbox with only what waits on you, each with what you
   need to decide; the build, item by item; the MVP and every feature by stage; and the decisions with their why.
-- **Pinned tools and a catalogue.** Chef's own agents, Ponytail, caveman, Matt Pocock's skills,
-  ui-ux-pro-max and hallmark come with Chef, each pinned to a reviewed release. A catalogue of
-  optional tools by category (the full ECC, gstack QA, a Codex second opinion, and more) is offered
-  when it fits, and installed only on your yes.
+- **Pinned tools and a catalogue.** Chef's own agents, Ponytail, caveman and Matt Pocock's skills
+  come with Chef, each pinned to a reviewed release. A catalogue of optional tools by category (design
+  skills, the full ECC, a Codex second opinion, and more) holds references only: Chef proposes one when a
+  task calls for it, and installs it only on your yes.
 - **Counts tokens and learns.** Every agent's tokens are logged, by role and item. Each build ends
   with a retro of facts (what each checker caught, the questions that reached build, rounds, tokens) and a few lessons that the
   next plan reads.
@@ -47,11 +47,9 @@ Installing Chef also installs the plugins it bundles:
 
 | Plugin | Release | What Chef uses it for |
 |---|---|---|
-| [Ponytail](https://github.com/DietrichGebert/ponytail) | v5.3.3 | the simplest solution that works, during the build |
+| [Ponytail](https://github.com/DietrichGebert/ponytail) | v5.4.0 | the simplest solution that works, during the build |
 | [mattpocock-skills](https://github.com/mattpocock/skills) | v1.3.2 | wayfinder, grilling, domain modelling, research, diagnosing bugs |
 | [caveman](https://github.com/JuliusBrussee/caveman) | v5.1.0 | terse output for the worker agents (off for you), on trial |
-| [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | v2.15.0 | styles, palettes, type and UX rules for the design |
-| [hallmark](https://github.com/Nutlope/hallmark) | commit `04977e1` | the check that a design does not look generated |
 
 Chef's build agents (planner, reviewers, build fixer) are copied from
 [ECC](https://github.com/affaan-m/ECC) v2.2.3 (see [`NOTICE-ECC.md`](NOTICE-ECC.md)); the full ECC is

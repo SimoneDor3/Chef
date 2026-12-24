@@ -480,7 +480,7 @@ class ChefTest(unittest.TestCase):
         plugin = json.loads((chef.KIT / ".claude-plugin" / "plugin.json").read_text())
         market = json.loads((chef.KIT / ".claude-plugin" / "marketplace.json").read_text())
         names = [p["name"] for p in chef.bundled()]
-        self.assertEqual(names, ["ponytail", "mattpocock-skills", "caveman", "ui-ux-pro-max", "hallmark"])
+        self.assertEqual(names, ["ponytail", "mattpocock-skills", "caveman"])
         self.assertEqual(sorted(plugin["dependencies"]), sorted(names))
         self.assertEqual(market["plugins"][0]["version"], plugin["version"])
         for p in market["plugins"][1:]:                       # every plugin but Chef: pinned by commit
@@ -488,7 +488,10 @@ class ChefTest(unittest.TestCase):
             self.assertRegex(p["source"]["sha"], r"^[0-9a-f]{40}$")
             self.assertIn(p["source"]["ref"], ("v" + p["version"], p["source"]["sha"]))  # a release, or the commit
         self.assertNotIn("ecc", plugin["dependencies"])
-        self.assertIn("ecc", [e["name"] for _, entries in chef.catalogue() for e in entries])
+        optional = [e["name"] for _, entries in chef.catalogue() for e in entries]
+        for name in ("ecc", "frontend-design", "hallmark"):
+            self.assertIn(name, optional)
+            self.assertNotIn(name, plugin["dependencies"])
 
     def test_the_catalogue_is_complete(self):
         for category, entries in chef.catalogue():
@@ -517,10 +520,10 @@ class ChefTest(unittest.TestCase):
         self.assertIn("comma", out)
         self.assertFalse((self.tmp / ".claude" / "settings.json").exists())
 
-    def test_repo_settings_pin_the_bundled_ponytail(self):
+    def test_repo_settings_enable_the_bundled_plugins_once(self):
         repo = json.loads((chef.KIT / ".claude" / "settings.json").read_text())
-        ponytail = next(p for p in chef.bundled() if p["name"] == "ponytail")
-        self.assertEqual(repo["extraKnownMarketplaces"]["ponytail"]["source"]["ref"], ponytail["source"]["sha"])
+        self.assertEqual(sorted(repo["enabledPlugins"]), sorted(f"{p['name']}@chef" for p in chef.bundled()))
+        self.assertEqual(list(repo["extraKnownMarketplaces"]), ["chef"])
 
     def test_settings_on_a_new_project(self):
         self.cmd("settings", "--project", str(self.tmp))

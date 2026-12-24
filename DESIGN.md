@@ -344,20 +344,21 @@ screens it has the data for.
 | Agents and skills copied from ECC (MIT, pinned release, `NOTICE-ECC.md`) | `planner`, `architect`, `security-reviewer`, `code-reviewer`, `a11y-architect`, `build-error-resolver`, `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer`; the skills `browser-qa`, `codebase-onboarding` |
 | `mattpocock-skills` | vision and exploring: `grilling`, `domain-modeling`, `research`, `prototype`; `diagnosing-bugs` in `/chef:bug`; `wayfinder` and `to-tickets`, which the owner starts |
 | Ponytail | the simplest code that works, during Build |
-| caveman | terse output for worker agents only, on trial (see Tokens) |
-| ui-ux-pro-max | the design system and screens: styles, palettes, type, UX rules |
-| hallmark | the check that a design does not look generated (`/hallmark audit`) |
+| caveman | terse output for worker agents, on trial (see Tokens) |
 
 Each bundled plugin is pinned by commit in Chef's marketplace and declared in `plugin.json`, so an
 update only arrives when Chef moves its pin. Chef copies only from MIT or Apache sources.
 
 **The catalogue** (`catalogue.json` in Chef): optional tools by category, each with its source, licence,
-install command and why. Chef offers them when they fit (the stack decision, a need the owner names),
-installs only on the owner's yes, and records the choice in `toolset.json`. `chef.py skills` lists them
+install command and why. **Optional** means Chef keeps the reference and nothing else: the tool is not
+installed, not loaded and never needed. When a task calls for it (screens to design, the stack decision, a
+need the owner names), Chef proposes it once, with what it adds to this task. On the owner's yes it is
+installed, used and recorded in `toolset.json`; on a no, Chef works without it. `chef.py skills` lists them
 by category and shows which are installed.
 
 | Category | Entries |
 |---|---|
+| Design | frontend-design (Anthropic: the look of new screens), hallmark (`/hallmark audit`: a website that does not look generated; pinned in Chef's marketplace) |
 | Stack agents and skills | ECC (language reviewers, pattern and test skills, build fixers, `plan-canvas`; pinned in Chef's marketplace: `/plugin install ecc@chef`), addyosmani/agent-skills |
 | QA | gstack (`/qa-only`: a browser QA report with evidence) |
 | A second opinion | the Codex plugin (`/codex:adversarial-review`): a checker on another model |
@@ -374,11 +375,11 @@ record it under `extra_skills` in `toolset.json`.
 ## Design
 
 `/chef:design system` sets the shared look (colours, type, components, motion) before any feature
-is designed, so the first feature does not set the style by accident: `ui-ux-pro-max` proposes the
-style, palette and type for the product and its stack. Screens follow the journeys, each with its
+is designed, so the first feature does not set the style by accident: Chef proposes the style, palette and
+type from the vision, the decisions and the stack, with `frontend-design` when the owner has said yes to it. Screens follow the journeys, each with its
 states (default, empty, loading, error), plain words and accessibility checked by Chef. Mockups are
-plain HTML files next to their screen file. Before the owner sees one, `/hallmark audit` flags what
-looks generated. The owner reviews them in the browser (with ECC installed, `plan-canvas` lets them
+plain HTML files next to their screen file. For a website, with hallmark installed, `/hallmark audit`
+flags what looks generated before the owner sees it. The owner reviews them in the browser (with ECC installed, `plan-canvas` lets them
 annotate); in a cloud session Chef shows screenshots and paths instead.
 
 ## The build loop
@@ -404,7 +405,7 @@ DONE    summary, tokens, shortcuts taken, retro  ▶ owner approves  ▶ commit 
 | Security reviewer | `security-reviewer`, every item | the diff | always strong |
 | Code reviewer | Ponytail `ponytail-review` | the diff | chosen by the planner |
 | Language reviewer | the stack's reviewer from `toolset.json` (ECC), else `code-reviewer` | the diff | chosen by the planner |
-| UI reviewer | `a11y-architect` with `browser-qa` and `/hallmark audit`: the built screens against the approved mockups, states, accessibility. Required when the feature has screens | the screens and mockups | chosen by the planner |
+| UI reviewer | `a11y-architect` with `browser-qa`, and `/hallmark audit` when installed: the built screens against the approved mockups, states, accessibility. Required when the feature has screens | the screens and mockups | chosen by the planner |
 | Extra reviewers | `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | the diff | chosen by the planner |
 
 **Tasks and handoff packets.** For every task the orchestrator runs `chef.py task <feature> --item F-004.1
@@ -464,7 +465,7 @@ take to Chef's repository; Chef never changes its own rules on its own.
 
 ## Dependencies and settings
 
-- **Bundled plugins:** mattpocock-skills, Ponytail, caveman, ui-ux-pro-max and hallmark, each pinned by
+- **Bundled plugins:** mattpocock-skills, Ponytail and caveman, each pinned by
   commit in `.claude-plugin/marketplace.json` and declared in `plugin.json` `dependencies`. Needs
   Claude Code v2.1.324 or later. To move one to a newer release: read its changes, update its `ref`,
   `sha` and `version`. The ECC parts are copied into Chef from a pinned release (see
@@ -473,7 +474,7 @@ take to Chef's repository; Chef never changes its own rules on its own.
 - **If a bundled plugin did not install** (an older Claude Code, a refused download), Chef still works
   and says what it does instead: no Ponytail, `code-reviewer` reviews; no mattpocock-skills, Chef asks
   its questions itself and plans large features as checklist points; no caveman, workers write plainly;
-  no ui-ux-pro-max or hallmark, Chef designs and checks with its own skills; no browser (a cloud
+  no browser (a cloud
   session), mockups are HTML files whose path or screenshot is shown in the conversation.
 - **Project settings** written by `/chef:start` into the product's `.claude/settings.json`
   (merged, never overwritten): Ponytail and caveman off for the session (`PONYTAIL_DEFAULT_MODE=off`,
