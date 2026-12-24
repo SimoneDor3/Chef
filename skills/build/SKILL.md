@@ -42,7 +42,7 @@ DONE    summary ▶ owner approves ▶ commit
 | Security | Chef `security-reviewer`, every item | strong |
 | Code | Ponytail `ponytail-review` | planner's choice |
 | Language | the stack's reviewer named in `toolset.json` (ECC), else Chef `code-reviewer` | planner's choice |
-| UI | Chef `a11y-architect` with `browser-qa` and `/hallmark audit`: built screens against the approved mockups, states, accessibility. Required when there are screens | planner's choice |
+| UI | Chef `a11y-architect` with `browser-qa`, and `/hallmark audit` when installed: built screens against the approved mockups, states, accessibility. Required when there are screens | planner's choice |
 | Extra | Chef `pr-test-analyzer`, `silent-failure-hunter`, `database-reviewer` when the planner flags a need | planner's choice |
 
 Worker agents (builder, tester, QA, reviewers, build fixer) load caveman and write terse; the

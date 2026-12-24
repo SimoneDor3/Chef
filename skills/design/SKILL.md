@@ -11,11 +11,11 @@ Load the `chef` skill first. Target: $ARGUMENTS. `<id>` below is `mvp` or the fe
 ## `system`
 
 Before any screen. Write `design/system.md` from Chef's `templates/design-system.md`: colours,
-type, components, motion, from the vision's Experience section and the stack. Use the
-`ui-ux-pro-max` skill to propose a style, a palette and a font pairing that fit the product and its
-stack; offer the owner two or three, with your recommendation. Build a small mockup page (plain
-HTML in `design/`) showing it, run `/hallmark audit <page>` on it, then review it with the owner in
-the browser. Set `Status` to `approved` only on their yes.
+type, components, motion, from the vision's Experience section, the decisions and the stack. If the catalogue's
+`frontend-design` is not installed, propose it once; hallmark too when the product is a website. Then propose a
+style, a palette and a font pairing that fit the product; offer the owner two or three, with your
+recommendation. Build a small mockup page (plain HTML in `design/`) showing it, run `/hallmark audit <page>`
+on it if hallmark is installed, then review it with the owner in the browser. Set `Status` to `approved` only on their yes.
 
 ## A milestone (`mvp`) or a feature
 
@@ -27,8 +27,8 @@ A feature with `Screens: no` is not designed: `/chef:approve <feature>` moves it
 2. List the journeys it needs (write any missing ones in `journeys/`), then the screens.
 3. For each screen: a file from `templates/screen.md` with `Milestone: mvp` or `Feature: F-NNN` as its row, and a mockup
    next to it (plain HTML, from the design system). States: default, empty, loading, error. Plain
-   words on every label and message; check contrast, focus order and labels for accessibility; then
-   `/hallmark audit <mockup>` and fix what it flags before showing.
+   words on every label and message; check contrast, focus order and labels for accessibility; then,
+   if hallmark is installed, `/hallmark audit <mockup>` and fix what it flags before showing.
 4. Review in the browser, one journey at a time (with ECC installed, `plan-canvas` lets the owner
    annotate the mockup). No browser (a cloud session):
    show screenshots of the mockups in the conversation and give their paths. Record feedback under Review
