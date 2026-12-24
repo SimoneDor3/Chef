@@ -6,6 +6,21 @@ Being built; see the roadmap at the end.
 Every word here is the one in [Chef's glossary](CHEF-GLOSSARY.md), used alike in commands, stored
 files, docs, agents and the dashboard. A unit test keeps the words it replaces from coming back.
 
+## The next Chef (draft, waiting for the owner)
+
+Agreed as a direction on 2026-12-24. The rest of this document describes 0.7.1, tagged `v0.7.1`, until the
+owner approves the draft and the old parts are removed.
+
+- **Chef is one skill**, `next/chef/SKILL.md`; the plugin is only its box. Its main job is deciding the next
+  move with the owner: it proposes, starts what is decided and can be undone, calls the owner for the rest,
+  and disagrees.
+- **Four stages**: plan, build, review, deploy, plus later. A label says whose turn it is.
+- **Memory** is the project's tracker and a few files in its repository; Chef keeps them.
+- **Hiring**: for each job Chef picks an existing agent or skill and the cheapest model that fits.
+- **Not in the first version**: a dashboard, `chef.py`, and starting work while no session is open.
+- **Stable** when, of 10 moves proposed on a real product, the owner agrees with at least 8 or is convinced by
+  them, and no serious problem gets past review.
+
 ## What Chef is
 
 Chef guides one person, working with Claude Code, from a product idea to a shipped and
