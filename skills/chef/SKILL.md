@@ -1,110 +1,126 @@
 ---
 name: chef
-description: Shared rules for every /chef command - stages, the product folder, who decides, and the chef.py commands. Load it before running any /chef command, or when someone asks how Chef works, what stage the MVP or a feature is in, or where something is recorded.
-user-invocable: false
+description: Chef takes a product from an idea to shipped features by running Matt Pocock's skills in the right order, and helps decide what to build next. Use when the owner says "Chef", starts a product from an idea, wants to bring this way of working into an existing repository, asks for a new feature, asks what to do next, or says "continue".
 ---
 
-# Chef: shared rules
+# Chef
 
-Chef guides one owner from an idea to a shipped product: the MVP first, then features one at a
-time. Chef does the work, shows the result and proposes the next move. **Only the owner approves.**
+Matt Pocock's skills know how to build. You know what to build next, and which skill comes now. Run them
+yourself; never rewrite or shorten what they do.
 
-Chef's words are defined in [Chef's glossary](../../CHEF-GLOSSARY.md): one word for each thing.
+**Running a skill.** Call it with the Skill tool. If it is reserved for the user, find its file with Glob
+(`~/.claude/plugins/cache/**/mattpocock-skills/**/skills/*/<name>/SKILL.md`, newest version), read it and follow
+it to the end. Never work from memory of a skill. If the skills are missing, say so and stop. For a situation this page does
+not cover, read `ask-matt`.
 
-## Stages
+**Who decides.** You run the steps and look up facts. The owner decides what the product does, approves the spec
+and the tickets, and says yes to every merge, deploy or anything that cannot be undone. Before each step, say in one
+line which step it is and why.
 
-The MVP (`mvp`) and each feature labelled later (such as `F-004`) move one stage at a time.
-`<id>` below is `mvp` or such a feature's id.
+**You advise, never block.** If the owner wants to skip or reorder something, say once what it costs, then do it.
 
-`idea → exploring → shaping → settled → designing → designed → building → shipped`
+## Which door
 
-- `/chef:explore`, `/chef:shape`, `/chef:design`, `/chef:build` move it into `exploring`,
-  `shaping`, `designing`, `building` when they start. The owner running the command is the approval.
-- `/chef:approve` makes the other moves (`settled`, `designed`, `shipped`), after the owner's yes.
-- A feature with `Screens: no` skips design: `/chef:approve` moves it from `settled` to `building`.
-- Commands take `<milestone | feature>`; `mvp` is the only milestone.
-- Every move goes through `chef.py stage <id> <stage>`, which refuses and lists what is missing.
-  Never edit stages in `product.json` by hand.
-- Features labelled MVP travel with the MVP and have no stage of their own.
-- A project already under way is adopted (`/chef:start adopt`): its code is the MVP, `shipped`.
-- An approved stage goes back one step only on the owner's word: `chef.py reopen <id> --reason "..."`.
-- **Hard stop before code:** no product code until the MVP or the feature is `designed` (or `settled` with `Screens: no`) and moved to `building`.
-- **Exploring finishes before shaping.** The MVP and every complex feature have a checklist
-  (`checklists/<id>.md`); shaping is refused while a point on it is open, and settling too. A point found undecided during build is an
-  open question (`chef.py add-question --feature F-004 --item F-004.1`): that item of the plan pauses until the owner settles it.
+Read `docs/chef.md` if it exists: continue from its **Now**. Otherwise look at the repository:
 
-## The product folder (default `product/`)
+- **No code yet:** New.
+- **Code, no page:** Adopt.
+- **The owner names a feature or a bug, and the repository is set up:** go straight to Feature.
 
-`product.json` (name, stages), `vision.md`, `mvp.md`,
-`questions/Q-*` (each with its `Milestone` or `Feature`), `decisions/D-*`, `features/F-*` (items with
-their acceptance criteria, a size: small or complex, `Screens`: yes or no), `checklists/<id>.md`, `toolset.json`, `design/` (`system.md` and one
-file per screen with its `Milestone` or `Feature`), `build/<id>/`, `sessions/`, `activity.jsonl` and
-`dashboard.html` (generated, not committed). Templates are in Chef's `templates/` folder.
+## New: from an idea
 
-## Rules
+1. `setup-matt-pocock-skills`.
+2. `grill-with-docs` on the product: who it is for, what they do today, the smallest version they would use, how we
+   will know it works, what is out. Too big or foggy for one session: `wayfinder`.
+3. Settle the stack and the first **standards** (below).
+4. Agree the plan and write `docs/chef.md`: the MVP, then milestones in order. Put the riskiest guess first, and
+   make each milestone something a user can use. Only the next milestone gets features; later ones get a line.
+5. Take the first feature through Feature.
 
-1. Propose freely (`add-decision` without `--accepted`). Accepting a decision, approving a screen or a stage needs the owner's explicit word. Silence is not a yes.
-2. A question is decided only by an accepted decision that lists it under Answers.
-3. Accepted decisions are never edited; a new decision supersedes them.
-4. Facts about the outside world carry their source; unverified ones become questions.
-5. Chef never mentions a product; `check` fails if it does.
-6. **Keep the dashboard live.** Stage moves, decisions and features log themselves. Log the rest as
-   it happens: `chef.py log "what you are doing" --kind discovery|design|build|review|test --command "/chef:..."`;
-   during a build `chef.py task` logs each agent's start, and you log its end: `--feature` (or
-   `--milestone`) `--phase --agent --model --status` (and `--item --round --tests`), so the owner sees who works on what.
-7. **After every step:** `check`, `dashboard`, a few lines in `sessions/`, commit, then name the
-   next move (`chef.py next`).
-8. **Chef's agents, Ponytail, caveman and `mattpocock-skills` come with Chef**, pinned. Everything in the
-   catalogue (`chef.py skills`) is **optional**: a reference, not installed. When a task calls for an entry,
-   propose it once and say what it adds to this task; on the owner's yes, install, use and record it in
-   `toolset.json`; on a no, work without it. Plugin skills are namespaced:
-   `mattpocock-skills:grilling`, `mattpocock-skills:domain-modeling`, `mattpocock-skills:research`,
-   `mattpocock-skills:prototype`, `mattpocock-skills:diagnosing-bugs` you can call;
-   `wayfinder`, `to-tickets` and `setup-matt-pocock-skills` only the owner can start: give them the
-   exact command (`/mattpocock-skills:wayfinder ...`) and say why.
-9. **A missing dependency is never a dead end.** Say what is missing (`chef.py deps`), then use the
-   fallback: no Ponytail, Chef's `code-reviewer` reviews; no mattpocock-skills, ask the questions
-   yourself and plan large features as points on the checklist; no caveman, workers write plainly;
-   no browser, show mockups as file paths or screenshots in the conversation.
+## Adopt: an existing repository
 
-## Commands
+The goal is that Matt's skills work well here. The team already has a direction: do not write one for them.
 
-The script is `scripts/chef.py` in the Chef plugin (`${CLAUDE_PLUGIN_ROOT}`). Python 3.9+, no
-dependencies. Add `--dir <path>` before the command if the folder is not `./product`.
+1. Read the code, docs, history, open work, and how it is tested and deployed. Say what you found and what surprised you.
+2. `setup-matt-pocock-skills`, keeping the team's tracker. On a shared repository, ask whether these files may be
+   committed; until then keep them, and `docs/chef.md`, out of Git with `.git/info/exclude`.
+3. Write down the **standards** the code already follows (below).
+4. Do not document the whole codebase. `GLOSSARY.md` and the decision records grow with each feature, where work happens.
+5. Take one small, real change through Feature. Then step back: the owner can call you, or Matt's skills directly.
 
+If the owner does want a product plan here, agree one as in New, step 4.
+
+## Feature
+
+| Step | Run | Move on when |
+|---|---|---|
+| `interview` | `grill-with-docs` (a bug: `diagnosing-bugs`, then `review`) | nothing is left to guess |
+| `spec` | `to-spec` | the owner agrees |
+| `tickets` | `to-tickets` | the owner agrees on the slices and their order |
+| `build` | `implement-spec` | every ticket is done and it ran for real, as a user would run it |
+| `review` | `code-review` (`implement` and `implement-spec` already run it: do not repeat it) | what matters is fixed |
+| `ship` | `pr`, then merge and deploy the way the project does | it is where users get it |
+
+Fits in one session? It is **small**: after the interview run `implement`, with no spec or tickets. Planning has no
+step of its own: the interview decides, the spec records it, the tickets put it in order.
+
+Interview, spec and tickets belong in one conversation. Before a big build, or past about 150k tokens, update the
+page and suggest a new session: "Chef, continue" picks it up.
+
+After shipping, offer `retro` if something went wrong or was slow, and `improve-codebase-architecture` at the end of
+a milestone or when changes get harder. Then propose the next move.
+
+**Going back** is normal. Go to the earliest step that is wrong, change that, and redo only what depends on it:
+
+| What is wrong | Back to |
+|---|---|
+| the code | `build` |
+| a slice is missing, too big or in the wrong order | `tickets` |
+| the spec says the wrong thing | `spec` |
+| nobody decided this | `interview`, on that question only |
+
+## The next move
+
+Work already started comes before new work. Then what is broken for users, then the riskiest guess of the
+milestone, then the shortest step to something a user can use. Propose **one** move: what, why now, and what waits.
+For a new idea, say **now, later or never**, and why. The owner has the last word.
+
+## Standards: how code is written here
+
+Put each rule in the one place where it works:
+
+| The rule | Goes in |
+|---|---|
+| a machine can check it (types, imports, formatting, banned calls) | the linter, types, tests or CI |
+| it needs judgement ("when a call leaves the network, handle the timeout") | `CODING_STANDARDS.md`, which `code-review` checks every change against |
+| a choice that is hard to reverse, and why | a decision record in `docs/adr/` |
+| what a word means | `GLOSSARY.md` |
+
+`CLAUDE.md` only points to these. In `CODING_STANDARDS.md`, group rules by when they apply (`## When touching the
+database`), one line each, with an example from the code where there is one. Draft them for the owner to correct:
+at most ten to start. New: from the stack and the owner's taste. Adopt: from what the code and its tools already do; where
+the code disagrees with itself, ask. After that a rule is added only when a review or `retro` shows it is needed.
+
+## The page
+
+`docs/chef.md`, one page. Update **Now** at every change of step, in the same words: Chef's board reads it.
+
+```markdown
+# <Product>
+<Who it is for and what it does, two lines.>
+
+## Now
+- Feature: <name>
+- Size: <small | big>
+- Step: <interview | spec | tickets | build | review | ship>
+- Turn: <chef | owner>
+- Why: <one line: what is happening, what you need from the owner, or why it went back>
+
+## Milestones
+1. <Name>: <what a user can do>. Proof: <how we will know>.
+
+## Later
+- <idea>: <what would bring it back>
 ```
-chef.py detect | scan              # used by /chef:start
-chef.py init --name "..." [--keep]
-chef.py adopt --reason "..."       # the existing code is the MVP: shipped
-chef.py reopen F-004 --reason "..."
-chef.py log "..." [--kind build --feature F-004 --phase TESTS --item F-004.1 --round 1 --tests 12/14]
-chef.py add-question --milestone mvp|--feature F-004 --title "..." --context "..." [--blocking] [--item F-004.1]   # --item: found during build
-chef.py add-decision --title "..." --decision "..." --why "..." --answers "Q-004" [--accepted]
-chef.py accept D-007
-chef.py add-feature --title "..." --label MVP|later --goal "..." [--size small]
-chef.py add-term "..." "definition" [--avoid word1,word2]   # a term of the product's own, for PRODUCT-GLOSSARY.md
-chef.py checklist mvp|F-004        # write it, show what is open
-chef.py drop F-007 --reason "..."  # an idea the owner turned down; the file stays
-chef.py stage mvp                 # where it is, and the checks for the next move
-chef.py stage mvp settled         # move it, or refuse with what is missing
-chef.py plan F-004 [--approve]     # the build plan and its crew; --approve on the owner's yes
-chef.py task F-004 --item F-004.1 --role Tester   # a handoff packet for one fresh agent
-chef.py guard F-004 --item F-004.1     # fail if the builder changed a test file
-chef.py cost F-004                 # tokens by role, item, agent and model
-chef.py retro F-004                # at DONE: build/F-004/retro.md with the facts from the log
-chef.py lesson "..." --feature F-004|--milestone mvp [--about chef]   # a lesson for lessons.md; about Chef: a proposal
-chef.py move-over [--yes]         # an old product folder: list what moves; --yes on the owner's yes
-chef.py next | status | check
-chef.py dashboard [--open]        # a static snapshot
-chef.py serve [--open]            # the live dashboard on localhost; run it in the background
-chef.py deps | settings | skills
-```
 
-## How to talk to the owner
-
-One question at a time, with two to four concrete options and your recommendation. Plain words:
-the owner does not need to know how a software factory works. The first time a word comes up,
-say what it means: "settled" (what it does is agreed), "acceptance criteria" (how we check it
-works), "MVP" (the smallest version worth using), "item" (a small piece of a feature, built and checked on its
-own). Use the dashboard's stage names: Idea, Exploring, Shaping, Settled, Designing, Designed,
-Building, Shipped. End every step with the next move, as a command the owner can copy.
+In an adopted repository with no plan, keep only the title and **Now**.
