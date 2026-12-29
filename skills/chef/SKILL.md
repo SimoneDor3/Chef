@@ -32,8 +32,10 @@ Read `docs/chef.md` if it exists: continue from its **Now**. Otherwise look at t
 1. `setup-matt-pocock-skills`.
 2. `grill-with-docs` on the product: who it is for, what they do today, the smallest version they would use, how we
    will know it works, what is out. Too big or foggy for one session: `wayfinder`.
-3. Settle the stack and the first **standards** (below).
-4. Agree the plan and write `docs/chef.md`: the MVP, then milestones in order. Put the riskiest guess first, and
+3. Settle the stack, the first **standards** (below) and how the product reaches its users: read
+   [delivery.md](delivery.md) and follow it.
+4. Agree the plan and write `docs/chef.md`: the MVP, then milestones in order. The first piece of work is the thinnest
+   version that goes all the way through the pipeline. Then put the riskiest guess first, and
    make each milestone something a user can use. Only the next milestone gets features; later ones get a line.
 5. Take the first feature through Feature.
 
@@ -44,7 +46,8 @@ The goal is that Matt's skills work well here. The team already has a direction:
 1. Read the code, docs, history, open work, and how it is tested and deployed. Say what you found and what surprised you.
 2. `setup-matt-pocock-skills`, keeping the team's tracker. On a shared repository, ask whether these files may be
    committed; until then keep them, and `docs/chef.md`, out of Git with `.git/info/exclude`.
-3. Write down the **standards** the code already follows (below).
+3. Write down the **standards** the code already follows (below), and how it is checked and released today: read
+   [delivery.md](delivery.md), and propose only what is missing.
 4. Do not document the whole codebase. `GLOSSARY.md` and the decision records grow with each feature, where work happens.
 5. Take one small, real change through Feature. Then step back: the owner can call you, or Matt's skills directly.
 
@@ -57,12 +60,18 @@ If the owner does want a product plan here, agree one as in New, step 4.
 | `interview` | `grill-with-docs` (a bug: `diagnosing-bugs`, then `review`) | nothing is left to guess |
 | `spec` | `to-spec` | the owner agrees |
 | `tickets` | `to-tickets` | the owner agrees on the slices and their order |
-| `build` | `implement-spec` | every ticket is done and it ran for real, as a user would run it |
-| `review` | `code-review` (`implement` and `implement-spec` already run it: do not repeat it) | what matters is fixed |
-| `ship` | `pr`, then merge and deploy the way the project does | it is where users get it |
+| `build` | `implement-spec` | every ticket is done, `check` passes, and it ran for real, as a user would run it |
+| `review` | `code-review` (`implement` and `implement-spec` already run it: do not repeat it) | what matters is fixed, and `check` passes again |
+| `ship` | `pr`, then merge and deploy as `docs/delivery.md` says | users have it, and you saw it work there |
 
 Fits in one session? It is **small**: after the interview run `implement`, with no spec or tickets. Planning has no
 step of its own: the interview decides, the spec records it, the tickets put it in order.
+
+**Before the pull request**, do everything a machine or you can do, so that a person only has to judge whether it is the
+right thing and worth the risk. Bring in the latest main branch, run `check`, try the change as a user would. Only then
+open the pull request. If a skill opened a draft earlier, it stays a draft until this is done. If CI then fails, fix it
+before asking anyone to look. `check` is the project's one command for everything a machine can verify; if there is
+none, say so and offer to set it up with [delivery.md](delivery.md).
 
 Interview, spec and tickets belong in one conversation. Before a big build, or past about 150k tokens, update the
 page and suggest a new session: "Chef, continue" picks it up.
@@ -91,7 +100,7 @@ Put each rule in the one place where it works:
 
 | The rule | Goes in |
 |---|---|
-| a machine can check it (types, imports, formatting, banned calls) | the linter, types, tests or CI |
+| a machine can check it (types, imports, formatting, banned calls) | the linter, types or tests, all run by `check` |
 | it needs judgement ("when a call leaves the network, handle the timeout") | `CODING_STANDARDS.md`, which `code-review` checks every change against |
 | a choice that is hard to reverse, and why | a decision record in `docs/adr/` |
 | what a word means | `GLOSSARY.md` |
@@ -103,7 +112,8 @@ the code disagrees with itself, ask. After that a rule is added only when a revi
 
 ## The page
 
-`docs/chef.md`, one page. Update **Now** at every change of step, in the same words: Chef's board reads it.
+`docs/chef.md`, one page. Update **Now** at every change of step, and **Tickets** whenever one starts or ends, in the same
+words: Chef's board reads both.
 
 ```markdown
 # <Product>
@@ -115,6 +125,11 @@ the code disagrees with itself, ask. After that a rule is added only when a revi
 - Step: <interview | spec | tickets | build | review | ship>
 - Turn: <chef | owner>
 - Why: <one line: what is happening, what you need from the owner, or why it went back>
+- Ask: <only when the owner must decide: the question, as it can be answered with a button>
+- Options: <the answers, the one you recommend first: Yes, build | Split the first ticket>
+
+## Tickets
+- <id in the tracker> [<new | todo | doing | done>] <title> (after <id>, <id>)
 
 ## Milestones
 1. <Name>: <what a user can do>. Proof: <how we will know>.
@@ -123,4 +138,11 @@ the code disagrees with itself, ask. After that a rule is added only when a revi
 - <idea>: <what would bring it back>
 ```
 
-In an adopted repository with no plan, keep only the title and **Now**.
+Leave out **Ask** and **Options** when nothing waits for a decision, or when the answer needs words: then ask in the chat.
+The board adds "Not yet" by itself: do not list it. A press arrives as a message, "Chef: <answer>". On "Not yet, something is
+missing" or "Not yet, I changed my mind", ask what, then use **Going back**.
+
+The tracker stays the truth about tickets; **Tickets** is a short copy for the current feature only. `new` is a ticket the
+owner has not approved yet. Empty it when a new feature starts.
+
+In an adopted repository with no plan, keep only the title, **Now** and **Tickets**.

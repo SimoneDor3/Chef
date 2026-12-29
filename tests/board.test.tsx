@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { EMPTY, moveTo, readPage, skillOfFile, stepOfSkill } from '../hooks/flow'
+import { EMPTY, moveTo, readPage, readTickets, skillOfFile, stepOfSkill, wavesOf } from '../hooks/flow'
 import { drawLine } from '../hooks/line'
 
 const PANE = {
@@ -54,12 +54,79 @@ test('no words from the page reach the drawing', () => {
   expect(drawLine(read).includes('script')).toBe(false)
 })
 
-test('the board draws on every surface, and a press asks Chef to go back', async ($, on) => {
+const TICKETS = `
+## Tickets
+- 1 [done] Genre index
+- 2 [doing] Search API (after 1)
+- 3 [todo] Results page (after 1)
+- #4 [new] Filters (by genre) (after 2, 3)
+- not a ticket
+`
+
+test('tickets are read from the page and put in waves', () => {
+  const tickets = readTickets(page('build', TICKETS))
+  expect(tickets.length).toBe(4)
+  expect(tickets[3]?.title).toBe('Filters (by genre)')
+  expect(tickets[3]?.after).toEqual(['2', '3'])
+  expect(wavesOf(tickets).map(wave => wave.map(one => one.id))).toEqual([['1'], ['2', '3'], ['#4']])
+  // Two that wait for each other still show, and a blocker nobody knows holds nothing.
+  const [first, second] = tickets
+  if (!first || !second) throw new Error('no tickets')
+  expect(wavesOf([{ ...first, after: ['2'] }, second]).length).toBe(1)
+  expect(wavesOf([{ ...first, after: ['99'] }]).length).toBe(1)
+})
+
+test('tickets move even when Now does not, and a new step drops the old question', () => {
+  const ask = '- Ask: Are these tickets right?\n- Options: Yes, build | Not yet, wait | Split the first\n'
+  const read = readPage(EMPTY, page('tickets', ask + TICKETS))
+  expect(read.question).toBe('Are these tickets right?')
+  expect(read.options).toEqual(['Yes, build', 'Split the first'])
+  const later = readPage(read, page('tickets', ask + TICKETS.replace('[doing]', '[done]')))
+  expect(later.tickets[1]?.state).toBe('done')
+  const building = moveTo(read, 'build')
+  expect(building.question).toBe('')
+  expect(building.turn).toBe('chef')
+  expect(readPage(EMPTY, page('spec', '- Ask: Is this right?\n')).options).toEqual(['Yes, go on'])
+})
+
+test('the board draws on every surface, and its buttons answer Chef', async ($, on) => {
   const asked: string[] = []
+  let text = page('tickets', '- Ask: Are these tickets right?\n- Options: Yes, build\n' + TICKETS)
   on('command.register', () => ({ value: { command: 'chef-board' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.root', () => ({ value: '/shop' }))
-  on('fs.read', () => ({ value: page('tickets') }))
+  on('fs.read', () => ({ value: text }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.submit', (_, e) => {
+    asked.push(e.text)
+
+    return { text: e.text }
+  })
+
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    // A changed Why makes this a new question each time round.
+    text = text.replace(/- Why: .*/, `- Why: on ${surface}`)
+    await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /^Search$/ }))?.text).toBe('Search')
+    await ui.press({ key: 'ticket-#4' })
+    expect((await ui.find({ type: 'Text', text: /after Search API/ }))?.text).toBe(
+      'Filters (by genre): after Search API, Results page',
+    )
+    await ui.press({ key: 'not-yet' })
+    await ui.press({ key: 'cancel' })
+    await ui.press({ key: 'answer-Yes, build' })
+    expect(await ui.find({ type: 'Text', text: /Your turn/ })).toBe(undefined)
+    await ui.unmount()
+  }
+  expect(asked).toEqual(Array(4).fill('Chef: Yes, build'))
+})
+
+test('a refusal says why', async ($, on) => {
+  const asked: string[] = []
+  on('command.register', () => ({ value: { command: 'chef-board' } }))
+  on('session.root', () => ({ value: '/shop' }))
+  on('fs.read', () => ({ value: page('spec', '- Ask: Is this what you want?\n') }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => {
     asked.push(e.text)
@@ -67,13 +134,9 @@ test('the board draws on every surface, and a press asks Chef to go back', async
     return { text: e.text }
   })
   await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
-
-  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /Search/ }))?.text).toBe('Search')
-    await ui.press({ key: 'back-spec' })
-    await ui.unmount()
-  }
-  expect(asked.length).toBe(4)
-  expect(asked[0]).toBe('Chef, go back to Spec.')
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'not-yet' })
+  await ui.press({ key: 'answer-Not yet, something is missing' })
+  expect(asked).toEqual(['Chef: Not yet, something is missing'])
+  await ui.unmount()
 })
