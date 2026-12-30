@@ -54,7 +54,7 @@ const syncCrew = async ($: EngineInterface) => {
 }
 
 const sawSkill = async ($: EngineInterface, skill: string) => {
-  if (skill === 'chef' || skill === 'chef:chef') await change($, now => ({ ...now, isOn: true }))
+  if (skill === 'lets-cook' || skill === 'chef:lets-cook') await change($, now => ({ ...now, isOn: true }))
   const step = stepOfSkill(skill)
   if (step) await change($, now => (now.isOn ? moveTo(now, step) : now))
 }
@@ -276,7 +276,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="md">
         <Box justifyContent="space-between" gap="sm">
-          <Text weight="semibold">{now.feature || 'New work'}</Text>
+          <Text size="heading" weight="semibold">{now.feature || 'New work'}</Text>
           {facts.length > 0 && <Text dimColor>{facts.join(' · ')}</Text>}
         </Box>
         {map()}

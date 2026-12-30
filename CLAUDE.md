@@ -1,6 +1,6 @@
 # Working on Chef
 
-Chef is one skill (`skills/chef/SKILL.md`) and a small board (`hooks/`). Keep both small.
+Chef is one skill (`skills/lets-cook/SKILL.md`) and a small board (`hooks/`). Keep both small.
 
 - Before every commit: `claude plugin validate .` and `claude plugin test .`
 - Never copy or rewrite Matt Pocock's skills. Chef only says which one comes next.
