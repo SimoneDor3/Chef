@@ -2,32 +2,42 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Flow, TicketState, View, Worker } from '../types'
-import { clock, crewOf, tokens, withReport } from './crew'
-import { EMPTY, STEPS, commandOf, indexOf, isSkipped, moveTo, nextOf, readPage, skillOfFile, stepOfSkill, wavesOf } from './flow'
-import { drawMap } from './map'
+import { clock, crewOf, oneLine, tokens, withReport } from './crew'
+import { EMPTY, STEPS, commandOf, firstOf, indexOf, isSkipped, moveTo, nextOf, readPage, skillOfFile, stepOfSkill, wavesOf } from './flow'
+import { drawMap, sizeOf } from './map'
 
-const PANE = 'chef-board'
 const flow = atom({ plugin: 'chef', key: 'flow' } as const, EMPTY, { shape: 'flow-3' })
 
-const CLOSED: View = { isRefusing: false, ticket: '', agent: '' }
-const view = atom({ plugin: 'chef', key: 'view' } as const, CLOSED, { shape: 'view-2' })
+const CLOSED: View = { isOpen: false, isRefusing: false, isAll: false, agent: '' }
+const view = atom({ plugin: 'chef', key: 'view' } as const, CLOSED, { shape: 'view-5' })
 
 const NOBODY: Worker[] = []
 const crew = atom({ plugin: 'chef', key: 'crew' } as const, NOBODY, { shape: 'crew-1' })
 
-const LOOKS: Record<TicketState, { mark: string; word: string }> = {
-  new: { mark: '+', word: 'to approve' },
-  todo: { mark: '○', word: 'waiting' },
-  doing: { mark: '◉', word: 'in progress' },
-  done: { mark: '●', word: 'done' },
+/** A turn of the conversation is running. */
+const busy = atom({ plugin: 'chef', key: 'busy' } as const, false, { shape: 'busy-1' })
+
+/** The flow as the board shows it: a question on the page is an old one while Chef is already at work. */
+const shown = async ($: EngineInterface): Promise<Flow> => {
+  const now = await read($, flow)
+  if (now.turn !== 'owner' || !(await read($, busy))) return now
+
+  return { ...now, turn: 'chef', why: 'Chef is working', question: '', options: [] }
 }
 
-/** Whether the board is showing; a session with no screen (claude -p) has nowhere to put it. */
-const open = ($: EngineInterface) =>
-  $.ui.open({ id: PANE, title: 'Chef' }).then(
-    () => true,
-    () => false,
-  )
+/** The app gives all the rows above the prompt some sixteen lines together: a longer list would only scroll. */
+const FEW_AGENTS = 3
+const FEW_TICKETS = 8
+/** In fewer columns the map's words would be too small, and the row keeps only what comes next. */
+const NARROW = 70
+
+const MARKS: Record<TicketState, string> = { new: '○', todo: '○', doing: '◉', done: '●' }
+
+/** The board stays as the owner left it, in the next sessions too. */
+const setOpen = async ($: EngineInterface, isOpen: boolean) => {
+  await update($, view, one => ({ ...one, isOpen }))
+  await $.store.set('isOpen', isOpen)
+}
 
 /** Every change of the flow goes through here: a new step starts with nobody at work from the last one. */
 const change = async ($: EngineInterface, to: (now: Flow) => Flow) => {
@@ -67,7 +77,10 @@ export const register: Register = on => {
   let watch: { cancel: () => void } | undefined
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'chef-board', description: "Show Chef's board: the step you are at" })
+    await $.command.register({ name: 'chef-board', description: "Open or close the details on Chef's board" })
+    await update($, busy, () => false)
+    const isOpen = (await $.store.get('isOpen').catch(() => false)) === true
+    await update($, view, one => ({ ...one, isOpen }))
     await syncPage($)
     watch?.cancel()
     // The desktop app starts sessions as a program does, so this cannot ask whether a person is at the prompt.
@@ -86,9 +99,11 @@ export const register: Register = on => {
 
   on('command.run', { command: 'chef-board' }, async $ => {
     await syncPage($)
-    const isOpen = await open($)
+    if ((await read($, flow)).step === null) return { text: 'Nothing to show yet: tell Chef what you want to build.' }
+    const isOpen = !(await read($, view)).isOpen
+    await setOpen($, isOpen)
 
-    return { text: isOpen ? "Chef's board is open." : "There is no screen here to show Chef's board on." }
+    return { text: isOpen ? "Chef's board is open above the prompt." : "Chef's board is closed." }
   })
 
   on('skill.prompt', async ($, e, next) => {
@@ -111,17 +126,31 @@ export const register: Register = on => {
     return ran
   })
 
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      await update($, busy, () => true)
+      await update($, view, one => ({ ...one, isRefusing: false }))
+    }
+
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     await syncPage($)
+    if (e.agentId === undefined) await update($, busy, () => false)
 
     return next(e)
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const now = await read($, flow)
+    const now = await shown($)
     if (e.props.hasSurvey || !now.isOn || now.step === null) return next(e)
+    const { isOpen, isRefusing, isAll, agent: opened } = await read($, view)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const atWork = (await read($, crew)).filter(one => one.state === 'working').length
+    const step = now.step
+    const at = indexOf(step)
+    const workers = await read($, crew)
+    const atWork = workers.filter(one => one.state === 'working').length
     const isOwner = now.turn === 'owner'
     const who = isOwner
       ? 'Your turn'
@@ -130,41 +159,56 @@ export const register: Register = on => {
         : e.props.isWorking
           ? 'Working'
           : ''
-
-    return (
-      <Box gap={2} alignItems="center">
-        <Text weight="semibold">
-          <Text color={isOwner ? 'warning' : 'suggestion'}>●</Text> {STEPS[indexOf(now.step)]?.name}
+    const fact = (name: string, what: string) => (
+      <Box key={name} flexShrink={0}>
+        <Text>
+          <Text dimColor>{name}</Text> {what}
         </Text>
-        {who !== '' && (isOwner ? <Text color="warning">{who}</Text> : <Text dimColor>{who}</Text>)}
-        <Text dimColor>Next {nextOf(now).what}</Text>
-        <Box flexGrow={1} />
-        <Button key="board" plain label="Board" onPress={() => open($)} />
       </Box>
     )
-  })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const now = await read($, flow)
-    const { isRefusing, ticket: picked, agent: opened } = await read($, view)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    if (now.step === null) {
-      return <Text dimColor>Tell Chef what you want to build. The steps show here once it starts.</Text>
-    }
-    const step = now.step
-    const at = indexOf(step)
-    const workers = await read($, crew)
+    // Open, the map says what is now and next: a short question takes their place, a long one gets its own lines.
+    const isShort = [now.question, ...now.options].join('').length <= 50
+    const isNarrow = e.props.bodyColumns < NARROW
+    const isAsking = !isNarrow && isOpen && isOwner && now.question !== '' && isShort && !isRefusing
+    const isBelow = isOwner && !isAsking
+    const row = () => (
+      <Box gap={2} alignItems="center">
+        <Box flexShrink={0} gap={2}>
+          <Text weight="semibold">
+            <Text color={isOwner ? 'warning' : 'suggestion'}>●</Text> {STEPS[at]?.name}
+          </Text>
+          {who !== '' && (isOwner ? <Text color="warning">{who}</Text> : <Text dimColor>{who}</Text>)}
+        </Box>
+        {!isAsking && !isNarrow && fact('Now', `/${commandOf(now, step)}`)}
+        {!isAsking && fact('Next', nextOf(now).what)}
+        {!isAsking && !isNarrow && now.after !== '' && (
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">
+              <Text dimColor>Up next</Text> {now.after}
+            </Text>
+          </Box>
+        )}
+        {isAsking && choices()}
+        <Box flexGrow={1} />
+        <Box flexShrink={0}>
+          <Button key="details" plain label={isOpen ? 'Compact' : 'Details'} onPress={() => setOpen($, !isOpen)} />
+        </Box>
+      </Box>
+    )
     const words = STEPS.map(({ id, name }, i) => {
       const mark = isSkipped(now, id) ? '-' : i < at ? '●' : i === at ? '◉' : '○'
 
       return `${mark} ${name}`
     }).join('  ')
-    // The map needs width: a terminal cannot draw it, and on a phone its words would be too small.
+    // A terminal cannot draw the map, and on a phone its words would be too small.
     const map = () => {
-      if (e.surface === 'terminal' || e.surface === 'mobile') return <Text>{words}</Text>
+      if (e.surface === 'terminal' || e.surface === 'mobile' || isNarrow) return <Text>{words}</Text>
       const { Svg } = $.ui.resolve(e)
-
-      return <Svg source={drawMap(now, workers.filter(one => one.state === 'working').length)} alt={words} isInteractive />
+      const { bodyColumns } = e.props
+      // Not `isInteractive`: that is a frame of its own, and the wheel would stop over it.
+      return (
+        <Svg source={drawMap(now, atWork, bodyColumns)} alt={words} height={sizeOf(bodyColumns).height} />
+      )
     }
 
     // The button says exactly what is sent: these words come from the page.
@@ -176,7 +220,7 @@ export const register: Register = on => {
         onPress={async () => {
           const sent = await ask($, `Chef: ${label}`)
           if ('drop' in sent) return
-          await update($, view, () => CLOSED)
+          await update($, view, one => ({ ...CLOSED, isOpen: one.isOpen }))
           await update($, flow, (one): Flow =>
             one.page === now.page ? { ...one, turn: 'chef', why: '', question: '' } : one,
           )
@@ -186,32 +230,15 @@ export const register: Register = on => {
     const refuse = (label: string, isOpen: boolean) => (
       <Button key={isOpen ? 'not-yet' : 'cancel'} label={label} onPress={() => update($, view, one => ({ ...one, isRefusing: isOpen }))} />
     )
-    const decision = () => (
-      <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="warning" padding="sm">
-        <Text weight="semibold">{isRefusing ? 'What is wrong?' : now.question || 'Your turn'}</Text>
-        {now.why !== '' && !isRefusing && <Text dimColor>{now.why}</Text>}
-        {now.question !== '' && (
-          <Box gap="sm" flexWrap="wrap">
-            {isRefusing
-              ? [answer('Not yet, something is missing'), answer('Not yet, I changed my mind'), refuse('Cancel', false)]
-              : [...now.options.map((one, i) => answer(one, i === 0)), refuse('Not yet', true)]}
-          </Box>
-        )}
+    const choices = () => (
+      <Box gap="sm" flexWrap="wrap" alignItems="center" flexShrink={1}>
+        <Text weight="semibold">{isRefusing ? 'What is wrong?' : now.question}</Text>
+        {now.question !== '' &&
+          (isRefusing
+            ? [answer('Not yet, something is missing'), answer('Not yet, I changed my mind'), refuse('Cancel', false)]
+            : [...now.options.map((one, i) => answer(one, i === 0)), refuse('Not yet', true)])}
       </Box>
     )
-
-    const fact = (name: string, what: string, why: string) => (
-      <Box key={name} gap={1}>
-        <Box width={9} flexShrink={0}>
-          <Text dimColor>{name}</Text>
-        </Box>
-        <Box columnGap={1} flexWrap="wrap" flexShrink={1}>
-          <Text mono={what.startsWith('/')}>{what}</Text>
-          {why !== '' && <Text dimColor>{why}</Text>}
-        </Box>
-      </Box>
-    )
-    const next = nextOf(now)
 
     const origin = (one: Worker) => {
       const parent = workers.find(other => other.id === one.parent)
@@ -225,7 +252,7 @@ export const register: Register = on => {
             key={`agent-${one.id}`}
             plain
             dimColor={one.state !== 'working'}
-            label={`${{ working: '◉', done: '●', stopped: '✗' }[one.state]} ${one.task || one.type}`}
+            label={`${{ working: '◉', done: '●', stopped: '✗' }[one.state]} ${oneLine(one.task || one.type, Math.max(16, e.props.bodyColumns - 36))}`}
             onPress={() => update($, view, was => ({ ...was, agent: was.agent === one.id ? '' : one.id }))}
           />
           <Box flexGrow={1} />
@@ -239,6 +266,7 @@ export const register: Register = on => {
         </Box>
         {opened === one.id && (
           <Box flexDirection="column" paddingLeft={2}>
+            {isNarrow && <Text>{one.task}</Text>}
             {(one.report || one.doing) !== '' && <Text>{one.report || one.doing}</Text>}
             <Text dimColor>
               {one.type}, {origin(one)}
@@ -248,54 +276,82 @@ export const register: Register = on => {
       </Box>
     )
 
-    const waits = now.tickets.find(one => one.id === picked)
-    const titleOf = (id: string) => now.tickets.find(one => one.id === id)?.title ?? id
+    const all = wavesOf(now.tickets)
+    const some = firstOf(all, FEW_TICKETS)
+    const seen = isAll ? all : some
+    const rest = now.tickets.length - some.flat().length
     const waves = () =>
-      wavesOf(now.tickets).map((wave, i) => (
-        <Box key={`wave-${i}`} flexDirection="column">
-          <Text dimColor>Wave {i + 1}</Text>
-          {wave.map(({ id, title, state }) => (
-            <Button
-              key={`ticket-${id}`}
-              plain
-              dimColor={state === 'done'}
-              label={`${LOOKS[state].mark} ${title} · ${LOOKS[state].word}`}
-              onPress={() => update($, view, one => ({ ...one, ticket: one.ticket === id ? '' : id }))}
-            />
-          ))}
+      seen.map((wave, i) => (
+        <Box key={`wave-${i}`} gap={2} paddingRight={2} width={isNarrow || seen.length === 1 ? '100%' : '50%'}>
+          <Box flexShrink={0}>
+            <Text dimColor>Wave {i + 1}</Text>
+          </Box>
+          <Box flexDirection="column" flexShrink={1}>
+            {wave.map(({ id, title, state }) => (
+              <Box key={`line-${id}`} gap={1}>
+                <Box flexShrink={0}>
+                  <Text color={state === 'new' ? 'warning' : undefined}>{MARKS[state]}</Text>
+                </Box>
+                <Box flexShrink={1}>
+                  <Text wrap="wrap" dimColor={state === 'done'}>
+                    {title}
+                  </Text>
+                </Box>
+              </Box>
+            ))}
+          </Box>
         </Box>
       ))
+    // Those at work first; the one the owner opened stands alone.
+    const listed = [...workers]
+      .sort((a, b) => Number(b.state === 'working') - Number(a.state === 'working'))
+      .filter((one, _, all) => one.id === opened || !all.some(other => other.id === opened))
+      .slice(0, FEW_AGENTS)
     const isPlanning = step === 'tickets' && !now.isSmall
-    const done = now.tickets.filter(one => one.state === 'done').length
-    const facts = [
-      !now.isSized ? '' : now.isSmall ? 'Small' : 'Large',
-      now.tickets.length > 0 && !now.isSmall ? `${done} of ${now.tickets.length} tickets done` : '',
-      now.returns > 0 ? `Round ${now.returns + 1}` : '',
-    ].filter(one => one !== '')
+
+    const hasBelow = isBelow && (now.question !== '' || now.why !== '')
+    const below = () => (
+      <Box flexDirection="column" gap="xs">
+        {now.why !== '' && !isRefusing && <Text dimColor>{now.why}</Text>}
+        {now.question !== '' && choices()}
+      </Box>
+    )
+    if (!isOpen) {
+      return hasBelow ? (
+        <Box flexDirection="column" gap="xs">
+          {row()}
+          {below()}
+        </Box>
+      ) : (
+        row()
+      )
+    }
 
     return (
-      <Box flexDirection="column" gap="md">
-        <Box justifyContent="space-between" gap="sm">
-          <Text size="heading" weight="semibold">{now.feature || 'New work'}</Text>
-          {facts.length > 0 && <Text dimColor>{facts.join(' · ')}</Text>}
-        </Box>
+      <Box flexDirection="column" gap="sm">
+        {row()}
+        {hasBelow && below()}
         {map()}
-        {now.turn === 'owner' && decision()}
-        <Box flexDirection="column" gap="xs">
-          {fact('Now', `/${commandOf(now, step)}`, now.turn === 'owner' ? '' : now.why)}
-          {fact('Next', next.what, next.why)}
-          {now.after !== '' && fact('Up next', now.after, '')}
-        </Box>
         {workers.length > 0 && (
           <Box flexDirection="column" gap="xs">
-            {workers.map(worker)}
+            {listed.map(worker)}
+            {workers.length > listed.length && <Text dimColor>and {workers.length - listed.length} more</Text>}
           </Box>
         )}
-        {isPlanning && waves()}
-        {isPlanning && waits && (
-          <Text dimColor>
-            {waits.title}: {waits.after.length > 0 ? `after ${waits.after.map(titleOf).join(', ')}` : 'waits for nothing'}
-          </Text>
+        {isPlanning && (
+          // Titles are Text, since the app never breaks a Button's label. Two waves side by side; a long title goes on under itself.
+          <Box flexWrap="wrap" rowGap="xs">
+            {waves()}
+          </Box>
+        )}
+        {isPlanning && rest > 0 && (
+          <Button
+            key="all"
+            plain
+            dimColor
+            label={isAll ? 'Show fewer' : `Show ${rest} more`}
+            onPress={() => update($, view, one => ({ ...one, isAll: !isAll }))}
+          />
         )}
       </Box>
     )

@@ -16,9 +16,13 @@ export const modelName = (id = ''): string => {
 export const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-export const tokens = (count: number): string => (count < 1000 ? `${count}` : `${Math.round(count / 1000)}k`)
+export const tokens = (count: number): string => {
+  if (count < 1000) return `${count}`
 
-const oneLine = (text: string, most: number) => {
+  return count < 999_500 ? `${Math.round(count / 1000)}k` : `${(count / 1_000_000).toFixed(1)}M`
+}
+
+export const oneLine = (text: string, most: number) => {
   const line = text.replace(/\s+/g, ' ').trim()
 
   return line.length > most ? `${line.slice(0, most - 1)}…` : line

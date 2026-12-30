@@ -35,9 +35,10 @@ repository.
 
 ## The board
 
-A row above the prompt says the step you are at, whose turn it is and the next command. Its **Board** button, or
-`/chef-board`, opens a panel with Matt's flow as a map: the way large and small work take, the decision that waits for
-you, the tickets to approve, and the agents at work, each with its task, time and tokens.
+A row above the prompt says the step you are at, whose turn it is, and what comes now, next and after. When a decision
+waits for you, its question and buttons show there too. **Details**, or `/chef-board`, opens Matt's flow as a map in the
+same place, with the way large and small work take, and under it the tickets to approve and the agents at work, each
+with its task, time and tokens. It stays open or closed as you left it.
 
 It follows the skills as they run, reads `docs/chef.md` and asks Claude Code which agents are running, so drawing it uses
 no tokens. Answering a question from it does: the answer is sent to Chef as a message. It shows only the agents of the
@@ -51,6 +52,6 @@ session it is in.
 | `skills/lets-cook/delivery.md` | checks, CI, environments and releases; read only when they are set up or changed |
 | `hooks/flow.ts` | which skill belongs to which step, and how the page is read |
 | `hooks/crew.ts` | the agents at work |
-| `hooks/map.ts`, `hooks/register.tsx` | the map, the board and the row above the prompt |
+| `hooks/map.ts`, `hooks/register.tsx` | the map, and the board above the prompt |
 
 MIT.
