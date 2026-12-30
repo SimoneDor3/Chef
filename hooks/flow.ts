@@ -18,6 +18,7 @@ export const EMPTY: Flow = {
   returns: 0,
   turn: 'chef',
   why: '',
+  after: '',
   question: '',
   options: [],
   tickets: [],
@@ -36,6 +37,41 @@ const STEP_OF_SKILL = new Map<string, Step>([
   ['code-review', 'review'],
   ['pr', 'ship'],
 ])
+
+const COMMANDS: Record<Step, string> = {
+  interview: 'grill-with-docs',
+  spec: 'to-spec',
+  tickets: 'to-tickets',
+  build: 'implement-spec',
+  review: 'code-review',
+  ship: 'pr',
+}
+
+/** The skill that runs a step. */
+export const commandOf = (flow: Flow, step: Step): string =>
+  step === 'build' && flow.isSmall ? 'implement' : COMMANDS[step]
+
+/** What comes after the current step, and why. */
+export const nextOf = (flow: Flow): { what: string; why: string } => {
+  const run = (step: Step, why: string) => ({ what: `/${commandOf(flow, step)}`, why })
+  switch (flow.step) {
+    case 'spec':
+      return run('tickets', 'Splits the spec into tickets')
+    case 'tickets':
+      return run('build', 'Starts an agent for each ticket that is ready')
+    case 'build':
+      return run('review', flow.isSmall ? 'Runs at the end of the build' : 'Starts when every ticket is done')
+    case 'review':
+      return run('ship', 'Goes back to Build if something is wrong')
+    case 'ship':
+      return { what: 'Merge and deploy', why: 'As set in docs/delivery.md' }
+    default:
+      // Until the page says the size, nobody knows which way it goes.
+      if (flow.page === '') return run('spec', 'Or /implement, if the work is small')
+
+      return flow.isSmall ? run('build', 'Small: no spec or tickets') : run('spec', 'Large: the spec comes first')
+  }
+}
 
 /** The step a skill belongs to; `plugin:skill` and `skill` are the same. */
 export const stepOfSkill = (skill: string): Step | undefined =>
@@ -139,6 +175,7 @@ export const readPage = (before: Flow, text: string): Flow => {
     isSmall: field('Size').toLowerCase() === 'small',
     turn: field('Turn').toLowerCase() === 'owner' ? 'owner' : 'chef',
     why: field('Why').slice(0, 240),
+    after: field('After').slice(0, 160),
     question,
     options: question !== '' && options.length === 0 ? ['Yes, go on'] : options,
     page,

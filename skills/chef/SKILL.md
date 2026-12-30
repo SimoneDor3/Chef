@@ -125,6 +125,7 @@ words: Chef's board reads both.
 - Step: <interview | spec | tickets | build | review | ship>
 - Turn: <chef | owner>
 - Why: <one line: what is happening, what you need from the owner, or why it went back>
+- After: <the next move for the product once this feature is out, and why, in one line>
 - Ask: <only when the owner must decide: the question, as it can be answered with a button>
 - Options: <the answers, the one you recommend first: Yes, build | Split the first ticket>
 
@@ -138,6 +139,7 @@ words: Chef's board reads both.
 - <idea>: <what would bring it back>
 ```
 
+Write **Size** and **After** as soon as you know them: the board shows from them which way the work goes and what comes next.
 Leave out **Ask** and **Options** when nothing waits for a decision, or when the answer needs words: then ask in the chat.
 The board adds "Not yet" by itself: do not list it. A press arrives as a message, "Chef: <answer>". On "Not yet, something is
 missing" or "Not yet, I changed my mind", ask what, then use **Going back**.

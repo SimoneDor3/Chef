@@ -1,7 +1,9 @@
-import { expect, test } from 'claude-code/testing'
+import type { AgentInfo } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
 
-import { EMPTY, moveTo, readPage, readTickets, skillOfFile, stepOfSkill, wavesOf } from '../hooks/flow'
-import { drawLine } from '../hooks/line'
+import { crewOf, modelName, withReport } from '../hooks/crew'
+import { EMPTY, moveTo, nextOf, readPage, readTickets, skillOfFile, stepOfSkill, wavesOf } from '../hooks/flow'
+import { drawMap } from '../hooks/map'
 
 const PANE = {
   plugin: 'chef',
@@ -51,7 +53,52 @@ test('the page fills the board, and an old page never undoes a newer step', () =
 
 test('no words from the page reach the drawing', () => {
   const read = readPage(EMPTY, page('build').replace('Search', '<script>x</script>'))
-  expect(drawLine(read).includes('script')).toBe(false)
+  expect(drawMap(read, 2).includes('script')).toBe(false)
+})
+
+test('the size decides what comes next, and the map shows only the way taken', () => {
+  const big = readPage(EMPTY, page('interview'))
+  expect(nextOf(big).what).toBe('/to-spec')
+  expect(nextOf(EMPTY).why).toBe('Or /implement, if the work is small')
+  const small = readPage(EMPTY, page('interview').replace('big', 'small'))
+  expect(nextOf(small).what).toBe('/implement')
+  expect(drawMap(small, 0).includes('/implement-spec')).toBe(false)
+  expect(drawMap(big, 0).includes('/implement-spec')).toBe(true)
+  const review = moveTo(moveTo(big, 'build'), 'review')
+  expect(drawMap(review, 2).includes('Round')).toBe(false)
+  expect(drawMap(moveTo(review, 'build'), 1).includes('Round 2')).toBe(true)
+  expect(readPage(EMPTY, page('build', '- After: Save a search\n')).after).toBe('Save a search')
+})
+
+const agent = (id: string, more: Partial<AgentInfo> = {}): AgentInfo => ({
+  id,
+  description: `Build ticket ${id}`,
+  type: 'general-purpose',
+  status: 'running',
+  kind: 'local_agent',
+  taskStatus: 'running',
+  label: 'Writing tests',
+  startTime: 1000,
+  cwd: '/shop',
+  model: 'claude-opus-5-6',
+  tokenCount: 61_200,
+  tokenSamples: [],
+  hasRow: true,
+  ...more,
+})
+
+test('agents show while they work, and keep their report when they end', () => {
+  expect(crewOf([], [agent('1', { status: 'completed' })], 2000)).toEqual([])
+  const working = crewOf([], [agent('1'), agent('2')], 66_000)
+  expect(working[0]?.seconds).toBe(65)
+  expect(working[0]?.model).toBe('Opus 5.6')
+  const told = withReport(working, '1', 'All\n  done')
+  const later = crewOf(told, [agent('1', { status: 'completed' })], 90_000)
+  expect(later.map(one => `${one.id} ${one.state} ${one.report}`)).toEqual(['2 done ', '1 done All done'])
+  // Once it has ended its clock stands still.
+  expect(crewOf(later, [agent('1', { status: 'completed' })], 900_000).find(one => one.id === '1')?.seconds).toBe(89)
+  expect(modelName('claude-sonnet-5')).toBe('Sonnet 5')
+  expect(modelName('gpt-x')).toBe('gpt-x')
 })
 
 const TICKETS = `
@@ -90,6 +137,8 @@ test('tickets move even when Now does not, and a new step drops the old question
 })
 
 test('the board draws on every surface, and its buttons answer Chef', async ($, on) => {
+  mock.clock(on)
+  on('agent.list', () => ({ value: [] }))
   const asked: string[] = []
   let text = page('tickets', '- Ask: Are these tickets right?\n- Options: Yes, build\n' + TICKETS)
   on('command.register', () => ({ value: { command: 'chef-board' } }))
@@ -116,13 +165,15 @@ test('the board draws on every surface, and its buttons answer Chef', async ($, 
     await ui.press({ key: 'not-yet' })
     await ui.press({ key: 'cancel' })
     await ui.press({ key: 'answer-Yes, build' })
-    expect(await ui.find({ type: 'Text', text: /Your turn/ })).toBe(undefined)
+    expect(await ui.find({ type: 'Text', text: /Are these tickets right/ })).toBe(undefined)
     await ui.unmount()
   }
   expect(asked).toEqual(Array(4).fill('Chef: Yes, build'))
 })
 
 test('a refusal says why', async ($, on) => {
+  mock.clock(on)
+  on('agent.list', () => ({ value: [] }))
   const asked: string[] = []
   on('command.register', () => ({ value: { command: 'chef-board' } }))
   on('session.root', () => ({ value: '/shop' }))
@@ -139,4 +190,48 @@ test('a refusal says why', async ($, on) => {
   await ui.press({ key: 'answer-Not yet, something is missing' })
   expect(asked).toEqual(['Chef: Not yet, something is missing'])
   await ui.unmount()
+})
+
+test('the row above the prompt says the step, who works and what comes next, and opens the board', async ($, on) => {
+  const clock = mock.clock(on)
+  let opened = 0
+  let text = page('build', '- Ask: Go on?\n')
+  let agents: AgentInfo[] = []
+  on('command.register', () => ({ value: { command: 'chef-board' } }))
+  on('ui.open', () => {
+    opened += 1
+
+    return { value: { isPlaced: true } }
+  })
+  on('session.root', () => ({ value: '/shop' }))
+  on('fs.read', () => ({ value: text }))
+  on('agent.list', () => ({ value: agents }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  const band = {
+    plugin: 'chef',
+    component: 'AbovePrompt',
+    surface: 'desktop',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: true, bodyColumns: 80, maxRows: 10, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  } as const
+  await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
+  const asks = await $.ui.mount(band)
+  expect((await asks.find({ type: 'Text', text: /Your turn/ }))?.text).toBe('Your turn')
+  await asks.unmount()
+
+  text = page('build').replace('owner', 'chef')
+  agents = [agent('1'), agent('2')]
+  await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
+  await clock.advance(2000)
+  const row = await $.ui.mount(band)
+  expect((await row.find({ type: 'Text', text: /agents/ }))?.text).toBe('2 agents')
+  expect((await row.find({ type: 'Text', text: /^Next/ }))?.text).toBe('Next /code-review')
+  expect(opened).toBe(0)
+  await row.press({ key: 'board' })
+  expect(opened).toBe(1)
+  await row.unmount()
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await board.press({ key: 'agent-1' })
+  expect((await board.find({ type: 'Text', text: /started by/ }))?.text).toBe('general-purpose, started by /implement-spec')
+  await board.unmount()
 })
