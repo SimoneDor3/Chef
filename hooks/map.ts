@@ -1,27 +1,43 @@
 import type { Flow, Step } from '../types'
-import { STEPS, commandOf, indexOf, isSkipped } from './flow'
+import { STEPS, indexOf, isSkipped } from './flow'
 
+// Two lanes, each name beside its step: the app gives all the rows above the prompt some sixteen lines together.
 const AT: Record<Step, readonly [number, number]> = {
-  interview: [62, 118],
-  spec: [226, 34],
-  tickets: [338, 34],
-  build: [442, 118],
-  review: [548, 118],
-  ship: [640, 118],
+  interview: [18, 60],
+  spec: [204, 18],
+  tickets: [296, 18],
+  build: [412, 60],
+  review: [494, 60],
+  ship: [588, 60],
 }
 
-/** The lines between the steps. They stop short of each one, so nothing has to be painted over them. */
+/** The lines between the steps. They stop short of each step and name, so nothing has to be painted over them. */
 const LINES: readonly { d: string; from: Step; size?: 'large' | 'small' }[] = [
-  { d: 'M80 118H112C150 118 150 34 190 34H208', from: 'interview', size: 'large' },
-  { d: 'M244 34H320', from: 'spec', size: 'large' },
-  { d: 'M356 34H366C404 34 396 104 426 109', from: 'tickets', size: 'large' },
-  { d: 'M80 118H424', from: 'interview', size: 'small' },
-  { d: 'M460 118H530', from: 'build' },
-  { d: 'M566 118H622', from: 'review' },
+  { d: 'M100 60C126 60 112 18 138 18', from: 'interview', size: 'large' },
+  { d: 'M180 18H188', from: 'interview', size: 'large' },
+  { d: 'M254 18H280', from: 'spec', size: 'large' },
+  { d: 'M364 18C394 18 368 56 394 58', from: 'tickets', size: 'large' },
+  { d: 'M100 60H222', from: 'interview', size: 'small' },
+  { d: 'M266 60H394', from: 'interview', size: 'small' },
+  { d: 'M464 60H476', from: 'build' },
+  { d: 'M556 60H570', from: 'review' },
 ]
 
-// The most the map grows to, in pixels. A narrower panel shrinks it to fit.
-const WIDE = 1035
+const BOX = [640, 80] as const
+/** The most the map grows to, in pixels: taller, and the rows above the prompt would scroll. */
+const MOST = 640
+/** A little less than a column of the desktop app takes, so that the map never asks for more than there is. */
+const COLUMN = 8
+
+/**
+ * How large the map is in a row of so many columns. The desktop app gives a moving
+ * drawing 150 pixels of height unless it is told, and fits the drawing to that.
+ */
+export const sizeOf = (columns: number): { width: number; height: number } => {
+  const width = Math.min(MOST, columns * COLUMN)
+
+  return { width, height: Math.round((width * BOX[1]) / BOX[0]) }
+}
 
 // Middle tones: the drawing cannot tell a light panel from a dark one, and these read on both.
 const GREY = '#80858d'
@@ -29,7 +45,7 @@ const WORKING = '#4f7cf0'
 const OWNER = '#bd7d12'
 
 const STYLE =
-  `.n{font:500 13px system-ui,sans-serif}.c{font:11.5px ui-monospace,Consolas,monospace}` +
+  `.n{font:500 13px system-ui,sans-serif}` +
   `@keyframes turn{to{transform:rotate(360deg)}}@keyframes beat{50%{opacity:.4}}` +
   `@keyframes draw{from{stroke-dashoffset:1}}@keyframes run{to{stroke-dashoffset:-9}}` +
   `.turn{animation:turn 5s linear infinite}.beat{animation:beat 1.8s ease-in-out infinite}` +
@@ -40,7 +56,7 @@ const STYLE =
  * Matt's flow as a map, with the way large and small work take. Every word on it
  * is Chef's own; no text from the page.
  */
-export const drawMap = (flow: Flow, agents: number): string => {
+export const drawMap = (flow: Flow, agents: number, columns: number): string => {
   const now = Math.max(0, indexOf(flow.step))
   const isOwner = flow.turn === 'owner'
   const accent = isOwner ? OWNER : WORKING
@@ -78,21 +94,22 @@ export const drawMap = (flow: Flow, agents: number): string => {
 
     return (
       `<g${isSkipped(flow, id) ? ' opacity=".4"' : ''}>${mark}` +
-      `<text class="n" x="${x}" y="${y + 35}" fill="${isNow ? accent : GREY}"${isNow || isDone ? ' style="font-weight:600"' : ''}>${name}</text>` +
-      `<text class="c" x="${x}" y="${y + 51}" fill="${GREY}">/${commandOf(flow, id)}</text></g>`
+      `<text class="n" x="${x + 18}" y="${y + 4.5}" fill="${isNow ? accent : GREY}"${isNow || isDone ? ' style="font-weight:600"' : ''}>${name}</text></g>`
     )
   }).join('')
 
   const back =
     flow.step === 'build' && flow.from === 'review'
-      ? `<path d="M548 100C548 68 442 68 442 98" fill="none" stroke="${accent}" stroke-width="1.5" class="run"/>` +
-        `<text class="n" x="495" y="64" fill="${accent}">Round ${flow.returns + 1}</text>`
+      ? `<path d="M494 42C494 27 412 27 412 42" fill="none" stroke="${accent}" stroke-width="1.5" class="run"/>` +
+        `<text class="n" x="430" y="24" fill="${accent}">Round ${flow.returns + 1}</text>`
       : ''
-  const way = (name: string, y: number, isOn: boolean) =>
-    `<text class="n" x="282" y="${y}" fill="${GREY}"${isOn ? '' : ' opacity=".6"'}>${name}</text>`
+  const way = (name: string, x: number, y: number, isOn: boolean) =>
+    `<text class="n" x="${x}" y="${y}" fill="${GREY}"${isOn ? '' : ' opacity=".6"'}>${name}</text>`
+
+  const { width, height } = sizeOf(columns)
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDE}" height="${Math.round((WIDE * 178) / 690)}" viewBox="0 0 690 178" text-anchor="middle"><style>${STYLE}</style>` +
-    `${lines}${back}${way('Large', 20, isOpen || !flow.isSmall)}${way('Small', 140, isOpen || flow.isSmall)}${steps}</svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${BOX.join(' ')}"><style>${STYLE}</style>` +
+    `${lines}${back}${way('Large', 142, 22.5, isOpen || !flow.isSmall)}${way('Small', 226, 64.5, isOpen || flow.isSmall)}${steps}</svg>`
   )
 }

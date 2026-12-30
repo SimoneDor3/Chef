@@ -127,7 +127,7 @@ export const readTickets = (text: string): Ticket[] =>
       return [
         {
           id,
-          title: title.slice(0, 80),
+          title: title.slice(0, 200),
           state: state as TicketState,
           after: after.split(',').map(one => one.trim()).filter(one => one !== ''),
         },
@@ -148,6 +148,18 @@ export const wavesOf = (tickets: readonly Ticket[]): Ticket[][] => {
   }
 
   return waves
+}
+
+/** The first so many tickets, still in their waves. */
+export const firstOf = (waves: readonly Ticket[][], most: number): Ticket[][] => {
+  let left = most
+
+  return waves.flatMap(wave => {
+    const some = wave.slice(0, left)
+    left -= some.length
+
+    return some.length > 0 ? [some] : []
+  })
 }
 
 /** Takes in docs/chef.md. An unchanged Now section moves nothing. */

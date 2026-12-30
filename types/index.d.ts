@@ -12,10 +12,12 @@ export type Ticket = {
 
 /** What the owner opened on the board; nothing Chef needs to know. */
 export type View = {
+  /** The details show, not only the row. */
+  isOpen: boolean
   /** The owner pressed "Not yet" and is picking the reason. */
   isRefusing: boolean
-  /** The ticket whose blockers show. */
-  ticket: string
+  /** Every ticket shows, however many lines they take. */
+  isAll: boolean
   /** The agent whose task and report show. */
   agent: string
 }
@@ -62,6 +64,6 @@ export type Flow = {
 
 declare module 'claude-code' {
   interface PluginState {
-    chef: { flow: Shaped<Flow>; view: Shaped<View>; crew: Shaped<Worker[]> }
+    chef: { flow: Shaped<Flow>; view: Shaped<View>; crew: Shaped<Worker[]>; busy: Shaped<boolean> }
   }
 }

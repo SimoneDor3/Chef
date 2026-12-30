@@ -32,8 +32,9 @@ The same words count when the owner says them in the chat.
 | `status` | say where things stand, and stop: propose and start nothing |
 | anything else | take it as what the owner wants, and pick the door |
 
-`continue` skips only the question of whether to start: everything under **Who decides** still needs its yes. With
-nothing to continue, act as if called alone.
+`continue` skips only the question of whether to start: everything under **Who decides** still needs its yes. If **Ask**
+only proposes the next piece of work, `continue` is the yes to it. Before reading anything else, update **Now**: the work
+you pick up, `Turn: chef`, no **Ask** or **Options**. With nothing to continue, act as if called alone.
 
 `new`: use what the owner calls it. If they do not say, a repository with no code means a project, any other a feature.
 With no description, ask for one. A new project where there is already code: ask whether they mean a feature here or
@@ -86,6 +87,11 @@ If the owner does want a product plan here, agree one as in New, step 4.
 
 Fits in one session? It is **small**: after the interview run `implement`, with no spec or tickets. Planning has no
 step of its own: the interview decides, the spec records it, the tickets put it in order.
+
+**Ponytail in the build.** If the `ponytail:ponytail` skill is installed, call it with `full` before `implement`,
+`implement-spec` or a bug fix, unless it is already on at another level. The agents that build do not get it from you:
+tell each one, in its prompt, to call it first. It decides how little code to write; the spec, the tickets and Matt's
+skill decide what. It is not for the interview, the spec or the tickets. Not installed: go on without it.
 
 **Before the pull request**, do everything a machine or you can do, so that a person only has to judge whether it is the
 right thing and worth the risk. Bring in the latest main branch, run `check`, try the change as a user would. Only then
@@ -161,6 +167,7 @@ words: Chef's board reads both.
 
 Write **Size** and **After** as soon as you know them: the board shows from them which way the work goes and what comes next.
 Leave out **Ask** and **Options** when nothing waits for a decision, or when the answer needs words: then ask in the chat.
+Tickets are approved all together: ask "Approve these 5 tickets?", with "Approve all" first.
 The board adds "Not yet" by itself: do not list it. A press arrives as a message, "Chef: <answer>". On "Not yet, something is
 missing" or "Not yet, I changed my mind", ask what, then use **Going back**.
 

@@ -1,7 +1,7 @@
 {
   "name": "chef",
   "owner": {
-    "name": "Chef maintainers"
+    "name": "SimoneDor3"
   },
   "metadata": {
     "description": "Marketplace for the Chef plugin"
@@ -10,7 +10,11 @@
     {
       "name": "chef",
       "source": "./",
-      "version": "0.9.1",
+      "author": {
+        "name": "SimoneDor3",
+        "url": "https://github.com/SimoneDor3"
+      },
+      "version": "0.10.0",
       "category": "workflow",
       "description": "One skill that runs Matt Pocock's skills in the right order and helps decide what to build next, with a small live board."
     },
