@@ -243,3 +243,18 @@ test('the row above the prompt says the step, who works and what comes next, and
   expect((await board.find({ type: 'Text', text: /during/ }))?.text).toBe('general-purpose, during /implement-spec')
   await board.unmount()
 })
+
+test('calling Chef by its command turns the board on, and the next skill moves it', async ($, on) => {
+  on('skill.prompt', (_, e) => ({ text: e.text }))
+  const band = {
+    plugin: 'chef',
+    component: 'AbovePrompt',
+    surface: 'desktop',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: true, bodyColumns: 80, maxRows: 10, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+  } as const
+  await $.skill.prompt({ skill: 'chef:lets-cook', text: '', frontmatter: {} })
+  await $.skill.prompt({ skill: 'mattpocock-skills:to-spec', text: '', frontmatter: {} })
+  const row = await $.ui.mount(band)
+  expect((await row.find({ type: 'Text', text: /^Next/ }))?.text).toBe('Next /to-tickets')
+  await row.unmount()
+})

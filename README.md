@@ -11,7 +11,16 @@ helps you decide what to build next, picks the skill that comes now, and never b
 /plugin install chef@chef
 ```
 
-This also installs Matt's skills, at a pinned release. Then talk to it:
+This also installs Matt's skills, at a pinned release. Then:
+
+| | |
+|---|---|
+| `/chef:lets-cook` | says where things stand, proposes the next move and waits for your yes |
+| `/chef:lets-cook continue` | picks up where you left off |
+| `/chef:lets-cook new <project or feature>` | starts a new product, or a new feature in this one |
+| `/chef:lets-cook status` | only says where things stand |
+
+Or talk to it:
 
 - **"Chef, I want to build …"** in an empty repository: an interview, the stack and first standards, how it gets built and released, the MVP and its milestones.
 - **"Chef, adopt this project"** in an existing one: it prepares the repository for Matt's skills, then takes one small change through them.
@@ -38,8 +47,8 @@ session it is in.
 
 | | |
 |---|---|
-| `skills/chef/SKILL.md` | everything Chef does, in one page |
-| `skills/chef/delivery.md` | checks, CI, environments and releases; read only when they are set up or changed |
+| `skills/lets-cook/SKILL.md` | everything Chef does, in one page |
+| `skills/lets-cook/delivery.md` | checks, CI, environments and releases; read only when they are set up or changed |
 | `hooks/flow.ts` | which skill belongs to which step, and how the page is read |
 | `hooks/crew.ts` | the agents at work |
 | `hooks/map.ts`, `hooks/register.tsx` | the map, the board and the row above the prompt |

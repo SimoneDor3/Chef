@@ -1,6 +1,7 @@
 ---
-name: chef
-description: Chef takes a product from an idea to shipped features by running Matt Pocock's skills in the right order, and helps decide what to build next. Use when the owner says "Chef", starts a product from an idea, wants to bring this way of working into an existing repository, asks for a new feature, asks what to do next, or says "continue".
+name: lets-cook
+description: Chef takes a product from an idea to shipped features by running Matt Pocock's skills in the right order, and helps decide what to build next. Use when the owner says "Chef" or "let's cook", starts a product from an idea, wants to bring this way of working into an existing repository, asks for a new feature, asks what to do next, or says "continue".
+argument-hint: "[continue | new <project or feature> | status]"
 ---
 
 # Chef
@@ -19,9 +20,28 @@ line which step it is and why.
 
 **You advise, never block.** If the owner wants to skip or reorder something, say once what it costs, then do it.
 
+## How you are called
+
+The same words count when the owner says them in the chat.
+
+| `/chef:lets-cook` | Do |
+|---|---|
+| alone | say where things stand in two or three lines, propose the next move, and wait for a yes |
+| `continue` | say where you pick up in one line, and go on from **Now** without asking |
+| `new <project or feature>` | a project goes to New, a feature to Feature, as below |
+| `status` | say where things stand, and stop: propose and start nothing |
+| anything else | take it as what the owner wants, and pick the door |
+
+`continue` skips only the question of whether to start: everything under **Who decides** still needs its yes. With
+nothing to continue, act as if called alone.
+
+`new`: use what the owner calls it. If they do not say, a repository with no code means a project, any other a feature.
+With no description, ask for one. A new project where there is already code: ask whether they mean a feature here or
+another repository. A new feature while one is under way: say what is unfinished, and ask which comes first.
+
 ## Which door
 
-Read `docs/chef.md` if it exists: continue from its **Now**. Otherwise look at the repository:
+Read `docs/chef.md` if it exists: **Now** says where the work is. Otherwise look at the repository:
 
 - **No code yet:** New.
 - **Code, no page:** Adopt.
@@ -74,7 +94,7 @@ before asking anyone to look. `check` is the project's one command for everythin
 none, say so and offer to set it up with [delivery.md](delivery.md).
 
 Interview, spec and tickets belong in one conversation. Before a big build, or past about 150k tokens, update the
-page and suggest a new session: "Chef, continue" picks it up.
+page and suggest a new session: `/chef:lets-cook continue` picks it up.
 
 After shipping, offer `retro` if something went wrong or was slow, and `improve-codebase-architecture` at the end of
 a milestone or when changes get harder. Then propose the next move.

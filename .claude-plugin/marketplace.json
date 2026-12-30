@@ -10,7 +10,7 @@
     {
       "name": "chef",
       "source": "./",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "category": "workflow",
       "description": "One skill that runs Matt Pocock's skills in the right order and helps decide what to build next, with a small live board."
     },

@@ -20,6 +20,9 @@ const LINES: readonly { d: string; from: Step; size?: 'large' | 'small' }[] = [
   { d: 'M566 118H622', from: 'review' },
 ]
 
+// The most the map grows to, in pixels. A narrower panel shrinks it to fit.
+const WIDE = 1035
+
 // Middle tones: the drawing cannot tell a light panel from a dark one, and these read on both.
 const GREY = '#80858d'
 const WORKING = '#4f7cf0'
@@ -89,7 +92,7 @@ export const drawMap = (flow: Flow, agents: number): string => {
     `<text class="n" x="282" y="${y}" fill="${GREY}"${isOn ? '' : ' opacity=".6"'}>${name}</text>`
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="690" height="178" viewBox="0 0 690 178" text-anchor="middle"><style>${STYLE}</style>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDE}" height="${Math.round((WIDE * 178) / 690)}" viewBox="0 0 690 178" text-anchor="middle"><style>${STYLE}</style>` +
     `${lines}${back}${way('Large', 20, isOpen || !flow.isSmall)}${way('Small', 140, isOpen || flow.isSmall)}${steps}</svg>`
   )
 }
