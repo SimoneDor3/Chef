@@ -42,10 +42,12 @@ export const drawMap = (flow: Flow, agents: number): string => {
   const isOwner = flow.turn === 'owner'
   const accent = isOwner ? OWNER : WORKING
   const size = flow.isSmall ? 'small' : 'large'
+  // Until the size is known, the interview can lead either way.
+  const isOpen = now === 0 && !flow.isSized
 
   const lines = LINES.map(({ d, from, size: way }) => {
     const i = indexOf(from)
-    const isOff = way !== undefined && way !== size
+    const isOff = way !== undefined && way !== size && !isOpen
     const line = (look: string) => `<path d="${d}" fill="none" stroke-width="1.5" ${look}/>`
     if (isOff) return line(`stroke="${GREY}" opacity=".25"`)
     if (i === now) return line(`stroke="${accent}" class="run"`)
@@ -88,6 +90,6 @@ export const drawMap = (flow: Flow, agents: number): string => {
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="690" height="178" viewBox="0 0 690 178" text-anchor="middle"><style>${STYLE}</style>` +
-    `${lines}${back}${way('Large', 20, !flow.isSmall)}${way('Small', 140, flow.isSmall)}${steps}</svg>`
+    `${lines}${back}${way('Large', 20, isOpen || !flow.isSmall)}${way('Small', 140, isOpen || flow.isSmall)}${steps}</svg>`
   )
 }

@@ -67,6 +67,11 @@ test('the size decides what comes next, and the map shows only the way taken', (
   const review = moveTo(moveTo(big, 'build'), 'review')
   expect(drawMap(review, 2).includes('Round')).toBe(false)
   expect(drawMap(moveTo(review, 'build'), 1).includes('Round 2')).toBe(true)
+  // The next feature has no size until the page gives one.
+  const fresh = moveTo({ ...big, step: 'ship' }, 'interview')
+  expect(nextOf(fresh).why).toBe('Or /implement, if the work is small')
+  expect(drawMap(fresh, 0).split('class="run"').length - 1).toBe(2)
+  expect(drawMap(big, 0).split('class="run"').length - 1).toBe(1)
   expect(readPage(EMPTY, page('build', '- After: Save a search\n')).after).toBe('Save a search')
 })
 
@@ -139,6 +144,7 @@ test('tickets move even when Now does not, and a new step drops the old question
 test('the board draws on every surface, and its buttons answer Chef', async ($, on) => {
   mock.clock(on)
   on('agent.list', () => ({ value: [] }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
   const asked: string[] = []
   let text = page('tickets', '- Ask: Are these tickets right?\n- Options: Yes, build\n' + TICKETS)
   on('command.register', () => ({ value: { command: 'chef-board' } }))
@@ -174,6 +180,7 @@ test('the board draws on every surface, and its buttons answer Chef', async ($, 
 test('a refusal says why', async ($, on) => {
   mock.clock(on)
   on('agent.list', () => ({ value: [] }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
   const asked: string[] = []
   on('command.register', () => ({ value: { command: 'chef-board' } }))
   on('session.root', () => ({ value: '/shop' }))
@@ -206,6 +213,7 @@ test('the row above the prompt says the step, who works and what comes next, and
   on('session.root', () => ({ value: '/shop' }))
   on('fs.read', () => ({ value: text }))
   on('agent.list', () => ({ value: agents }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   const band = {
     plugin: 'chef',
@@ -213,14 +221,14 @@ test('the row above the prompt says the step, who works and what comes next, and
     surface: 'desktop',
     props: { hasSurvey: false, isCollapsed: false, isWorking: true, bodyColumns: 80, maxRows: 10, scroll: { offset: 0, bodyRows: 10 }, view: {} },
   } as const
-  await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: false })
   const asks = await $.ui.mount(band)
   expect((await asks.find({ type: 'Text', text: /Your turn/ }))?.text).toBe('Your turn')
   await asks.unmount()
 
   text = page('build').replace('owner', 'chef')
   agents = [agent('1'), agent('2')]
-  await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: false })
   await clock.advance(2000)
   const row = await $.ui.mount(band)
   expect((await row.find({ type: 'Text', text: /agents/ }))?.text).toBe('2 agents')
@@ -232,6 +240,6 @@ test('the row above the prompt says the step, who works and what comes next, and
 
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await board.press({ key: 'agent-1' })
-  expect((await board.find({ type: 'Text', text: /started by/ }))?.text).toBe('general-purpose, started by /implement-spec')
+  expect((await board.find({ type: 'Text', text: /during/ }))?.text).toBe('general-purpose, during /implement-spec')
   await board.unmount()
 })

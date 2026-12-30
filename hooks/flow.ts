@@ -13,6 +13,7 @@ export const EMPTY: Flow = {
   isOn: false,
   feature: '',
   isSmall: false,
+  isSized: false,
   step: null,
   from: null,
   returns: 0,
@@ -67,7 +68,7 @@ export const nextOf = (flow: Flow): { what: string; why: string } => {
       return { what: 'Merge and deploy', why: 'As set in docs/delivery.md' }
     default:
       // Until the page says the size, nobody knows which way it goes.
-      if (flow.page === '') return run('spec', 'Or /implement, if the work is small')
+      if (!flow.isSized) return run('spec', 'Or /implement, if the work is small')
 
       return flow.isSmall ? run('build', 'Small: no spec or tickets') : run('spec', 'Large: the spec comes first')
   }
@@ -102,6 +103,7 @@ export const moveTo = (flow: Flow, step: Step): Flow => {
     returns: flow.returns + (isBack ? 1 : 0),
     // Going to the spec or the tickets means the feature is not small.
     isSmall: flow.isSmall && step !== 'spec' && step !== 'tickets',
+    isSized: flow.isSized || step === 'spec' || step === 'tickets',
     // What was asked at the last step is settled; the page brings the next question.
     turn: 'chef',
     why: '',
@@ -160,6 +162,7 @@ export const readPage = (before: Flow, text: string): Flow => {
   const isSame = flow.feature === '' || flow.feature === feature
   const moved = step ? moveTo(isSame ? flow : { ...EMPTY, tickets: flow.tickets }, step) : flow
 
+  const size = field('Size').toLowerCase()
   const question = field('Ask').slice(0, 160)
   const options = field('Options')
     .split('|')
@@ -172,7 +175,8 @@ export const readPage = (before: Flow, text: string): Flow => {
     ...moved,
     isOn: true,
     feature,
-    isSmall: field('Size').toLowerCase() === 'small',
+    isSmall: size === 'small',
+    isSized: size === 'small' || size === 'big' || moved.isSized,
     turn: field('Turn').toLowerCase() === 'owner' ? 'owner' : 'chef',
     why: field('Why').slice(0, 240),
     after: field('After').slice(0, 160),

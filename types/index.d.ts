@@ -41,6 +41,8 @@ export type Flow = {
   isOn: boolean
   feature: string
   isSmall: boolean
+  /** The size is known; until then either way is open. */
+  isSized: boolean
   step: Step | null
   /** The step before this one, so the board can draw the move. */
   from: Step | null

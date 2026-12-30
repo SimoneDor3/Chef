@@ -44,7 +44,7 @@ const syncPage = async ($: EngineInterface) => {
 
 /** Asks the engine who is at work. Costs no tokens, and draws again only when something moved. */
 const syncCrew = async ($: EngineInterface) => {
-  if (!(await read($, flow)).isOn) return
+  if (!(await read($, flow)).isOn || (await $.session.surfaces()).length === 0) return
   const before = await read($, crew)
   const listed = await $.agent.list()
   if (listed.length === 0 && !before.some(one => one.state === 'working')) return
@@ -70,12 +70,15 @@ export const register: Register = on => {
     await $.command.register({ name: 'chef-board', description: "Show Chef's board: the step you are at" })
     await syncPage($)
     watch?.cancel()
-    if (e.isInteractive) watch = $.clock.every(2000, () => syncCrew($).catch(() => undefined))
+    // The desktop app starts sessions as a program does, so this cannot ask whether a person is at the prompt.
+    watch = $.clock.every(2000, () => syncCrew($).catch(() => undefined))
 
     return next(e)
   })
 
   on('agent.report', async ($, e, next) => {
+    // One that ended before the next look would be missed.
+    await syncCrew($).catch(() => undefined)
     await update($, crew, all => withReport(all, e.agentId, e.text))
 
     return next(e)
@@ -210,7 +213,11 @@ export const register: Register = on => {
     )
     const next = nextOf(now)
 
-    const starter = (one: Worker) => workers.find(other => other.id === one.parent)?.task ?? `/${commandOf(now, step)}`
+    const origin = (one: Worker) => {
+      const parent = workers.find(other => other.id === one.parent)
+
+      return parent ? `started by ${parent.task}` : `during /${commandOf(now, step)}`
+    }
     const worker = (one: Worker) => (
       <Box key={`worker-${one.id}`} flexDirection="column">
         <Box gap={2} alignItems="center">
@@ -234,7 +241,7 @@ export const register: Register = on => {
           <Box flexDirection="column" paddingLeft={2}>
             {(one.report || one.doing) !== '' && <Text>{one.report || one.doing}</Text>}
             <Text dimColor>
-              {one.type}, started by {starter(one)}
+              {one.type}, {origin(one)}
             </Text>
           </Box>
         )}
@@ -261,7 +268,7 @@ export const register: Register = on => {
     const isPlanning = step === 'tickets' && !now.isSmall
     const done = now.tickets.filter(one => one.state === 'done').length
     const facts = [
-      now.page === '' ? '' : now.isSmall ? 'Small' : 'Large',
+      !now.isSized ? '' : now.isSmall ? 'Small' : 'Large',
       now.tickets.length > 0 && !now.isSmall ? `${done} of ${now.tickets.length} tickets done` : '',
       now.returns > 0 ? `Round ${now.returns + 1}` : '',
     ].filter(one => one !== '')
