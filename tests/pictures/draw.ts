@@ -56,11 +56,12 @@ const html = (node: Node): string => {
 
 const was = read(before)
 const now = read(after)
-const changed = [...new Set([...was.keys(), ...now.keys()])].filter(name => JSON.stringify(was.get(name)) !== JSON.stringify(now.get(name)))
+const look = (one: Picture | undefined) => (one ? `<div style="width:${one.columns * COLUMN}px">${html(one.tree)}</div>` : 'not there')
+// What shows is compared, not the trees: those differ on every run.
+const changed = [...new Set([...was.keys(), ...now.keys()])].filter(name => look(was.get(name)) !== look(now.get(name)))
 console.log(changed.length === 0 ? 'The board looks the same in every state.' : `The board changed in: ${changed.join('; ')}.`)
 
-const panel = (one: Picture | undefined, look: string) =>
-  `<td class="${look}">${one ? `<div style="width:${one.columns * COLUMN}px">${html(one.tree)}</div>` : 'not there'}</td>`
+const panel = (one: Picture | undefined, theme: string) => `<td class="${theme}">${look(one)}</td>`
 
 if (changed.length > 0)
   writeFileSync(

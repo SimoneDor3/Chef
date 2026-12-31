@@ -51,7 +51,11 @@ jobs:
             (cd "$RUNNER_TEMP/$side" && claude plugin test .) > "$side.log" 2>&1 || { cut -c1-300 "$side.log"; [ "$side" = before ]; }
           done
           npx --yes bun@1 tests/pictures/draw.ts before.log after.log board.html | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ -f board.html ]; then npx --yes playwright@1 screenshot --channel chrome --full-page "file://$PWD/board.html" board.png; fi
+          [ -f board.html ] || exit 0
+          npx --yes playwright@1 screenshot --channel chrome --full-page "file://$PWD/board.html" board.png
+          # Also in the log, for a cloud session that cannot download the file.
+          echo "::group::board.html"
+          cat board.html
       - uses: actions/upload-artifact@v7
         if: steps.board.outputs.touched
         with:
