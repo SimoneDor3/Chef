@@ -124,7 +124,7 @@ The skills, the agents and the space above the prompt where the board lives.
 
 | | |
 |---|---|
-| `docs/chef.md` | the plan and the current step, on one page. Any session can pick it up |
+| `docs/chef.md` | the plan, the current step and the mistakes to learn from, on one page. Any session can pick it up |
 | `docs/delivery.md` | how the product is checked, released and rolled back |
 | `CODING_STANDARDS.md` | the rules that need judgement; machines check the rest |
 

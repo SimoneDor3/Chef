@@ -107,8 +107,23 @@ none, say so and offer to set it up with [delivery.md](delivery.md).
 Interview, spec and tickets belong in one conversation. Before a big build, or past about 150k tokens, update the
 page and suggest a new session: `/chef:lets-cook continue` picks it up.
 
-After shipping, offer `retro` if something went wrong or was slow, and `improve-codebase-architecture` at the end of
-a milestone or when changes get harder. Then propose the next move, and ask whether to start it in a new session.
+**Learn before you move on.** When a feature is done, even if it is only committed, and before you propose the next
+move, look at what the review found, what `check` caught and what the owner corrected. Compare it with **Lessons** on
+the page:
+
+- **Seen before:** offer `retro` now, in this session, and name the mistake. Once a rule or a check covers it, remove
+  its line.
+- **New, and it could come back:** add a line. Offer `retro` at once only if it was serious or cost a lot of time.
+- **Nothing:** say nothing.
+
+Offer `improve-codebase-architecture` at the end of a milestone, when changes get harder, or after about ten features
+since the date in **Lessons**. It only proposes: what the owner picks becomes a feature. Then update the date, also if
+the owner says no.
+
+If the cause is Chef itself, such as a wrong next move or a skipped step, keep it out of this repository and never edit
+the installed skill. Give the owner a few lines to report to Chef, with no product names or details.
+
+Then propose the next move, and ask whether to start it in a new session.
 
 **One feature, one session.** On a yes in the session that just shipped, `continue` included, do not start the next
 feature there. Take **Ask** and **Options** off the page, then open a new session with a tool that starts one, if you have
@@ -173,6 +188,10 @@ words: Chef's board reads both.
 ## Tickets
 - <id in the tracker> [<new | todo | doing | done>] <title> (after <id>, <id>)
 
+## Lessons
+- Codebase last examined: <date, or the day Chef started here>
+- <kind of mistake>: <feature where it was first seen>
+
 ## Milestones
 1. <Name>: <what a user can do>. Proof: <how we will know>.
 
@@ -187,6 +206,7 @@ The board adds "Not yet" by itself: do not list it. A press arrives as a message
 missing" or "Not yet, I changed my mind", ask what, then use **Going back**.
 
 The tracker stays the truth about tickets; **Tickets** is a short copy for the current feature only. `new` is a ticket the
-owner has not approved yet. Empty it when a new feature starts.
+owner has not approved yet. Empty it when a new feature starts. **Lessons** stays from one feature to the next; if an older
+page has none, add it.
 
-In an adopted repository with no plan, keep only the title, **Now** and **Tickets**.
+In an adopted repository with no plan, keep only the title, **Now**, **Tickets** and **Lessons**.
