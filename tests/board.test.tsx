@@ -233,6 +233,34 @@ test('the row above the prompt says the step, who works and what comes next, and
   await board.unmount()
 })
 
+test('the board follows the page in the middle of a turn, however it was written', async ($, on) => {
+  const clock = mock.clock(on)
+  let text = page('interview').replace('owner', 'chef')
+  on('command.register', () => ({ value: { command: 'chef-board' } }))
+  on('store.get', () => ({ value: true }))
+  on('store.set', () => ({ value: undefined }))
+  on('session.root', () => ({ value: '/shop' }))
+  on('fs.read', () => ({ value: text }))
+  on('agent.list', () => ({ value: [] }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  const now = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const found = await ui.find({ type: 'Text', text: /^Now \// })
+    await ui.unmount()
+
+    return found?.text
+  }
+  await $.session.start({ cwd: '/shop', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'go on', turnId: 'a' })
+  expect(await now()).toBe('Now /grill-with-docs')
+  // A shell command wrote it: no Edit, no Write, and the turn goes on.
+  text = page('build').replace('owner', 'chef')
+  await clock.advance(2000)
+  expect(await now()).toBe('Now /implement-spec')
+})
+
 test('calling Chef by its command turns the board on, and the next skill moves it', async ($, on) => {
   on('skill.prompt', (_, e) => ({ text: e.text }))
   const band = { ...BAND, surface: 'desktop' } as const
