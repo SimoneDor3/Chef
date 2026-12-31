@@ -1,58 +1,157 @@
-# Chef
+<p align="center">
+  <img src="assets/hero.svg" width="880" alt="Chef. Your agent can cook. Now give it a chef. Six order tickets on a kitchen rail are ticked off one by one, from interview to ship.">
+</p>
 
-A small [Claude Code](https://code.claude.com) plugin that takes a product from an idea to shipped features by running
-[Matt Pocock's skills](https://github.com/mattpocock/skills) in the right order. His skills know how to build. Chef
-helps you decide what to build next, picks the skill that comes now, and never blocks you.
+<p align="center">
+  <a href="https://code.claude.com"><img src="https://img.shields.io/badge/Claude_Code-plugin-1b4a3e?style=flat-square" alt="Claude Code plugin"></a>
+  <a href="https://github.com/mattpocock/skills"><img src="https://img.shields.io/badge/runs-Matt_Pocock's_skills-1b4a3e?style=flat-square" alt="Runs Matt Pocock's skills"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1b4a3e?style=flat-square" alt="MIT license"></a>
+</p>
 
-## Use
+[Matt Pocock's skills](https://github.com/mattpocock/skills) know how to build software with an agent. Chef knows which
+one comes now, and helps you decide what to build next. It runs the steps; you make the decisions.
 
 ```text
 /plugin marketplace add SimoneDor3/Chef
 /plugin install chef@chef
+/chef:lets-cook
 ```
 
-This also installs Matt's skills, at a pinned release. Then:
+Matt's skills are installed with it, at a pinned release.
 
-| | |
-|---|---|
-| `/chef:lets-cook` | says where things stand, proposes the next move and waits for your yes |
-| `/chef:lets-cook continue` | picks up where you left off |
-| `/chef:lets-cook new <project or feature>` | starts a new product, or a new feature in this one |
-| `/chef:lets-cook status` | only says where things stand |
+## See it work
 
-Or talk to it:
+One feature, from the first question to users. The board sits above the prompt and follows along.
 
-- **"Chef, I want to build …"** in an empty repository: an interview, the stack and first standards, how it gets built and released, the MVP and its milestones.
-- **"Chef, adopt this project"** in an existing one: it prepares the repository for Matt's skills, then takes one small change through them.
-- **"Chef, new feature: …"**: interview, spec, tickets, build, review, ship. A small one skips the spec and the tickets.
-  When it is out, Chef proposes the next one and, on your yes, opens a new session for it, or gives you the line to paste in one.
-- **"Chef, continue"** or **"what's next?"**
+<p align="center">
+  <img src="assets/board.svg" width="880" alt="Chef's board following a feature: the interview, a spec and four tickets that wait for approval, three agents building, two reviewing, a second round of fixes, and the question before the deploy.">
+</p>
 
-Chef also covers what comes before and after the code: one `check` command for everything a machine can verify, run
-before every pull request and again in CI, the environments you need and no more, the deploy, and the way back.
+<p align="center"><sub>An example, not a recording. The map is drawn by the board's own code.</sub></p>
 
-The plan and the current step live in `docs/chef.md`, and how the product is released in `docs/delivery.md`, in your
-repository.
+## Three ways in
+
+```mermaid
+flowchart LR
+    idea["An idea,<br>no code yet"] --> new["<b>New</b><br>interview, stack,<br>MVP and milestones"]
+    repo["A repository<br>that exists"] --> adopt["<b>Adopt</b><br>read the code, write down<br>how it already works"]
+    want["A feature<br>or a bug"] --> feature
+    new --> feature["<b>Feature</b><br>interview to ship"]
+    adopt --> feature
+    feature --> next{"What next?"}
+    next -- "one proposal,<br>you decide" --> feature
+```
+
+Say it in your own words, or use the command:
+
+| Say | Or type | What happens |
+|---|---|---|
+| "Chef, I want to build …" | `/chef:lets-cook new <project>` | from an idea to a plan, then the first feature |
+| "Chef, adopt this project" | `/chef:lets-cook` | prepares the repository, then takes one small change all the way |
+| "Chef, new feature: …" | `/chef:lets-cook new <feature>` | one feature, from interview to ship |
+| "Chef, continue" | `/chef:lets-cook continue` | picks up where you left off |
+| "Chef, what's next?" | `/chef:lets-cook` | says where things stand, proposes one move, waits for your yes |
+| "Chef, where are we?" | `/chef:lets-cook status` | only says where things stand |
+
+## How a feature gets out
+
+```mermaid
+flowchart LR
+    interview["Interview"] -- large --> spec["Spec"]
+    spec -- "your yes" --> tickets["Tickets"]
+    tickets -- "your yes" --> build["Build"]
+    interview -- small --> build
+    build --> review["Review"]
+    review -- "your yes" --> ship["Ship"]
+    review -. fix .-> build
+```
+
+- **Small work stays small.** If it fits in one session, it skips the spec and the tickets.
+- **Going back is normal.** Chef returns to the earliest step that is wrong and redoes only what depends on it.
+- **You are asked when it matters.** The spec, the tickets, and every merge, deploy or thing that cannot be undone.
+- **Chef advises, never blocks.** Want to skip a step? It says once what that costs, then does it.
+- **Shipped means users have it.** One `check` command runs before every pull request and again in CI. Chef also helps
+  set up the environments you need and no more, the deploy, and the way back.
+
+Then it proposes the next move and, on your yes, opens a new session for it.
 
 ## The board
 
-A row above the prompt says the step you are at, whose turn it is, and what comes now, next and after. When a decision
-waits for you, its question and buttons show there too. **Details**, or `/chef-board`, opens Matt's flow as a map in the
-same place, with the way large and small work take, and under it the tickets to approve and the agents at work, each
-with its task, time and tokens. It stays open or closed as you left it.
+One row above the prompt: the step, whose turn it is, what runs now, what comes next. When a decision waits for you, its
+question and buttons are there too. **Details**, or `/chef-board`, opens the map, the tickets to approve and the agents
+at work, each with its task, time and tokens. A terminal shows the steps as text in place of the map.
 
-It follows the skills as they run, reads `docs/chef.md` and asks Claude Code which agents are running, so drawing it uses
-no tokens. Answering a question from it does: the answer is sent to Chef as a message. It shows only the agents of the
-session it is in.
+Drawing it uses no tokens. Pressing an answer does: it is sent to Chef as a message.
 
-## What is in here
+## Standing on
+
+Chef is thin on purpose. The hard part was done by others.
+
+### [Matt Pocock's skills](https://github.com/mattpocock/skills)
+
+This is the engine: every step below is Matt's work, run as written. Chef never copies or rewrites a skill. If Chef
+is useful to you, [star the repository](https://github.com/mattpocock/skills) first, and read
+[AI Hero](https://aihero.dev/skills).
+
+| When | Matt's skill | What it does |
+|---|---|---|
+| Set up | [`setup-matt-pocock-skills`][setup] | prepares the repository: tracker, labels, docs |
+| Interview | [`grill-with-docs`][grill] | asks until the plan is sharp, and writes down words and decisions |
+| | [`wayfinder`][wayfinder] | maps an idea too big for one session |
+| | [`diagnosing-bugs`][bugs] | finds the cause of a hard bug |
+| Spec | [`to-spec`][spec] | turns the conversation into a spec |
+| Tickets | [`to-tickets`][tickets] | cuts it into thin slices that know what they wait for |
+| Build | [`implement-spec`][implement-spec], [`implement`][implement] | builds the tickets, or one small change |
+| Review | [`code-review`][review] | checks the standards and the spec, side by side |
+| Ship | [`pr`][pr] | writes the pull request |
+| After | [`retro`][retro], [`improve-codebase-architecture`][architecture] | learns from the session, keeps the code easy to change |
+
+### [Ponytail](https://github.com/DietrichGebert/ponytail), optional
+
+By Dietrich Gebert: the laziest senior developer in the room, who writes the least code that fully solves the task. If it
+is installed, Chef switches it on for the build, and tells every agent that builds to use it too.
+
+```text
+/plugin install ponytail@chef
+```
+
+### [Claude Code](https://code.claude.com)
+
+The skills, the agents and the space above the prompt where the board lives.
+
+## What it leaves in your repository
 
 | | |
 |---|---|
-| `skills/lets-cook/SKILL.md` | everything Chef does, in one page |
-| `skills/lets-cook/delivery.md` | checks, CI, environments and releases; read only when they are set up or changed |
-| `hooks/flow.ts` | which skill belongs to which step, and how the page is read |
-| `hooks/crew.ts` | the agents at work |
-| `hooks/map.ts`, `hooks/register.tsx` | the map, and the board above the prompt |
+| `docs/chef.md` | the plan and the current step, on one page. Any session can pick it up |
+| `docs/delivery.md` | how the product is checked, released and rolled back |
+| `CODING_STANDARDS.md` | the rules that need judgement; machines check the rest |
 
-MIT.
+Plain Markdown. Stop using Chef and it all still reads well.
+
+## Inside
+
+Chef is one skill and a small board.
+
+| | |
+|---|---|
+| [`skills/lets-cook/SKILL.md`](skills/lets-cook/SKILL.md) | everything Chef does |
+| [`skills/lets-cook/delivery.md`](skills/lets-cook/delivery.md) | checks, CI, environments and releases; read only when needed |
+| [`hooks/flow.ts`](hooks/flow.ts) | which skill belongs to which step, and how the page is read |
+| [`hooks/crew.ts`](hooks/crew.ts) | the agents at work |
+| [`hooks/map.ts`](hooks/map.ts), [`hooks/register.tsx`](hooks/register.tsx) | the map, and the board above the prompt |
+
+[MIT](LICENSE).
+
+[setup]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/setup-matt-pocock-skills/SKILL.md
+[grill]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/grill-with-docs/SKILL.md
+[wayfinder]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/wayfinder/SKILL.md
+[bugs]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/diagnosing-bugs/SKILL.md
+[spec]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/to-spec/SKILL.md
+[tickets]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/to-tickets/SKILL.md
+[implement-spec]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/implement-spec/SKILL.md
+[implement]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/implement/SKILL.md
+[review]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/code-review/SKILL.md
+[pr]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/pr/SKILL.md
+[retro]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/retro/SKILL.md
+[architecture]: https://github.com/mattpocock/skills/blob/v1.3.2/skills/engineering/improve-codebase-architecture/SKILL.md
