@@ -27,7 +27,7 @@
         "sha": "4b36f09c2754e7663f93afe1ee8b79b684e59356"
       },
       "version": "5.4.0",
-      "description": "Not used by Chef any more. Listed so that existing installs keep working."
+      "description": "Optional. If it is installed, Chef switches it on for the build (pinned release)."
     },
     {
       "name": "mattpocock-skills",
