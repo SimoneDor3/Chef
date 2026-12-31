@@ -56,6 +56,7 @@ Say it in your own words, or use the command:
 ## How a feature gets out
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24, "padding": 8}, "themeVariables": {"fontSize": "28px"}}}%%
 flowchart LR
     interview["Interview"] -- large --> spec["Spec"]
     spec -- "your yes" --> tickets["Tickets"]
