@@ -1,0 +1,32 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  board:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The latest, as the people who use Chef have it. The tests need no sign-in.
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: claude --version
+      - run: claude plugin validate .
+      - run: claude plugin test .
+      # The picture of the map must be the one this code draws, so that a change of the map shows in the pull request.
+      - name: The picture of the map is up to date
+        if: always()
+        run: |
+          npx --yes bun@1 tests/map-states.ts
+          git diff --exit-code --stat -- assets/map-states.svg || {
+            echo "::error::The map changed. Run 'npx bun tests/map-states.ts', look at assets/map-states.svg and commit it."
+            exit 1
+          }
