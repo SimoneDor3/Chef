@@ -32,6 +32,8 @@ The same words count when the owner says them in the chat.
 | `status` | say where things stand, and stop: propose and start nothing |
 | anything else | take it as what the owner wants, and pick the door |
 
+In the session that just shipped a feature, `continue` follows **One feature, one session** instead.
+
 `continue` skips only the question of whether to start: everything under **Who decides** still needs its yes. If **Ask**
 only proposes the next piece of work, `continue` is the yes to it. Before reading anything else, update **Now**: the work
 you pick up, `Turn: chef`, no **Ask** or **Options**. With nothing to continue, act as if called alone.
@@ -103,7 +105,13 @@ Interview, spec and tickets belong in one conversation. Before a big build, or p
 page and suggest a new session: `/chef:lets-cook continue` picks it up.
 
 After shipping, offer `retro` if something went wrong or was slow, and `improve-codebase-architecture` at the end of
-a milestone or when changes get harder. Then propose the next move.
+a milestone or when changes get harder. Then propose the next move, and ask whether to start it in a new session.
+
+**One feature, one session.** On a yes in the session that just shipped, `continue` included, do not start the next
+feature there. Take **Ask** and **Options** off the page, then open a new session with a tool that starts one, if you have
+it. Its message: `/chef:lets-cook new <feature>`, why it comes now, that the last feature is out, and to start from the
+latest main branch. The new session updates **Now**. Say that it is open, and stop. With no such tool, or if it fails,
+give the owner that line to paste in a new session. If they would rather stay, go on here.
 
 **Going back** is normal. Go to the earliest step that is wrong, change that, and redo only what depends on it:
 
