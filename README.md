@@ -25,6 +25,7 @@ Or talk to it:
 - **"Chef, I want to build …"** in an empty repository: an interview, the stack and first standards, how it gets built and released, the MVP and its milestones.
 - **"Chef, adopt this project"** in an existing one: it prepares the repository for Matt's skills, then takes one small change through them.
 - **"Chef, new feature: …"**: interview, spec, tickets, build, review, ship. A small one skips the spec and the tickets.
+  When it is out, Chef proposes the next one and, on your yes, opens a new session for it, or gives you the line to paste in one.
 - **"Chef, continue"** or **"what's next?"**
 
 Chef also covers what comes before and after the code: one `check` command for everything a machine can verify, run
