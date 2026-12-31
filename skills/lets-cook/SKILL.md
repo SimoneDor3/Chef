@@ -41,6 +41,9 @@ you pick up, `Turn: chef`, no **Ask** or **Options**. With nothing to continue, 
 `new`: use what the owner calls it. If they do not say, a repository with no code means a project, any other a feature.
 With no description, ask for one. A new project where there is already code: ask whether they mean a feature here or
 another repository. A new feature while one is under way: say what is unfinished, and ask which comes first.
+Once the feature is settled and there is a page, start **Now** afresh before reading code or planning: the new feature,
+`Step: interview`, `Turn: chef`, no **Ask** or **Options**, and empty **Tickets**. Until then the board shows the last
+feature, still at Ship. If the interview has nothing left to ask, move **Step** on before you build.
 
 ## Which door
 
@@ -110,8 +113,12 @@ a milestone or when changes get harder. Then propose the next move, and ask whet
 **One feature, one session.** On a yes in the session that just shipped, `continue` included, do not start the next
 feature there. Take **Ask** and **Options** off the page, then open a new session with a tool that starts one, if you have
 it. Its message: `/chef:lets-cook new <feature>`, why it comes now, that the last feature is out, and to start from the
-latest main branch. The new session updates **Now**. Say that it is open, and stop. With no such tool, or if it fails,
+latest main branch. The new session updates **Now** first. Say that it is open, and stop. With no such tool, or if it fails,
 give the owner that line to paste in a new session. If they would rather stay, go on here.
+
+The app may refuse to open a session when the yes was a press on the board and the owner is away from the computer: it
+counts only a message they typed. Then do not try again in that turn. Say in one line that nothing has started and that
+typing `go` opens it, with no line to paste. On `go`, open it. Give the line to paste only if that is refused too.
 
 **Going back** is normal. Go to the earliest step that is wrong, change that, and redo only what depends on it:
 

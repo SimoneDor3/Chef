@@ -43,6 +43,13 @@ test('the page fills the board, and an old page never undoes a newer step', () =
   expect(readPage(EMPTY, page('tickets').replaceAll('\n', '\r\n')).why).toBe('agree on the slices')
 })
 
+test('a new feature on the page takes the board from Ship back to the start', () => {
+  const shipped = readPage(EMPTY, page('ship', '- Ask: Build Filters next?\n') + TICKETS)
+  const next = readPage(shipped, page('interview').replace('Search', 'Filters').replace('Turn: owner', 'Turn: chef'))
+  expect([next.feature, next.step, next.turn, next.question, next.returns]).toEqual(['Filters', 'interview', 'chef', '', 0])
+  expect(next.tickets).toEqual([])
+})
+
 test('no words from the page reach the drawing', () => {
   const read = readPage(EMPTY, page('build').replace('Search', '<script>x</script>'))
   expect(drawMap(read, 2, 80).includes('script')).toBe(false)
