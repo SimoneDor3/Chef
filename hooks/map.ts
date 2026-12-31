@@ -7,7 +7,7 @@ const AT: Record<Step, readonly [number, number]> = {
   spec: [204, 18],
   tickets: [296, 18],
   build: [412, 60],
-  review: [440, 60],
+  review: [494, 60],
   ship: [588, 60],
 }
 

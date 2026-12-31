@@ -192,7 +192,7 @@ export const register: Register = on => {
         {!isAsking && !isNarrow && now.after !== '' && (
           <Box flexShrink={1}>
             <Text wrap="truncate-end">
-              <Text dimColor>Then</Text> {now.after}
+              <Text dimColor>Up next</Text> {now.after}
             </Text>
           </Box>
         )}
