@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  board:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -21,12 +21,41 @@ jobs:
       - run: claude --version
       - run: claude plugin validate .
       - run: claude plugin test .
-      # The picture of the map must be the one this code draws, so that a change of the map shows in the pull request.
-      - name: The picture of the map is up to date
-        if: always()
+
+  # Only for a pull request that touches the board: how it looks before and after.
+  pictures:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Does this pull request touch the board?
+        id: board
         run: |
-          npx --yes bun@1 tests/map-states.ts
-          git diff --exit-code --stat -- assets/map-states.svg || {
-            echo "::error::The map changed. Run 'npx bun tests/map-states.ts', look at assets/map-states.svg and commit it."
-            exit 1
-          }
+          if git diff --quiet HEAD^1 HEAD -- hooks types tests/pictures; then
+            echo "No: no pictures." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "touched=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Draw the board before and after
+        if: steps.board.outputs.touched
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          git worktree add -q "$RUNNER_TEMP/before" HEAD^1
+          git worktree add -q "$RUNNER_TEMP/after" HEAD
+          for side in before after; do
+            cp tests/pictures/states.tsx "$RUNNER_TEMP/$side/tests/states.test.tsx"
+            (cd "$RUNNER_TEMP/$side" && claude plugin test .) > "$side.log" 2>&1 || { cut -c1-300 "$side.log"; [ "$side" = before ]; }
+          done
+          npx --yes bun@1 tests/pictures/draw.ts before.log after.log board.html | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f board.html ]; then npx --yes playwright@1 screenshot --channel chrome --full-page "file://$PWD/board.html" board.png; fi
+      - uses: actions/upload-artifact@v7
+        if: steps.board.outputs.touched
+        with:
+          name: board
+          path: board.png
+          if-no-files-found: ignore
+          retention-days: 30
