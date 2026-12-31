@@ -39,9 +39,13 @@ const setOpen = async ($: EngineInterface, isOpen: boolean) => {
   await $.store.set('isOpen', isOpen)
 }
 
-/** Every change of the flow goes through here: a new step starts with nobody at work from the last one. */
+/**
+ * Every change of the flow goes through here: a new step starts with nobody at work from the last one.
+ * What changes nothing draws nothing.
+ */
 const change = async ($: EngineInterface, to: (now: Flow) => Flow) => {
   const before = await read($, flow)
+  if (JSON.stringify(to(before)) === JSON.stringify(before)) return
   await update($, flow, to)
   const after = await read($, flow)
   if (after.step !== before.step) await update($, crew, all => all.filter(one => one.state === 'working'))
@@ -84,7 +88,11 @@ export const register: Register = on => {
     await syncPage($)
     watch?.cancel()
     // The desktop app starts sessions as a program does, so this cannot ask whether a person is at the prompt.
-    watch = $.clock.every(2000, () => syncCrew($).catch(() => undefined))
+    watch = $.clock.every(2000, async () => {
+      // Agents often write the page with a shell command, which no Edit or Write tells about.
+      await syncPage($).catch(() => undefined)
+      await syncCrew($).catch(() => undefined)
+    })
 
     return next(e)
   })
