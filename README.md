@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/hero.svg" width="880" alt="Chef. Your agent can cook. Now give it a chef. Six order tickets on a kitchen rail are ticked off one by one, from interview to ship.">
+  <img src="assets/hero.gif" width="880" alt="Chef. Your agent can cook. Now give it a chef. Six order tickets on a kitchen rail are ticked off one by one, from interview to ship.">
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@ Matt's skills are installed with it, at a pinned release.
 One feature, from the first question to users. The board sits above the prompt and follows along.
 
 <p align="center">
-  <img src="assets/board.svg" width="880" alt="Chef's board following a feature: the interview, a spec and four tickets that wait for approval, three agents building, two reviewing, a second round of fixes, and the question before the deploy.">
+  <img src="assets/board.gif" width="880" alt="Chef's board following a feature: the interview, a spec and four tickets that wait for approval, three agents building, two reviewing, a second round of fixes, and the question before the deploy.">
 </p>
 
 <p align="center"><sub>An example, not a recording. The map is drawn by the board's own code.</sub></p>
